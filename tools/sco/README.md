@@ -253,16 +253,22 @@ its tool names and their order.
 | [`sco-agents`](crates/sco-agents/) | Installation, setup, and doctor for the four agent configurations. |
 | [`sco-pyjson`](crates/sco-pyjson/) | Python-compatible JSON parsing and serialization. |
 
-Run the developer checks from the repository root with Rust 1.99.0 active and
-`cargo-deny` installed:
+Run the developer checks from `tools/sco/`, where `rust-toolchain.toml` selects
+Rust 1.99.0 with clippy and rustfmt, and with `cargo-deny` installed:
 
 ```sh
-cargo test --locked --manifest-path tools/sco/Cargo.toml
-cargo clippy --locked --all-targets --manifest-path tools/sco/Cargo.toml -- -D warnings
-cargo fmt --check --manifest-path tools/sco/Cargo.toml
-cargo deny --manifest-path tools/sco/Cargo.toml check licenses bans
-python tools/sco/inventory.py --check
+cargo test --locked
+cargo clippy --locked --all-targets -- -D warnings
+cargo fmt --all --check
+cargo deny check licenses bans
+python inventory.py --check
 ```
+
+The same commands work from the repository root with
+`--manifest-path tools/sco/Cargo.toml`, but rustup chooses the toolchain from the
+current directory: there it uses your default toolchain, which must then be
+1.99.0 with clippy and rustfmt (or set `RUSTUP_TOOLCHAIN=1.99.0`). Without
+`--all`, `cargo fmt` checks the root package only.
 
 The inventory check compares the crate table in
 [`docs/legal/third-party-inventory.md`](../../docs/legal/third-party-inventory.md)
