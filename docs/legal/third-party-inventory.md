@@ -16,8 +16,9 @@ dedicated to the public domain.
 
 ## Not vendored
 
-sco-core links nothing else into its targets. Build tools (CMake, compilers, the .NET SDK for the
-C# layer) are not distributed.
+sco-core links nothing else into its targets, except the Rust crates that the repository-only `sco`
+tool links (listed below). Build tools (CMake, compilers, the .NET SDK for the C# layer) are not
+distributed.
 
 ### `sco` Rust dependencies
 

@@ -21,10 +21,12 @@ path at run time.
 
 Run from the repository root. The build needs Git, Python 3, Clang with an x64
 C11 compiler environment, and Rust 1.99.0 via rustup. `build.py` generates the
-catalogue and workflow index for the current commit in `tools/sco/target/embed/`,
-then builds the release binary with them and the repository data embedded. For
-parity checks it also writes `tools/sco/target/kit/` with copies of the two files
-and a matching `sdk-guides.json`.
+catalogue and workflow index from the checkout's files in `tools/sco/target/embed/`
+and labels them with the commit that `HEAD` names, then builds the release binary
+with them and the repository data embedded. Uncommitted edits are embedded under
+that commit's label, so build from a clean checkout when the binary has to match
+the commit. For parity checks it also writes `tools/sco/target/kit/` with copies
+of the two files and a matching `sdk-guides.json`.
 
 Setup copies the binary to `~/.local/bin` and registers it with Claude Code,
 Codex, OpenCode, and OMP where their config files exist. Put `~/.local/bin` on
@@ -68,6 +70,12 @@ elsewhere. It selects both the config files and the `.local/bin` directory.
 
 A catalogue that cannot be opened or validated stops the server with exit 1. A
 missing or invalid workflow index disables only `list_workflows` and `get_workflow`.
+
+`--catalogue`, `--repo-root`, `--workflows`, and `--guides` name files and
+folders you trust, as with the Python server. The containment and no-symlink
+checks on what the tools read from disk are best effort on a stable tree; they
+are not race-free against a process that changes the tree while the server
+runs. The embedded root is never read from disk.
 
 `sco mcp --help` keeps the Python server's usage and help text, including its
 description of project tools and Python generators. `sco` does not run those
@@ -119,12 +127,16 @@ Run setup while the agents are idle. It rechecks the file's contents immediately
 before replacing it and retries up to three times if they changed. Another
 writer can still lose an edit made between that last check and the replacement.
 
-On Windows, the replacement and backup inherit permissions from their containing
-folders, as with the agents' own rewrites. On Unix, both keep the original
-file's mode.
+On Windows, the replacement and the backup take their permissions from the
+folders that contain them, as with the agents' own rewrites; a file that had its
+own narrower access list loses it. On Unix, the replacement keeps the original
+file's mode bits, and the backup keeps only the owner's read and write bits. On
+both, the owner, group, and any access list of the new files come from the
+process and the folder, not from the original file.
 
 To undo a registration, restore the backup or delete the root `sco-core` entry.
-Restoring a backup also discards any later edits to that file.
+Restoring a backup also discards any later edits to that file, and on Unix
+removes group and other access from it.
 
 **Setup output.** Each agent gets one line: its name, an outcome (`updated`,
 `already current`, `would update`, `configuration missing`, or `refused`), and
@@ -264,8 +276,9 @@ cargo deny check licenses bans
 python inventory.py --check
 ```
 
-The same commands work from the repository root with
-`--manifest-path tools/sco/Cargo.toml`, but rustup chooses the toolchain from the
+The Cargo commands also work from the repository root with
+`--manifest-path tools/sco/Cargo.toml` (the inventory check there is
+`python tools/sco/inventory.py --check`), but rustup chooses the toolchain from the
 current directory: there it uses your default toolchain, which must then be
 1.99.0 with clippy and rustfmt (or set `RUSTUP_TOOLCHAIN=1.99.0`). Without
 `--all`, `cargo fmt` checks the root package only.
