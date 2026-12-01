@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: GPL-3.0-only
+[package]
+name = "sco"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Serve SCO SDK discovery tools and register them with coding agents"
+
+[[bin]]
+name = "sco"
+path = "src/main.rs"
+
+[dependencies]
+sco-pyjson = { path = "crates/sco-pyjson" }
+sco-discovery = { path = "crates/sco-discovery" }
+sco-agents = { path = "crates/sco-agents" }
+rmcp = { version = "~3.12.0", default-features = false, features = ["server"] }
+serde_json = "1"
+tokio = { version = "1", default-features = false, features = ["io-std", "io-util", "macros", "rt", "sync", "time"] }
+
+[build-dependencies]
+sco-discovery = { path = "crates/sco-discovery" }
+
+# The binary is the workspace's root package, so that Cargo commands given this manifest (test,
+# clippy, fmt, deny) have a package to start from; default-members keeps them covering every crate.
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+default-members = [".", "crates/sco-agents", "crates/sco-discovery", "crates/sco-pyjson"]
+exclude = ["target"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.99"
+license = "GPL-3.0-only"
+publish = false
+
+[profile.release]
+panic = "abort"
+lto = true
+opt-level = "s"
+strip = true
+codegen-units = 1
+
+[profile.dev]
+panic = "abort"

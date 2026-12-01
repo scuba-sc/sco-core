@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: GPL-3.0-only
+[package]
+name = "sco-discovery"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "SDK catalogue discovery and tool dispatch"
+
+[dependencies]
+caseless = { version = "0.2.2", default-features = false }
+regex = { version = "1.13.2", default-features = false, features = ["std", "perf", "unicode"] }
+sco-pyjson = { path = "../sco-pyjson" }
+serde_json = "1"
+sha2 = { version = "0.11.3", default-features = false }
+unicode-general-category = { version = "1.1.0", default-features = false }
+
+[target.'cfg(unix)'.dependencies]
+libc = { version = "0.2", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+junction = { version = "2.1.0", default-features = false }
+winapi-util = { version = "0.1.11", default-features = false }
+
+[dev-dependencies]
+tempfile = { version = "3.27.0", default-features = false }

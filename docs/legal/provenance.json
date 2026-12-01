@@ -1414,6 +1414,7 @@
       "reviewer": "agent draft; maintainer approval pending",
       "date": "2026-10-11"
     },
+    {"path": "tools/sco/**", "origin": "project-authored", "license": "GPL-3.0-only", "copyright": "2026 the sco-core contributors", "status": "needs-review", "note": "AI-assisted Rust port of the repository's Python SDK discovery server, with local setup and parity tooling. Cargo generates the lockfile and fetches dependencies from crates.io; tool definitions are exported from the in-repository Python server. No vendored crates or SDK profile membership. Contribution rights and distribution review pending."},
     {
       "path": "tools/**",
       "origin": "project-authored",

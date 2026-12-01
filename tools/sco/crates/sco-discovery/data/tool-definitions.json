@@ -1,0 +1,739 @@
+{
+ "minimal": [
+  {
+   "name": "search_api",
+   "title": "Search the SDK API",
+   "description": "Find SDK contracts (C ABI table members and their C++, C# and Lua mappings) by symbol, stable id, service name, purpose text or alias. A contract matches when any word of the query matches; more and better matching words rank higher, and an exact symbol or id comes first. Returns up to `limit` ranked summaries {id, symbol, service, purpose, score}; call get_symbol with an id for the full contract. Start here when you know what you want to do but not the API name. A match says the SDK declares the contract, not that a running host provides it.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "description": "Words or a symbol to look for, e.g. 'read a setting', 'sco_storage_v1' or 'spawn vehicle'."
+     },
+     "language": {
+      "type": "string",
+      "enum": [
+       "c",
+       "cpp",
+       "csharp",
+       "lua"
+      ],
+      "description": "Keep only contracts usable from this language; records whose mapping for it is 'unsupported' are left out."
+     },
+     "service": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "description": "Keep only contracts of this service, e.g. sco.storage or game.vehicles."
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50,
+      "default": 10,
+      "description": "Most results to return (1-50)."
+     }
+    },
+    "required": [
+     "query"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "get_symbol",
+   "title": "Get a contract",
+   "description": "Return the complete contract record for one symbol or id: signature, buffer and ownership rules, thread affinity, callback and reentrancy rules, results, cleanup, language mappings, examples and limitations, plus its table's narrative and how to read the catalogue. Use it after search_api, before writing code that calls the function.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "symbol_or_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "description": "A contract symbol such as sco_storage_v1.get, or a stable record id from search_api (the id field of a search result)."
+     }
+    },
+    "required": [
+     "symbol_or_id"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "list_services",
+   "title": "List SDK services",
+   "description": "List every table in the catalogue: table name, service name, packed version, x64 size, member count and stability label (stable, experimental or unknown). Use it to see what the SDK offers or to find a service name for search_api or get_service_status.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "get_example",
+   "title": "Get code examples",
+   "description": "Return the example source files the catalogue lists for one contract (at most 16 files), optionally only those in one language. When that language has none, it names the languages that do. When the server was started without --repo-root it returns the example paths without their text.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "symbol_or_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "description": "A contract symbol such as sco_storage_v1.get, or a stable record id from search_api (the id field of a search result)."
+     },
+     "language": {
+      "type": "string",
+      "enum": [
+       "c",
+       "cpp",
+       "csharp",
+       "lua"
+      ],
+      "description": "Return only examples in this language (by file extension)."
+     }
+    },
+    "required": [
+     "symbol_or_id"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "get_capability_status",
+   "title": "Get a contract's status",
+   "description": "Return what the catalogue records about one contract's availability: per-language exposure, the behaviour when its capability is absent, recorded evidence state and its table's stability label. This is static SDK metadata, not the state of a running game.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "symbol_or_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "description": "A contract symbol such as sco_storage_v1.get, or a stable record id from search_api (the id field of a search result)."
+     }
+    },
+    "required": [
+     "symbol_or_id"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "check_compatibility",
+   "title": "Check SDK compatibility",
+   "description": "Compare version coordinates you have (SDK version, game-pack version, release tag, source commit) with this catalogue, and optionally check that a service's minimum version and member extent fit the catalogue's table. Returns per-field match results; historical approval records are read but signatures and publication are not verified. Use it to confirm a plugin built against one SDK fits this one; it is not a runtime certification.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "sdk_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "description": "SDK version to compare, e.g. 2.4.1."
+     },
+     "game_pack_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "description": "Game-pack version to compare, e.g. 0.8.1."
+     },
+     "tag": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32,
+      "pattern": "^sdk-v[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "description": "Release tag to compare, e.g. sdk-v2.4.1."
+     },
+     "source_sha": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "pattern": "^[0-9a-f]{40}$",
+      "description": "Full 40-hex sco-core commit the SDK was built from."
+     },
+     "service": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Service whose table to check, e.g. sco.storage; required with min_version or member_extent."
+     },
+     "min_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 11,
+      "pattern": "^(0|[1-9][0-9]{0,4})\\.(0|[1-9][0-9]{0,4})$",
+      "description": "Lowest table version your code needs, as major.minor (e.g. 1.2)."
+     },
+     "member_extent": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535,
+      "description": "Byte size of the table prefix your code reads (offset of the last member used plus its size)."
+     }
+    },
+    "required": [],
+    "additionalProperties": false,
+    "dependentRequired": {
+     "min_version": [
+      "service"
+     ],
+     "member_extent": [
+      "service"
+     ]
+    }
+   },
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  }
+ ],
+ "extended": [
+  {
+   "name": "get_service_status",
+   "title": "Get a service's status",
+   "description": "Return one service's tables and every capability row recorded for it (capability, default, evidence), including capabilities that no function maps to. Rows are reported only when the status registry matches this catalogue. Static SDK metadata; it does not probe a running host.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "service": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Service name as list_services shows it, e.g. sco.storage or game.vehicles."
+     }
+    },
+    "required": [
+     "service"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "list_engine_natives",
+   "title": "List engine natives",
+   "description": "Page through the game pack's signature rows (sdk/native_index.json): row id, symbolic _0x hash, subsystem, tier and the capability that uses it, filtered by subsystem, tier or a text search. Hashes are stable names, never addresses or patterns. Needs --repo-root.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "subsystem": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "Keep only rows of this subsystem, e.g. vehicles."
+     },
+     "tier": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4,
+      "description": "Keep only rows of this tier (1-4); get_engine_native explains a row's tier."
+     },
+     "query": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Case-insensitive text to find in the row id, hash, subsystem, source or capability."
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "default": 25,
+      "description": "Rows per page (1-100)."
+     },
+     "cursor": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 6,
+      "pattern": "^(0|[1-9][0-9]{0,5})$",
+      "description": "Paging position: omit for the first page, then pass the next_cursor of the previous result."
+     }
+    },
+    "required": [],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "get_engine_native",
+   "title": "Get an engine native",
+   "description": "Return one signature row by row id or _0x hash, with what its tier means. Listing a row is not evidence that it resolves on any game build or that it ran in game. Needs --repo-root.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "id_or_hash": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Row id or _0x hash as list_engine_natives returns it."
+     }
+    },
+    "required": [
+     "id_or_hash"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "validate_manifest_and_widgets",
+   "title": "Validate plugin.ini and widgets",
+   "description": "Check plugin.ini text against the manifest rules sco-plugin-check applies, and optionally a list of sco_widget_node objects against the widget tree rules of sco_widgets.h. Returns findings with line numbers; reads and writes no files. The manifest part reports the first manifest error, because the host's reader stops there: fix it and call again. Widget findings are all reported. Use it before building to catch manifest and menu-tree mistakes early.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "plugin_ini": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32768,
+      "description": "The full text of the plugin's plugin.ini."
+     },
+     "folder": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255,
+      "pattern": "^[^/\\\\]+$",
+      "description": "The plugin's folder name (one path segment). When given, a manifest id that differs from it is reported, as the host requires them to match."
+     },
+     "widgets": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 256,
+      "items": {
+       "type": "object",
+       "required": [
+        "kind",
+        "id"
+       ],
+       "additionalProperties": false,
+       "properties": {
+        "kind": {
+         "oneOf": [
+          {
+           "type": "integer",
+           "minimum": 0,
+           "maximum": 4294967295
+          },
+          {
+           "type": "string",
+           "enum": [
+            "label",
+            "button",
+            "toggle",
+            "slider",
+            "combo",
+            "list",
+            "text_input",
+            "table",
+            "row",
+            "column"
+           ]
+          }
+         ]
+        },
+        "id": {
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 4294967295
+        },
+        "parent": {
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 4294967295
+        },
+        "flags": {
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 4294967295
+        },
+        "columns": {
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 4294967295
+        },
+        "index": {
+         "type": "integer",
+         "minimum": -2147483648,
+         "maximum": 2147483647
+        },
+        "label": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "maxLength": 1024
+        },
+        "text": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "maxLength": 1024
+        },
+        "value": {
+         "type": "number"
+        },
+        "minimum": {
+         "type": "number"
+        },
+        "maximum": {
+         "type": "number"
+        },
+        "items": {
+         "type": [
+          "array",
+          "null"
+         ],
+         "maxItems": 1024,
+         "items": {
+          "type": "string",
+          "maxLength": 1024
+         }
+        }
+       }
+      },
+      "description": "Widget nodes to check, in submission order, as the plugin would pass them to sco_widgets set_panel (kind by number or name)."
+     }
+    },
+    "required": [
+     "plugin_ini"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "generate_plugin_scaffold",
+   "title": "Generate a plugin scaffold",
+   "description": "Return the files of a new plugin project as {relative path: text}: a native plugin in C, C++ or C#, or a Lua script, exactly as sdk/tools/sco-new-plugin.py generates them, with build and check instructions. Writes, builds and runs nothing; save the files yourself. Needs --repo-root.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 31,
+      "pattern": "^[a-z0-9_]{1,31}$",
+      "description": "Plugin id and folder name: lowercase letters, digits and underscores, up to 31 characters."
+     },
+     "lang": {
+      "type": "string",
+      "enum": [
+       "c",
+       "cpp",
+       "csharp",
+       "lua"
+      ],
+      "description": "Language of the plugin."
+     },
+     "with_menu": {
+      "type": "boolean",
+      "default": false,
+      "description": "Include a small sco.widgets menu panel (a toggle, a slider and a button) with its event handler."
+     },
+     "services": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 16,
+      "items": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 75,
+       "pattern": "^[a-z0-9_]+(\\.[a-z0-9_]+)*(@[0-9]{1,5}\\.[0-9]{1,5})?$"
+      },
+      "description": "Optional services to query at startup, e.g. sco.storage. A Lua plugin takes none (only sco.widgets through with_menu)."
+     }
+    },
+    "required": [
+     "id",
+     "lang"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "search_guides",
+   "title": "Search the SDK guides",
+   "description": "Search the SDK's guides (the public docs and the guides shipped in sdk/docs) by keywords. Returns ranked sections with doc, heading, anchor, url and a short snippet, one page per call; read a section with get_guide_section. Use it for how-to questions (building, packaging, menus, testing). Guides explain; contracts (get_symbol) are the authority on API behaviour.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "Keywords, e.g. 'package a plugin' or 'widgets slider'."
+     },
+     "doc": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "Search only this guide, by the doc path a previous result returned."
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 25,
+      "default": 5,
+      "description": "Sections per page (1-25)."
+     },
+     "cursor": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 6,
+      "pattern": "^(0|[1-9][0-9]{0,5})$",
+      "description": "Paging position: omit for the first page, then pass the next_cursor of the previous result."
+     }
+    },
+    "required": [
+     "query"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "get_guide_section",
+   "title": "Read a guide section",
+   "description": "Return the plain text of one guide section (bounded in length; a truncated section continues at its url).",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "doc": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "The doc path from a search_guides result."
+     },
+     "anchor": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "The anchor from the same search_guides result."
+     }
+    },
+    "required": [
+     "doc",
+     "anchor"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  }
+ ],
+ "workflow": [
+  {
+   "name": "list_workflows",
+   "title": "List SDK workflows",
+   "description": "List the step-by-step SDK workflows shipped with this catalogue (planning SDK work, building and checking, debugging, packaging and upgrading a plugin, reporting an SDK gap, building a launcher): id, description and entry file. Read one with get_workflow. Nothing is run or installed.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "get_workflow",
+   "title": "Read an SDK workflow",
+   "description": "Return the text of one workflow's instructions, or of one of the reference files it lists. The text is guidance to follow, not something this server runs.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "Workflow id from list_workflows."
+     },
+     "path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "One reference path the workflow lists; omit to read the workflow itself."
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  }
+ ],
+ "project": [
+  {
+   "name": "run_plugin_check",
+   "title": "Run the plugin checker",
+   "description": "Run sco-plugin-check on a built plugin folder inside a configured --project-root. It loads the plugin's code against a stand-in host (never the game) and returns exit code, pass/fail and the FAIL lines. Use it after building to confirm the plugin loads, exports the right entry points and survives the host's checks.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "folder": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024,
+      "description": "The built plugin folder (with plugin.ini and the plugin file), inside a --project-root."
+     },
+     "mode": {
+      "type": "string",
+      "enum": [
+       "full",
+       "short"
+      ],
+      "default": "full",
+      "description": "full: the normal check. short: give the plugin a host root table cut to its 1.0 size, to catch reads past an older host's table (not a full API 1.0 loader emulation)."
+     }
+    },
+    "required": [
+     "folder"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "build_plugin_project",
+   "title": "Build a plugin project",
+   "description": "Configure and build a CMake plugin project inside a configured --project-root, with the operator's cmake, generator and SDK, into the project's build subfolder. Fixed arguments; returns the exit code and the end of the output.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "project": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024,
+      "description": "The plugin project folder (with CMakeLists.txt), inside a --project-root."
+     }
+    },
+    "required": [
+     "project"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "test_plugin_project",
+   "title": "Test a plugin project",
+   "description": "Run ctest in a plugin project's build subfolder inside a configured --project-root. Fixed arguments; returns the exit code and the end of the output. Build it first with build_plugin_project.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "project": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024,
+      "description": "The plugin project folder, inside a --project-root."
+     }
+    },
+    "required": [
+     "project"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  }
+ ]
+}
