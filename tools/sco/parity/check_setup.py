@@ -52,6 +52,38 @@ def config_object(pairs):
     return obj
 
 
+def without_jsonc(text):
+    """Blank the comments and trailing commas that sco setup accepts in JSON files, leaving strings alone."""
+    out = []
+    significant = []  # Positions in out that hold something other than white space.
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        if ch == '"':
+            end = i + 1
+            while end < len(text) and text[end] != '"':
+                end += 2 if text[end] == "\\" else 1
+            significant.append(len(out))
+            out.append(text[i:end + 1])
+            i = end + 1
+        elif text.startswith("//", i):
+            while i < len(text) and text[i] not in "\r\n":
+                i += 1
+            out.append(" ")
+        elif text.startswith("/*", i):
+            i = text.index("*/", i + 2) + 2  # ValueError when the comment never ends.
+            out.append(" ")
+        else:
+            if (ch in "}]" and len(significant) > 1 and out[significant[-1]] == ","
+                    and out[significant[-2]][-1] not in "[{,:"):
+                out[significant.pop()] = " "
+            if ch not in " \t\r\n":
+                significant.append(len(out))
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
 @dataclass(frozen=True)
 class Config:
     label: str
@@ -63,7 +95,9 @@ class Config:
             if self.path.endswith(".toml"):
                 doc = tomllib.loads(raw.decode("utf-8"))
             else:
-                doc = json.loads(raw, object_pairs_hook=config_object)
+                # sco setup reads these files as JSON with comments and trailing commas.
+                text = raw.decode(json.detect_encoding(raw), "surrogatepass")
+                doc = json.loads(without_jsonc(text), object_pairs_hook=config_object)
         except (ValueError, RecursionError):
             raise CheckFailure("configuration or backup cannot be parsed unambiguously") from None
         require(isinstance(doc, dict), "configuration or backup is not a document of keys")
