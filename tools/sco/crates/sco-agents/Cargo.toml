@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: GPL-3.0-only
+
+[package]
+name = "sco-agents"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Register and check sco-core with local coding agents"
+
+[dependencies]
+sco-pyjson = { path = "../sco-pyjson" }
+serde_json = "1"
+tempfile = { version = "3.27", default-features = false }
+toml_edit = { version = "0.25", default-features = false, features = ["parse", "display"] }

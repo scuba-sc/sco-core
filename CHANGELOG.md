@@ -4,6 +4,13 @@ What each change means for plugin authors and for products built on sco-core (sc
 
 ## Unreleased
 
+### Added
+
+- **`sco` discovery binary.** `tools/sco/` builds one Rust binary, `sco`, that serves the SDK
+  discovery MCP tools with the catalogue and workflow index embedded, and registers itself with
+  Claude Code, Codex, OpenCode and OMP through `sco setup`. It is not included in SDK archives;
+  the Python server is unchanged.
+
 ## sdk-v2.4.1
 
 SDK 2.4.1 with game pack 0.8.1 for Star Citizen build 4.10.200.58746. Plugin ABI stays 1.1;

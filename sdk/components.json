@@ -239,6 +239,10 @@
     {
       "path": "tools/sco-core-mcp/tutorial.py",
       "why": "Repository tutorial driver; extracted kits use the shipped discovery server."
+    },
+    {
+      "path": "tools/sco/",
+      "why": "Repository-only Rust discovery binary (sco), its build tooling and parity fixtures; not shipped in any SDK profile."
     }
   ],
   "components": [
