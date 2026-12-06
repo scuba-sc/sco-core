@@ -9,14 +9,21 @@ pub(super) struct Route {
     pub consumer: Handle,
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum Callout {
+    Callback,
+    FinalStopping,
+    Provider(Route),
+    Disposer,
+}
+
 #[derive(Clone)]
 pub(super) struct Failure(pub Handle, pub ResultCode, pub String);
 
 pub(super) struct Frame {
     pub kernel: Kernel,
     pub owner: Handle,
-    pub route: Option<Route>,
-    pub disposing: bool,
+    callout: Callout,
     pub pinned: [Handle; 8],
     /// Bit i marks pinned[i] as newly created by this call; invalidate on failed return.
     pub created_mask: u8,
@@ -58,10 +65,20 @@ pub(super) fn caller_matches(owner: Handle) -> bool {
     STACK.with_borrow(|s| s.last().is_none_or(|f| f.owner == owner))
 }
 pub(super) fn provider_frame() -> bool {
-    STACK.with_borrow(|s| s.last().is_some_and(|f| f.route.is_some()))
+    STACK.with_borrow(|s| s.last().is_some_and(|f| matches!(f.callout, Callout::Provider(_))))
 }
 pub(super) fn disposing() -> bool {
-    STACK.with_borrow(|s| s.last().is_some_and(|f| f.disposing))
+    STACK.with_borrow(|s| s.last().is_some_and(|f| matches!(f.callout, Callout::Disposer)))
+}
+pub(super) fn in_stopping_notification(kernel: &Kernel, owner: Handle) -> bool {
+    on_host(kernel)
+        && STACK.with_borrow(|s| {
+            s.last().is_some_and(|f| {
+                matches!(f.callout, Callout::FinalStopping)
+                    && f.owner == owner
+                    && Arc::ptr_eq(&f.kernel.0, &kernel.0)
+            })
+        })
 }
 pub(super) fn route(owner: Handle) -> Option<Kernel> {
     STACK.with_borrow(|s| {
@@ -73,14 +90,16 @@ pub(super) fn route(owner: Handle) -> Option<Kernel> {
 pub(super) fn provider_route(provider: Handle, consumer: Handle) -> Option<Kernel> {
     STACK.with_borrow(|s| {
         let frame = s.last().filter(|f| f.owner == provider)?;
-        (frame.route?.consumer == consumer).then(|| frame.kernel.clone())
+        let Callout::Provider(route) = frame.callout else {
+            return None;
+        };
+        (route.consumer == consumer).then(|| frame.kernel.clone())
     })
 }
 pub(super) fn scoped<T>(
     kernel: &Kernel,
     owner: Handle,
-    route: Option<Route>,
-    disposing: bool,
+    callout: Callout,
     action: impl FnOnce() -> T,
 ) -> (T, Frame) {
     struct Pop(bool);
@@ -97,8 +116,7 @@ pub(super) fn scoped<T>(
         s.push(Frame {
             kernel: kernel.clone(),
             owner,
-            route,
-            disposing,
+            callout,
             pinned: [0; 8],
             created_mask: 0,
             detail: None,
@@ -120,7 +138,10 @@ pub(super) fn with_provider<T>(
             .last_mut()
             .filter(|f| f.owner == owner)
             .ok_or(WRONG_CONTEXT)?;
-        f(frame, frame.route.ok_or(WRONG_CONTEXT)?)
+        let Callout::Provider(route) = frame.callout else {
+            return Err(WRONG_CONTEXT);
+        };
+        f(frame, route)
     })
 }
 pub(super) fn detail(owner: Handle, text: String) -> KResult<()> {

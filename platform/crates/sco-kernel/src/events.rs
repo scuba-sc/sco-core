@@ -222,6 +222,11 @@ impl Kernel {
                 id: abi::Bytes::new(e.id.as_bytes()),
                 payload: abi::Bytes::new(&e.data),
             };
+            let callout = if e.publisher == 0 && e.id == STOPPING {
+                context::Callout::FinalStopping
+            } else {
+                context::Callout::Callback
+            };
             for (_, h) in snap {
                 let mut s = self.state();
                 if e.publisher != 0
@@ -244,7 +249,7 @@ impl Kernel {
                 s.subscriptions.get_mut(&h).unwrap().pins += 1;
                 s.pin(owner);
                 drop(s);
-                let (code, frame) = context::scoped(self, owner, None, false, || unsafe {
+                let (code, frame) = context::scoped(self, owner, callout, || unsafe {
                     callback(owner, ctx, h, &event)
                 });
                 let mut s = self.state();

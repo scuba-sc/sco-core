@@ -7,13 +7,13 @@ impl State {
         let versions = self.names.get(id).ok_or(CAPABILITY_MISSING)?;
         if let Some(&h) = versions.get(&major) {
             let p = &self.publications[&h];
-            if p.minor == minor || (!exact && p.minor > minor) {
-                if p.closed {
-                    return Err(CLOSED);
-                }
-                if self.owner(p.owner)?.phase == Phase::Active {
-                    return Ok(h);
-                }
+            if p.closed {
+                return Err(CLOSED);
+            }
+            if (p.minor == minor || (!exact && p.minor > minor))
+                && self.owner(p.owner)?.phase == Phase::Active
+            {
+                return Ok(h);
             }
         }
         let live = versions.values().any(|h| {
@@ -271,14 +271,16 @@ impl Kernel {
         if s.dispatch_closed
             || !matches!(o.phase, Phase::Activating | Phase::Active)
             || context::disposing()
+            || (s.stopping
+                && (o.phase != Phase::Active || !context::in_stopping_notification(self, owner)))
         {
             return Err(error(CLOSED));
         }
-        let method = p
-            .contract
-            .methods
-            .get(ordinal as usize)
-            .ok_or_else(|| error(BAD_ARGUMENT))?;
+        let method = p.contract.methods.get(ordinal as usize);
+        if s.stopping && !method.is_some_and(|m| m.stopping_safe) {
+            return Err(error(CLOSED));
+        }
+        let method = method.ok_or_else(|| error(BAD_ARGUMENT))?;
         if method.since_minor > p.minor {
             return Err(error(VERSION_INCOMPATIBLE));
         }
@@ -317,9 +319,10 @@ impl Kernel {
             publication: l.publication,
             consumer: owner,
         };
-        let (raw, frame) = context::scoped(self, provider, Some(route), false, || unsafe {
-            (target.invoke)(provider, target.ctx, owner, ordinal, request, response)
-        });
+        let (raw, frame) =
+            context::scoped(self, provider, context::Callout::Provider(route), || unsafe {
+                (target.invoke)(provider, target.ctx, owner, ordinal, request, response)
+            });
         let code = if method.results.contains(&raw) {
             raw
         } else {
@@ -385,7 +388,7 @@ impl Kernel {
             {
                 return Err(RETIRED);
             }
-            if s.dispatch_closed {
+            if s.stopping {
                 return Err(CLOSED);
             }
             if ty == 0 || p.target.dispose.is_none() {
@@ -504,9 +507,10 @@ impl Kernel {
             s.pin(consumer);
             s.pin(provider);
             drop(s);
-            let (result, frame) = context::scoped(self, provider, None, true, || unsafe {
-                (target.dispose.unwrap())(provider, target.ctx, consumer, ty, cookie)
-            });
+            let (result, frame) =
+                context::scoped(self, provider, context::Callout::Disposer, || unsafe {
+                    (target.dispose.unwrap())(provider, target.ctx, consumer, ty, cookie)
+                });
             let mut s = self.state();
             s.unpin(provider);
             s.unpin(consumer);
