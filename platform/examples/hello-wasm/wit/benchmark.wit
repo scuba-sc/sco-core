@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package sco:bench;
+
+world benchmark {
+    include game:inventory/inventory-consumer@2.0.0;
+    export activate: func() -> result<_, u32>;
+    export batch: func(iterations: u32, service: bool) -> result<u32, u32>;
+}

@@ -67,3 +67,24 @@ jobs:
         run: cargo +stable install cargo-deny --version 0.21.0 --locked
       - name: Dependency policy
         run: cargo deny check
+
+  experimental-wasm:
+    name: Experimental Wasmtime inventory (windows-2025)
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and observe experimental components
+        shell: bash
+        run: |
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/sco-wasm-target"
+          rustup target add wasm32-wasip2
+          cargo test --locked -p sco-plugin-wasm --features qualification
+          cargo run --locked -p xtask --features wasm-qualification -- wasm-qualify --json "$RUNNER_TEMP/sco-wasm-qualification.json"
+      - name: Retain component qualification receipt
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: platform-experimental-wasm
+          path: ${{ runner.temp }}/sco-wasm-qualification.json

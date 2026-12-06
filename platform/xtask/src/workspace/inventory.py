@@ -7,8 +7,10 @@ import subprocess
 import tomllib
 
 
-BEGIN = "<!-- platform-cargo-inventory:begin -->"
-END = "<!-- platform-cargo-inventory:end -->"
+SCOPES = {
+    "cargo": Path("."),
+    "wasm-guest": Path("platform/examples/hello-wasm"),
+}
 
 
 def coordinates(package):
@@ -35,30 +37,38 @@ def inventory(lock, metadata):
     return "\n".join(rows)
 
 
+def resolve(cargo, scope):
+    metadata = subprocess.run(
+        [cargo, "metadata", "--locked", "--all-features", "--format-version=1"],
+        cwd=scope,
+        stdout=subprocess.PIPE,
+        check=True,
+    )
+    lock = tomllib.loads((scope / "Cargo.lock").read_text(encoding="utf-8"))
+    return inventory(lock, json.loads(metadata.stdout))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cargo")
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--guest", action="store_true", help="render the independent Wasm guest inventory")
     options = parser.parse_args()
-    metadata = subprocess.run([
-        options.cargo, "metadata", "--locked", "--all-features", "--format-version=1",
-    ], stdout=subprocess.PIPE)
-    if metadata.returncode:
-        parser.exit(metadata.returncode, "Cargo could not resolve the locked inventory\n")
     try:
-        lock = tomllib.loads(Path("Cargo.lock").read_text(encoding="utf-8"))
-        output = inventory(lock, json.loads(metadata.stdout))
         if options.check:
             path = Path("docs/legal/third-party-inventory.md")
             text = path.read_text(encoding="utf-8")
-            if text.count(BEGIN) != 1 or text.count(END) != 1:
-                raise ValueError(f"{path}: missing or repeated inventory markers")
-            recorded = text.split(BEGIN, 1)[1].split(END, 1)[0].strip()
-            if output != recorded:
-                raise ValueError(f"{path}: Cargo inventory is stale; run cargo xtask inventory")
+            for name, scope in SCOPES.items():
+                begin = f"<!-- platform-{name}-inventory:begin -->"
+                end = f"<!-- platform-{name}-inventory:end -->"
+                if text.count(begin) != 1 or text.count(end) != 1:
+                    raise ValueError(f"{path}: missing or repeated {name} inventory markers")
+                recorded = text.split(begin, 1)[1].split(end, 1)[0].strip()
+                if resolve(options.cargo, scope) != recorded:
+                    raise ValueError(f"{path}: {name} inventory is stale")
         else:
-            print(output)
-    except (OSError, ValueError) as error:
+            print(resolve(options.cargo, SCOPES["wasm-guest" if options.guest else "cargo"]))
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"{error}\n")
 
 

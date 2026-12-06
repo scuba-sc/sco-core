@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: GPL-3.0-only
+
+schema = 1
+
+[plugin]
+id = "hello-wasm"
+name = "Hello Wasm"
+version = "1.0.0"
+kind = "wasm"
+license = "GPL-3.0-only"
+entry = "payload/hello_wasm.wasm"
+
+[platform]
+sdk = ">=3.0, <4.0"
+target = "any"
+
+[requires]
+"game.inventory.read" = "2.0"
+
+[permissions]
+capabilities = ["game.inventory.read"]

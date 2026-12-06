@@ -19,10 +19,22 @@ struct PilotReport<T> {
     scenarios: Vec<T>,
 }
 
-struct Source {
-    commit: String,
-    tree: String,
+pub(crate) struct Source {
+    pub(crate) commit: String,
+    pub(crate) tree: String,
     clean: bool,
+}
+
+impl Source {
+    pub(crate) fn state_with(&self, after: &Self) -> &'static str {
+        if self.commit != after.commit || self.tree != after.tree {
+            "changed"
+        } else if self.clean && after.clean {
+            "clean"
+        } else {
+            "dirty"
+        }
+    }
 }
 
 fn git(args: &[&str]) -> Result<String> {
@@ -35,7 +47,7 @@ fn git(args: &[&str]) -> Result<String> {
     String::from_utf8(output.stdout).explain("decoding the pilot source state")
 }
 
-fn source() -> Result<Source> {
+pub(crate) fn source() -> Result<Source> {
     let identifiers = git(&["rev-parse", "HEAD", "HEAD^{tree}"])?;
     let (commit, tree) = identifiers
         .trim()
@@ -78,13 +90,7 @@ fn run_pilot(path: Option<&Path>, public: bool) -> Result<()> {
     }
 
     let after = source()?;
-    let source_state = if before.commit != after.commit || before.tree != after.tree {
-        "changed"
-    } else if before.clean && after.clean {
-        "clean"
-    } else {
-        "dirty"
-    };
+    let source_state = before.state_with(&after);
     let report = PilotReport {
         commit: before.commit,
         source_tree: before.tree,

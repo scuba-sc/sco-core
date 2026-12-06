@@ -10,7 +10,7 @@ yanked = "deny"
 [licenses]
 version = 2
 confidence-threshold = 0.93
-allow = ["Apache-2.0", "ISC", "MIT", "Unicode-3.0"]
+allow = ["Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-3-Clause", "ISC", "MIT", "Unicode-3.0", "Zlib"]
 exceptions = [
     { allow = ["GPL-3.0-only"], crate = "sco-abi" },
     { allow = ["GPL-3.0-only"], crate = "sco-cli" },
@@ -20,6 +20,7 @@ exceptions = [
     { allow = ["GPL-3.0-only"], crate = "sco-kernel" },
     { allow = ["GPL-3.0-only"], crate = "sco-package" },
     { allow = ["GPL-3.0-only"], crate = "sco-plugin-native" },
+    { allow = ["GPL-3.0-only"], crate = "sco-plugin-wasm" },
     { allow = ["GPL-3.0-only"], crate = "sco-project" },
     { allow = ["GPL-3.0-only"], crate = "sco-provider-api" },
     { allow = ["GPL-3.0-only"], crate = "sco-runtime" },
