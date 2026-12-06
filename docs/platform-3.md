@@ -13,7 +13,7 @@ $env:CARGO_TARGET_DIR = Join-Path $work 'cargo'
 $project = Join-Path $work 'hello-abi2'
 $report = Join-Path $work 'first-load.json'
 
-cargo build --locked -p sco-cli -p sco-host-headless
+cargo build --locked -p sco-cli -p sco-host-headless --features sco-host-headless/synthetic
 $sco = Join-Path $env:CARGO_TARGET_DIR 'debug/sco.exe'
 $scoHost = Join-Path $env:CARGO_TARGET_DIR 'debug/sco-host.exe'
 $sdk = Join-Path $repo 'platform/crates/sco-sdk'
@@ -23,6 +23,8 @@ $sdk = Join-Path $repo 'platform/crates/sco-sdk'
 & $sco check --project $project --built
 & $sco test --project $project --host $scoHost --report $report --json
 ```
+
+The `synthetic` feature supplies the stock KV provider used by this example.
 
 `new` copies the SDK source into the project, so `build`, `check` and `test` use that local copy. `build` stages a Windows x64 DLL and writes a build receipt. `check --built` verifies the recorded inputs and staged artifact without mapping the DLL. `test` installs the selected package into a private digest-addressed store and asks a separate `sco-host` process to run the synthetic first-load case. Look for `synthetic-observed` in the CLI evidence and check the extension's typed status and retirement in the host report; the child exit alone does not establish that the extension ran successfully.
 
