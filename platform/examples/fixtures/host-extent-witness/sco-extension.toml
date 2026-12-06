@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: GPL-3.0-only
+
+schema = 1
+
+[plugin]
+id = "host-extent-witness"
+name = "Native host extent witness"
+version = "1.0.0"
+kind = "native"
+license = "GPL-3.0-only"
+entry = "payload/host_extent_witness.dll"
+
+[platform]
+sdk = ">=3.0, <4.0"
+target = "windows-x86_64"
+abi = "2.0"

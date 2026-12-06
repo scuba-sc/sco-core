@@ -10,3 +10,13 @@ description = "Build and verification tasks for SCO Platform 3"
 
 [dependencies]
 sco-abi.workspace = true
+sco-conformance.workspace = true
+sco-contracts.workspace = true
+sco-host-headless = { path = "../crates/sco-host-headless", features = ["conformance"] }
+sco-kernel.workspace = true
+sco-package.workspace = true
+sco-runtime.workspace = true
+sco-sim.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true

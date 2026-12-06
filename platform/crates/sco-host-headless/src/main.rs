@@ -20,6 +20,10 @@ const USAGE: &str = "sco-host --describe-target\nsco-host --profile <sco-extensi
 
 type Result<T, E = String> = std::result::Result<T, E>;
 
+// The runtime rejects overlapping runs in one process; these unit cases exercise it serially.
+#[cfg(test)]
+static TEST_RUNTIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 enum GraphInput {
     Lock(PathBuf),
     LabSelection(PathBuf),
@@ -171,7 +175,7 @@ fn execute(launch: &mut Launch, manifest: &Manifest) -> Result<RunReport> {
         }
         GraphInput::LabSelection(path) => (lab_selection(path)?.objects, None),
     };
-    locked::profile_options(profile, &mut launch.options)?;
+    let builtins = locked::providers(profile, lock.as_ref(), &mut launch.options)?;
     let selection = match &lock {
         Some(lock) => Selection::Replayed {
             lock,
@@ -187,7 +191,7 @@ fn execute(launch: &mut Launch, manifest: &Manifest) -> Result<RunReport> {
             HOST,
             &store,
             selection,
-            Vec::new(),
+            builtins,
             locked::CONTRACTS,
             &launch.options,
         )
@@ -315,6 +319,7 @@ mod tests {
 
     #[test]
     fn a_strict_failure_never_runs_the_lab_selection() {
+        let _runtime = TEST_RUNTIME.lock().unwrap();
         let manifest = toml::from_str::<Manifest>(
             "schema=1\n[plugin]\nid='empty'\nname='Empty'\nversion='1.0.0'\nkind='profile'\n\
              license='GPL-3.0-only'\n[platform]\nsdk='3.0.0'\ntarget='any'\n[profile]\nhost='sco-host'",
@@ -338,7 +343,16 @@ mod tests {
         #[cfg(all(windows, target_arch = "x86_64"))]
         {
             let host = locked::describe().unwrap();
+            #[cfg(not(feature = "synthetic"))]
             assert!(host.builtins.is_empty());
+            #[cfg(feature = "synthetic")]
+            assert_eq!(
+                host.builtins
+                    .iter()
+                    .map(|m| m.plugin.id.as_str())
+                    .collect::<Vec<_>>(),
+                ["sim-fixture", "sim-seeded", "standard-kv"]
+            );
             let mut bytes = sco_package::resolve(&manifest, &host.target, &[])
                 .unwrap()
                 .bytes()

@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#[cfg(feature = "synthetic")]
+mod synthetic;
+
 use sco_contracts::{Contract, INVENTORY, KV};
 use sco_package::{HostDescription, Kind, Lock, Manifest, Profile, Store, TargetReceipt};
-use sco_runtime::{RunOptions, ABI_MAJOR, ABI_MINOR, NATIVE_TARGET, PLATFORM_VERSION};
+use sco_runtime::{
+    RunOptions, SelectedBuiltin, ABI_MAJOR, ABI_MINOR, NATIVE_TARGET, PLATFORM_VERSION,
+};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use crate::{Result, HOST};
 
-// These are checked ABI semantics, not built-in implementations or default bindings.
+// Contracts describe ABI semantics; registering a contract does not select a provider.
 pub(crate) const CONTRACTS: &[&Contract] = &[&KV, &INVENTORY];
 
 pub(crate) fn describe() -> Result<HostDescription> {
@@ -29,6 +34,9 @@ pub(crate) fn describe() -> Result<HostDescription> {
             kinds: vec![Kind::Native, Kind::Provider],
             protocols: BTreeMap::new(),
         },
+        #[cfg(feature = "synthetic")]
+        builtins: synthetic::offers()?,
+        #[cfg(not(feature = "synthetic"))]
         builtins: Vec::new(),
     })
 }
@@ -46,7 +54,11 @@ pub(crate) fn replay(
     Ok((lock, objects))
 }
 
-pub(crate) fn profile_options(profile: &Profile, options: &mut RunOptions) -> Result<()> {
+pub(crate) fn providers(
+    profile: &Profile,
+    lock: Option<&Lock>,
+    options: &mut RunOptions,
+) -> Result<Vec<SelectedBuiltin>> {
     for (key, value) in &profile.host_config {
         if key != "retire_after_ready" {
             return Err(format!("unknown {HOST} setting {key}"));
@@ -65,12 +77,22 @@ pub(crate) fn profile_options(profile: &Profile, options: &mut RunOptions) -> Re
             options.retire_after_ready.push(id.to_owned());
         }
     }
-    for (id, settings) in &profile.config {
-        if !settings.is_empty() {
+    #[cfg(feature = "synthetic")]
+    {
+        synthetic::selected(profile, lock)
+    }
+    #[cfg(not(feature = "synthetic"))]
+    {
+        let _ = lock;
+        if let Some((id, _)) = profile
+            .config
+            .iter()
+            .find(|(_, settings)| !settings.is_empty())
+        {
             return Err(format!(
                 "no supported headless configuration for settings of {id}"
             ));
         }
+        Ok(Vec::new())
     }
-    Ok(())
 }

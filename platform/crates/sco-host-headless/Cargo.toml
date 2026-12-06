@@ -12,12 +12,19 @@ description = "Game-neutral headless host for explicit SCO selections"
 name = "sco-host"
 path = "src/main.rs"
 
+[features]
+synthetic = ["dep:sco-services", "dep:sco-sim"]
+conformance = ["dep:sco-abi", "dep:sco-conformance", "dep:sco-kernel"]
+
 [dependencies]
+sco-abi = { workspace = true, optional = true }
+sco-conformance = { workspace = true, optional = true }
 sco-contracts.workspace = true
+sco-kernel = { workspace = true, optional = true }
 sco-package.workspace = true
 sco-runtime = { workspace = true, features = ["native"] }
+sco-services = { workspace = true, optional = true }
+sco-sim = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
-
-[dev-dependencies]
 toml.workspace = true

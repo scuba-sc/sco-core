@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: GPL-3.0-only
+
+schema = 1
+
+[plugin]
+id = "panic-callback"
+name = "Managed ready callback panic"
+version = "1.0.0"
+kind = "native"
+license = "GPL-3.0-only"
+entry = "payload/panic_callback.dll"
+
+[platform]
+sdk = ">=3.0, <4.0"
+target = "windows-x86_64"
+abi = "2.0"
+
+[requires]
+"game.inventory.read" = "2.0"
+
+[permissions]
+capabilities = ["game.inventory.read"]

@@ -1,4 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
+mod native_bench;
+#[cfg(all(windows, target_arch = "x86_64"))]
+mod pilot;
+#[cfg(all(windows, target_arch = "x86_64"))]
+mod receipt;
+#[cfg(all(windows, target_arch = "x86_64"))]
+mod scenarios;
+#[cfg(all(windows, target_arch = "x86_64"))]
+mod support;
+
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -37,7 +47,16 @@ fn run() -> Result<(), String> {
         [command, flag] if command == "inventory" && flag == "--check" => {
             python_task(manifest_dir, &workspace, "inventory.py", &["--check"])
         }
-        _ => Err("usage: cargo xtask <workspace-baseline [--move-original] | header [--check] | abi-layout | architecture | inventory [--check] | native-author>".into()),
+        #[cfg(all(windows, target_arch = "x86_64"))]
+        [command] if command == "pilot" => pilot::run(None, false),
+        #[cfg(all(windows, target_arch = "x86_64"))]
+        [command, flag, path] if command == "pilot" && matches!(flag.to_str(), Some("--json" | "--public-json")) => {
+            pilot::run(Some(Path::new(path)), flag == "--public-json")
+        }
+        #[cfg(not(all(windows, target_arch = "x86_64")))]
+        [command, ..] if command == "pilot" => Err("installed native pilot requires Windows x64".into()),
+        [command, options @ ..] if command == "bench" => native_bench::cli(options),
+        _ => Err("usage: cargo xtask <workspace-baseline [--move-original] | header [--check] | abi-layout | architecture | inventory [--check] | native-author | pilot [--json PATH | --public-json PATH] | bench [--calls N] [--json PATH]>".into()),
     }
 }
 

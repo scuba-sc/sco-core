@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: GPL-3.0-only
+
+[workspace]
+resolver = "2"
+members = [
+    "missing-required",
+    "optional-missing",
+    "incompatible-interface",
+    "wrong-abi",
+    "host-extent-witness",
+    "fail-activation",
+    "panic-callback",
+    "resource-retirement",
+]
+
+[profile.release]
+panic = "unwind"
