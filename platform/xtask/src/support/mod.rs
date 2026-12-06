@@ -93,8 +93,8 @@ pub(crate) struct Suite {
 impl Suite {
     pub(crate) fn new() -> Result<Self> {
         let builds = Builds::new()?;
-        // Scratch must survive removal of Cargo output. Default to a sibling, never the target
-        // itself; the override selects a parent, not a reusable or caller-owned run directory.
+        // Keep transient work out of both the checkout and Cargo output by default.
+        // An override selects a parent, not a reusable or caller-owned run directory.
         let target = builds.target_dir();
         let leaf = target
             .file_name()
@@ -104,6 +104,7 @@ impl Suite {
                 std::path::absolute(dir).explain("locating pilot scratch parent")?
             }
             Some(_) => return Err(Failure::new("SCO_PILOT_SCRATCH must not be empty")),
+            None if target.starts_with(workspace_root()) => env::temp_dir(),
             None => target.parent().expect("target has a leaf").to_owned(),
         };
         fs::create_dir_all(&parent).explain(format_args!("creating {}", parent.display()))?;

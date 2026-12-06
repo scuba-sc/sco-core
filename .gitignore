@@ -1,5 +1,6 @@
 /tests/out/
 /build/
+/target/
 .vs/
 x64/
 *.obj
