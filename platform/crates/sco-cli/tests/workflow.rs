@@ -220,6 +220,129 @@ fn selected_inventory_capability_builds_with_the_author_projection() {
 
 #[cfg(all(windows, target_arch = "x86_64"))]
 #[test]
+fn compiler_only_input_changed_after_rustc_link_refuses_receipt() {
+    use std::io::{Read, Write};
+    use std::net::{TcpListener, TcpStream};
+    use std::time::Duration;
+
+    let scratch = Scratch::new();
+    scratch.json("new", &["--dest", PROJECT, "--id", "race"], 0, None);
+    let project = scratch.0.join(PROJECT);
+    let fixture = project.join("include data.txt");
+    fs::write(&fixture, b"A").unwrap();
+    fs::OpenOptions::new()
+        .append(true)
+        .open(project.join("src/lib.rs"))
+        .unwrap()
+        .write_all(
+            b"\n#[no_mangle]\npub extern \"C\" fn fixture_byte() -> u8 { include_bytes!(\"../include data.txt\")[0] }\n",
+        )
+        .unwrap();
+
+    // Delegate to the actual compiler. Only the selected crate signals, after rustc
+    // produced its DLL and dep-info but before Cargo may publish them and exit.
+    let wrapper_source = scratch.0.join("hold.rs");
+    let wrapper = scratch.0.join("hold.exe");
+    fs::write(
+        &wrapper_source,
+        r#"
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::process::{self, Command};
+use std::time::Duration;
+
+fn main() {
+    let mut args = std::env::args_os().skip(1);
+    let rustc = args.next().unwrap();
+    let args: Vec<_> = args.collect();
+    let status = Command::new(rustc).args(&args).status().unwrap();
+    if status.success() && args.windows(2).any(|a| a[0] == "--crate-name" && a[1] == "sco_extension") {
+        let mut barrier = TcpStream::connect(std::env::var("SCO_TEST_RUSTC_BARRIER").unwrap()).unwrap();
+        barrier.set_read_timeout(Some(Duration::from_secs(120))).unwrap();
+        barrier.write_all(b"linked").unwrap();
+        let mut release = [0];
+        barrier.read_exact(&mut release).unwrap();
+        assert_eq!(&release, b"!");
+    }
+    process::exit(status.code().unwrap_or(1));
+}
+"#,
+    )
+    .unwrap();
+    let rustc = std::env::var_os("RUSTC")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| Path::new(env!("CARGO")).with_file_name("rustc.exe"));
+    let output = Command::new(rustc)
+        .arg(&wrapper_source)
+        .arg("-o")
+        .arg(&wrapper)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let barrier = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let addr = barrier.local_addr().unwrap();
+    let mut build = scratch.action("build", &["--project", PROJECT, "--json"]);
+    build
+        .env("RUSTC_WRAPPER", wrapper)
+        .env_remove("RUSTC_WORKSPACE_WRAPPER")
+        .env("SCO_TEST_RUSTC_BARRIER", addr.to_string());
+    let output = std::thread::scope(|scope| {
+        let worker = scope.spawn(move || {
+            let output = build.output();
+            // Unblock the receiver even if Cargo refused before reaching rustc.
+            let _ = TcpStream::connect(addr).and_then(|mut stream| stream.write_all(b"exited"));
+            output.unwrap()
+        });
+        let (mut held, _) = barrier.accept().unwrap();
+        held.set_read_timeout(Some(Duration::from_secs(120)))
+            .unwrap();
+        let mut message = [0; 6];
+        held.read_exact(&mut message).unwrap();
+        if &message != b"linked" {
+            let result = worker.join().unwrap();
+            panic!(
+                "rustc did not reach the post-link barrier: {}",
+                String::from_utf8_lossy(&result.stdout)
+            );
+        }
+        fs::write(&fixture, b"B").unwrap();
+        held.write_all(b"!").unwrap();
+        worker.join().unwrap()
+    });
+    let refused = outcome(output, "build", 3, Some("CLI-004"));
+    let diagnostic = &refused["diagnostics"][0];
+    assert_eq!(diagnostic["stage"], "cargo dep-info", "{refused}");
+    assert!(
+        diagnostic["message"]
+            .as_str()
+            .unwrap()
+            .contains("include data.txt"),
+        "{refused}"
+    );
+    assert!(
+        refused["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|step| { step["stage"] == "cargo-build" && step["exit_code"] == 0 }),
+        "{refused}"
+    );
+    assert!(!project.join(".sco/build.json").exists());
+    scratch.json(
+        "check",
+        &["--project", PROJECT, "--built"],
+        3,
+        Some("CLI-004"),
+    );
+}
+
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[test]
 fn relocated_provider_free_first_load_requires_a_current_untampered_build() {
     use std::io::{Read, Seek, SeekFrom, Write};
 
@@ -446,6 +569,7 @@ fn relocated_provider_free_first_load_requires_a_current_untampered_build() {
             ],
         )
         .arg(&host)
+        .env("TMP", scratch.0.join("cargo-target"))
         .output()
         .unwrap();
     let passed = outcome(result, "test", 0, None);
@@ -466,6 +590,17 @@ fn relocated_provider_free_first_load_requires_a_current_untampered_build() {
     assert!(loaded
         .components()
         .any(|component| component.as_os_str() == "store"));
+    let cargo_target = fs::canonicalize(scratch.0.join("cargo-target")).unwrap();
+    let build_root = fs::canonicalize(&work).unwrap();
+    assert!(
+        !loaded.starts_with(&cargo_target),
+        "installed inside Cargo: {loaded:?}"
+    );
+    assert!(
+        !loaded.starts_with(&build_root),
+        "installed inside the build: {loaded:?}"
+    );
+    assert!(entry.is_file(), "author's staged DLL was removed");
 
     let extra = entry.with_file_name("not-produced-by-build.bin");
     fs::File::create_new(&extra)

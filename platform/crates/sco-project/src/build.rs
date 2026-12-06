@@ -11,6 +11,8 @@ use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::{Component, Path, PathBuf};
 
+const RECEIPT_SCHEMA: u32 = 2;
+
 #[derive(Deserialize, Serialize)]
 pub(super) struct Receipt {
     schema: u32,
@@ -24,6 +26,10 @@ pub(super) struct Receipt {
     rust_target: String,
     profile: String,
     cargo: String,
+    #[serde(default)]
+    pub(super) cargo_target: PathBuf,
+    #[serde(default)]
+    pub(super) cargo_outputs: [PathBuf; 2],
     cargo_artifact: PathBuf,
     inputs: BTreeMap<PathBuf, FileId>,
     compiler_inputs: BTreeMap<PathBuf, FileId>,
@@ -59,12 +65,106 @@ fn inputs(project: &Project) -> Result<BTreeMap<PathBuf, FileId>> {
         })
         .collect()
 }
+
+// The compiler is the authority on which extra files mattered, but not on when to read
+// them. Capture candidates before Cargo runs; only files named in dep-info enter the receipt.
+fn compiler_snapshot(
+    project: &Project,
+    known: &BTreeMap<PathBuf, FileId>,
+    cache: &Path,
+) -> Result<BTreeMap<PathBuf, FileId>> {
+    let mut exclude = vec![canonical(&project.root.join(OUTPUT), "build output")?];
+    for path in project.cargo_outputs.iter().chain(std::iter::once(cache)) {
+        match fs::canonicalize(path) {
+            Ok(path) => exclude.push(path),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(Diagnostic::io("cargo output", path, e)),
+        }
+    }
+    let roots: BTreeSet<_> = project
+        .locals
+        .iter()
+        .map(|package| {
+            canonical(
+                package
+                    .manifest_path
+                    .parent()
+                    .expect("Cargo package directory"),
+                "compiler input snapshot",
+            )
+        })
+        .collect::<Result<_>>()?;
+    let mut directories: Vec<_> = roots
+        .iter()
+        .filter(|root| !root.ancestors().skip(1).any(|p| roots.contains(p)))
+        .cloned()
+        .collect();
+    let mut snapshot = BTreeMap::new();
+    while let Some(directory) = directories.pop() {
+        let dir = fs::read_dir(&directory)
+            .map_err(|e| Diagnostic::io("compiler input snapshot", &directory, e))?;
+        for member in dir {
+            let member =
+                member.map_err(|e| Diagnostic::new(Code::Io, "compiler input snapshot", e))?;
+            let path = member.path();
+            let kind = member
+                .file_type()
+                .map_err(|e| Diagnostic::io("compiler input snapshot", &path, e))?;
+            if kind.is_dir() && member.file_name() != ".git" && !exclude.contains(&path) {
+                directories.push(path);
+            } else if kind.is_file() && !known.contains_key(&path) {
+                // An unreadable candidate need not fail an unrelated build; if rustc
+                // reports it, it will have no attributable earlier identity.
+                if let Ok(id) = FileId::read(&path, "compiler input snapshot") {
+                    snapshot.insert(path, id);
+                }
+            }
+        }
+    }
+    Ok(snapshot)
+}
+
+fn unattributed_input(path: &Path, stage: &'static str, problem: &str) -> Diagnostic {
+    Diagnostic::new(
+        Code::Mismatch,
+        stage,
+        format_args!(
+            "compiler input {} {problem}; run sco build again",
+            path.display()
+        ),
+    )
+}
+
+fn verify_compiler_input(path: &Path, id: &FileId, stage: &'static str) -> Result<()> {
+    if !FileId::read(path, "cargo input").is_ok_and(|current| current == *id) {
+        return Err(unattributed_input(path, stage, "changed or disappeared"));
+    }
+    Ok(())
+}
+
+fn compiler_path(path: &Path) -> Result<PathBuf> {
+    const STAGE: &str = "cargo dep-info";
+    // A path that can be retargeted is not evidence that rustc opened the same
+    // file as the post-build check, even if both possible targets were in the snapshot.
+    for component in path.ancestors() {
+        let meta = fs::symlink_metadata(component).map_err(|_| {
+            unattributed_input(path, STAGE, "could not be identified after Cargo ran")
+        })?;
+        if meta.file_type().is_symlink() {
+            return Err(unattributed_input(path, STAGE, "uses a linked source path"));
+        }
+    }
+    fs::canonicalize(path)
+        .map_err(|_| unattributed_input(path, STAGE, "could not be identified after Cargo ran"))
+}
+
 // Cargo emits a Make-style .d beside the requested cdylib. In particular, include_bytes!
 // inputs need not live in src/. Windows drive colons and path separators are not delimiters.
 fn compiler_inputs(
     root: &Path,
     library: &Path,
     known: &BTreeMap<PathBuf, FileId>,
+    snapshot: &BTreeMap<PathBuf, FileId>,
 ) -> Result<BTreeMap<PathBuf, FileId>> {
     let path = library.with_extension("d");
     let dep_info =
@@ -84,10 +184,17 @@ fn compiler_inputs(
             word.push(' ');
         } else if c.is_ascii_whitespace() {
             if !word.is_empty() {
-                let path = canonical(&root.join(&word), "cargo dep-info")?;
+                let path = compiler_path(&root.join(&word))?;
                 if !known.contains_key(&path) && !extra.contains_key(&path) {
-                    let id = FileId::read(&path, "cargo dep-info")?;
-                    extra.insert(path, id);
+                    let id = snapshot.get(&path).ok_or_else(|| {
+                        unattributed_input(
+                            &path,
+                            "cargo dep-info",
+                            "had no identity captured before Cargo ran",
+                        )
+                    })?;
+                    verify_compiler_input(&path, id, "cargo dep-info")?;
+                    extra.insert(path, id.clone());
                 }
                 word.clear();
             }
@@ -203,7 +310,8 @@ pub(super) fn build(run: &mut Run, project: Project) -> Result<()> {
     if path
         .try_exists()
         .map_err(|e| Diagnostic::io("build receipt", &path, e))?
-        && !read_json::<Receipt>(&path, "build receipt").is_ok_and(|r| r.schema == 1)
+        && !read_json::<Receipt>(&path, "build receipt")
+            .is_ok_and(|r| matches!(r.schema, 1 | RECEIPT_SCHEMA))
     {
         return Err(Diagnostic::new(
             Code::Collision,
@@ -235,6 +343,7 @@ pub(super) fn build(run: &mut Run, project: Project) -> Result<()> {
     } else {
         output.join("cargo")
     };
+    let snapshot = compiler_snapshot(&project, &before, &cache)?;
     let mut command = cargo();
     command
         .current_dir(&project.root)
@@ -249,12 +358,12 @@ pub(super) fn build(run: &mut Run, project: Project) -> Result<()> {
             "--message-format=json-render-diagnostics",
             "--target-dir",
         ])
-        .arg(cache)
+        .arg(&cache)
         .arg("--manifest-path")
         .arg(project.root.join("Cargo.toml"));
     let stdout = process::child(run, "cargo-build", command, temp)?;
     let library = cargo_output(&project, &stdout)?;
-    let compiler_inputs = compiler_inputs(&project.root, &library, &before)?;
+    let compiler_inputs = compiler_inputs(&project.root, &library, &before, &snapshot)?;
     let stage = temp.join("stage");
     let entry = stage.join(project.entry());
     let parent = entry.parent().expect("validated payload entry");
@@ -290,7 +399,7 @@ pub(super) fn build(run: &mut Run, project: Project) -> Result<()> {
     }
     let receipt = Receipt {
         compiler_inputs,
-        schema: 1,
+        schema: RECEIPT_SCHEMA,
         id: project.manifest.plugin.id.clone(),
         version: project.manifest.plugin.version.clone(),
         stage: temp
@@ -306,6 +415,8 @@ pub(super) fn build(run: &mut Run, project: Project) -> Result<()> {
         rust_target: TRIPLE.into(),
         profile: "release".into(),
         cargo: version.trim().into(),
+        cargo_target: canonical(&cache, "cargo target")?,
+        cargo_outputs: project.cargo_outputs,
         cargo_artifact: library,
         inputs: before,
         artifact: binary.identity.clone(),
@@ -384,7 +495,7 @@ pub(super) fn current(project: &Project) -> Result<(Receipt, PathBuf)> {
         ));
     }
     let r: Receipt = read_json(&path, "build receipt")?;
-    if r.schema != 1
+    if r.schema != RECEIPT_SCHEMA
         || r.id != project.manifest.plugin.id
         || r.version != project.manifest.plugin.version
         || r.entry != project.entry()
@@ -393,6 +504,8 @@ pub(super) fn current(project: &Project) -> Result<(Receipt, PathBuf)> {
         || r.target != TARGET
         || r.rust_target != TRIPLE
         || r.profile != "release"
+        || !r.cargo_target.is_absolute()
+        || r.cargo_outputs.iter().any(|path| !path.is_absolute())
         || r.inputs != inputs(project)?
     {
         return Err(Diagnostic::new(
@@ -402,16 +515,7 @@ pub(super) fn current(project: &Project) -> Result<(Receipt, PathBuf)> {
         ));
     }
     for (path, expected) in &r.compiler_inputs {
-        if !FileId::read(path, "cargo input").is_ok_and(|id| id == *expected) {
-            return Err(Diagnostic::new(
-                Code::Mismatch,
-                "build receipt",
-                format_args!(
-                    "compiler input {} changed or disappeared; run sco build",
-                    path.display()
-                ),
-            ));
-        }
+        verify_compiler_input(path, expected, "build receipt")?;
     }
     let mut components = Path::new(&r.stage).components();
     if !matches!(components.next(), Some(Component::Normal(_))) || components.next().is_some() {
