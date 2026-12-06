@@ -7,3 +7,6 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 description = "Build and verification tasks for SCO Platform 3"
+
+[dependencies]
+sco-abi.workspace = true

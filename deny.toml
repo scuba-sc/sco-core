@@ -12,7 +12,11 @@ version = 2
 confidence-threshold = 0.93
 # No registry dependencies yet. Review each dependency's resolved licence before adding it.
 exceptions = [
+    { allow = ["GPL-3.0-only"], crate = "sco-abi" },
     { allow = ["GPL-3.0-only"], crate = "sco-contracts" },
+    { allow = ["GPL-3.0-only"], crate = "sco-kernel" },
+    { allow = ["GPL-3.0-only"], crate = "sco-provider-api" },
+    { allow = ["GPL-3.0-only"], crate = "sco-runtime" },
     { allow = ["GPL-3.0-only"], crate = "xtask" },
 ]
 

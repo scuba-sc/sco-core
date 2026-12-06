@@ -12,4 +12,8 @@ license = "GPL-3.0-only"
 publish = false
 
 [workspace.dependencies]
+sco-abi = { path = "platform/crates/sco-abi" }
 sco-contracts = { path = "platform/crates/sco-contracts" }
+sco-kernel = { path = "platform/crates/sco-kernel" }
+sco-provider-api = { path = "platform/crates/sco-provider-api" }
+sco-runtime = { path = "platform/crates/sco-runtime" }
