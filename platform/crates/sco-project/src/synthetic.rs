@@ -3,8 +3,8 @@
 //! The author tool consumes the host's wire report; it neither links nor impersonates a host.
 
 use super::files::{
-    canonical, existing_file, new_directory, read_json, read_toml, work_area, write_file, Artifact,
-    FileId, Scratch,
+    canonical, existing_file, new_directory, read_json, read_toml, write_file, Artifact, FileId,
+    Scratch,
 };
 use super::process::child;
 use super::project::Project;
@@ -318,7 +318,39 @@ fn install(
             ),
         ));
     }
+    fs::remove_file(&archive).map_err(|e| Diagnostic::io("remove working archive", &archive, e))?;
+    fs::remove_dir_all(&copy).map_err(|e| Diagnostic::io("remove working stage", &copy, e))?;
     Ok(object)
+}
+
+fn install_scratch(project: &Project, receipt: &build::Receipt, stage: &Path) -> Result<Scratch> {
+    let mut excluded = vec![
+        canonical(stage, SUITE)?,
+        canonical(&project.root.join(OUTPUT), SUITE)?,
+    ];
+    for root in project
+        .cargo_outputs
+        .iter()
+        .chain(&receipt.cargo_outputs)
+        .chain(std::iter::once(&receipt.cargo_target))
+    {
+        match fs::canonicalize(root) {
+            Ok(root) => excluded.push(root),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(Diagnostic::io(SUITE, root, e)),
+        }
+    }
+    for parent in [env::temp_dir(), project.root.clone()] {
+        let parent = canonical(&parent, SUITE)?;
+        if !excluded.iter().any(|root| parent.starts_with(root)) {
+            return Scratch::new(&parent, "sco-first-load", SUITE);
+        }
+    }
+    Err(Diagnostic::new(
+        Code::Mismatch,
+        SUITE,
+        "no private install location outside the Cargo and build roots",
+    ))
 }
 
 fn describe(run: &mut Run, host: &Path, work: &Path) -> Result<HostDescription> {
@@ -629,7 +661,7 @@ pub(super) fn test(
     }
     let host = host_path(explicit_host)?;
     let dir = new_directory(&project.root.join(OUTPUT).join("runs"), SUITE, SUITE)?;
-    let temp = Scratch::new(&work_area()?, SUITE, SUITE)?;
+    let temp = install_scratch(&project, &receipt, &stage)?;
     let object = install(&project, &stage, temp.path(), &receipt)?;
     let entry = canonical(
         object.entry.as_deref().expect("verified native entry"),
@@ -772,4 +804,89 @@ pub(super) fn test(
         .evidence
         .extend(["tests-executed", "synthetic-observed"]);
     Ok(())
+}
+
+#[cfg(all(test, windows, target_arch = "x86_64"))]
+#[test]
+#[ignore = "requires SCO_HOST pointing to a built sco-host.exe"]
+fn installed_first_load_replays_after_fixture_stage_removal() {
+    use crate::{Action, Execution, NewProject, Outcome, ProjectRequest};
+    use std::time::Instant;
+
+    let fixture = Scratch::new(&env::temp_dir(), "sco-native-replay", SUITE).unwrap();
+    let root = fixture.path().join("author-replay");
+    let new = crate::new_project(NewProject {
+        dest: root.clone(),
+        id: None,
+        sdk: Some(Path::new(env!("CARGO_MANIFEST_DIR")).with_file_name("sco-sdk")),
+        capabilities: vec![],
+        execution: Execution::default(),
+    });
+    assert!(new.ok, "{:?}", new.diagnostics);
+    let built = crate::build(ProjectRequest {
+        project: root.clone(),
+        sdk: None,
+        execution: Execution::default(),
+    });
+    assert!(built.ok, "{:?}", built.diagnostics);
+    let execution = Execution::default();
+    let mut run = Run {
+        deadline: Instant::now() + std::time::Duration::from_secs(execution.timeout_secs),
+        outcome: Outcome::new(Action::Test, root, None, execution),
+    };
+    let project = crate::project::inspect(&mut run).unwrap();
+    let (receipt, built_stage) = build::current(&project).unwrap();
+
+    // Only this second source stage is disposable. The real build stage is not a
+    // prerequisite of the replay, nor are the private copies used to pack the archive.
+    let staged_fixture = fixture.path().join("replay stage");
+    let staged_entry = staged_fixture.join(project.entry());
+    fs::create_dir_all(staged_entry.parent().unwrap()).unwrap();
+    fs::copy(built_stage.join(MANIFEST), staged_fixture.join(MANIFEST)).unwrap();
+    fs::copy(built_stage.join(project.entry()), &staged_entry).unwrap();
+    let temp = install_scratch(&project, &receipt, &built_stage).unwrap();
+    let installed = install(&project, &staged_fixture, temp.path(), &receipt).unwrap();
+    let entry = canonical(installed.entry.as_deref().unwrap(), SUITE).unwrap();
+    fs::remove_dir_all(&staged_fixture).unwrap();
+    assert!(!staged_entry.exists());
+    assert!(!temp.path().join("stage").exists());
+    assert!(!temp.path().join("extension.sco").exists());
+    assert!(!entry.starts_with(&receipt.cargo_target));
+    assert!(!entry.starts_with(canonical(&project.root.join(OUTPUT), SUITE).unwrap()));
+    assert!(built_stage.join(project.entry()).is_file());
+
+    let host = host_path(Some(Path::new(&env::var_os("SCO_HOST").unwrap()))).unwrap();
+    let dir = new_directory(fixture.path(), "host", SUITE).unwrap();
+    let case = Case::read(&project).unwrap();
+    let description = describe(&mut run, &host, &dir).unwrap();
+    lock_profile(&dir, &case, &installed, description).unwrap();
+    let report_path = dir.join("independent-host-report.json");
+    let result = Command::new(&host)
+        .current_dir(&dir)
+        .arg("--profile")
+        .arg(dir.join(MANIFEST))
+        .arg("--install-root")
+        .arg(temp.path().join("install"))
+        .arg("--lock")
+        .arg(dir.join("sco.lock.json"))
+        .arg("--admit-native")
+        .arg(&installed.digest)
+        .arg("--report")
+        .arg(&report_path)
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let report: serde_json::Value = read_json(&report_path, SUITE).unwrap();
+    let row = &report["extensions"][0];
+    assert_eq!(report["state"], "stopped");
+    assert_eq!(row["digest"], installed.digest);
+    assert_eq!(row["entry_sha256"], receipt.artifact.sha256);
+    assert_eq!(Path::new(row["loaded_path"].as_str().unwrap()), entry);
+    assert_eq!(row["status"]["text"], "hello.ready=ready");
+    assert_eq!(row["retirement"], "retired");
+    assert_eq!(row["unloaded"], true);
 }

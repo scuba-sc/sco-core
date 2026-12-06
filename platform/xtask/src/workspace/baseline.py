@@ -127,13 +127,16 @@ class Baseline:
         self.evidence[section].update(lock=identity(self.root / "Cargo.lock"), artifact=identity(artifact), members=list(map(str, members)))
 
         section = "external-consumer"
+        producer = self.scratch / "public-source-producer"
         public = self.scratch / "public"
-        staged_manifest = public / CONTRACTS / "Cargo.toml"
+        shutil.copytree(self.root / CONTRACTS, producer / CONTRACTS)
+        # Export exact source and manifest bytes; supply only inherited package fields.
         package = manifest["workspace"]["package"]
-        shutil.copytree(self.root / CONTRACTS, staged_manifest.parent)
-        # The source and manifest are exact copies; only supply inherited package fields.
         inherited = "\n".join(f"{key} = {json.dumps(value)}" for key, value in package.items())
-        (public / "Cargo.toml").write_text(f'[workspace]\nmembers = ["{CONTRACTS.as_posix()}"]\nresolver = "2"\n\n[workspace.package]\n{inherited}\n', encoding="utf-8")
+        (producer / "Cargo.toml").write_text(f'[workspace]\nmembers = ["{CONTRACTS.as_posix()}"]\nresolver = "2"\n\n[workspace.package]\n{inherited}\n', encoding="utf-8")
+        producer.rename(public)
+        require(not producer.exists(), section, "the staging producer is still available")
+        staged_manifest = public / CONTRACTS / "Cargo.toml"
         source = self.scratch / "consumer"
         shutil.copytree(self.root / CONSUMER, source)
         lock = source / "Cargo.lock"
@@ -146,18 +149,35 @@ class Baseline:
         observation = self.run(section, [artifact], source).strip()
         require(observation == "2.0 read back; 0.0 refused", section, f"unexpected observation: {observation!r}")
         require(lock.read_bytes() == fixture_lock, section, "locked build rewrote consumer lock")
-        self.evidence[section] = {"lock": identity(lock), "resolved_manifest": str(staged_manifest), "artifact": identity(artifact), "observation": observation}
+        self.evidence[section] = {
+            "lock": identity(lock), "resolved_manifest": str(staged_manifest.resolve()),
+            "unavailable_producer": str(producer), "artifact": identity(artifact),
+            "observation": observation,
+        }
 
         lock.write_bytes((self.root / "Cargo.lock").read_bytes())
         self.run("consumer-wrong-owner-lock", [*cargo, "metadata", "--offline", "--locked", "--format-version=1"], source, target_dir=target_dir, refusal="--locked")
         lock.write_bytes(fixture_lock)
+        manifest_file = source / "Cargo.toml"
+        original = manifest_file.read_text(encoding="utf-8")
+        staged_relative = (Path("../public") / CONTRACTS).as_posix()
+        require(original.count(staged_relative) == 1, section, "expected one staged dependency declaration")
+        control = "consumer-borrowed-source-control"
+        borrowed_manifest = self.root / CONTRACTS / "Cargo.toml"
+        manifest_file.write_text(original.replace(staged_relative, borrowed_manifest.parent.as_posix()), encoding="utf-8")
+        borrowed = self.metadata(control, cargo, source, target, target_dir, offline=True)
+        self.resolved_from(borrowed, "sco-contracts", borrowed_manifest)
         try:
-            self.resolved_from(metadata, "sco-contracts", self.root / CONTRACTS / "Cargo.toml")
+            self.resolved_from(borrowed, "sco-contracts", staged_manifest)
         except RuntimeError as error:
-            require("borrowed source" in str(error), section, str(error))
-            self.evidence["consumer-borrowed-source-control"] = str(error)
+            require("borrowed source" in str(error), control, str(error))
+            self.evidence[control] = {"actual_manifest": str(borrowed_manifest), "refusal": str(error)}
         else:
-            raise RuntimeError(f"{section}: borrowed-source control was accepted")
+            raise RuntimeError(f"{control}: borrowed source was accepted")
+        moved = (Path("..") / producer.name / CONTRACTS).as_posix()
+        manifest_file.write_text(original.replace(staged_relative, moved), encoding="utf-8")
+        self.run("consumer-unavailable-producer", [*cargo, "metadata", "--offline", "--locked", "--format-version=1"], source, target_dir=target_dir, refusal=producer.name)
+        manifest_file.write_text(original, encoding="utf-8")
 
     def incumbent(self):
         section = "incumbent-cmake"

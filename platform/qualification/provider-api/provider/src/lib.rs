@@ -29,6 +29,7 @@ static CONTRACT: Contract = Contract {
     methods: &[Method {
         id: "read",
         context: CONTEXT_HOST,
+        stopping_safe: false,
         since_minor: 0,
         request_min_size: 0,
         response_min_size: 16,

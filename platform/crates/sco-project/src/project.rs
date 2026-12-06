@@ -95,6 +95,7 @@ fn contract(id: &str, range: &str) -> Result<&'static Contract> {
 pub(super) struct Project {
     pub(super) root: PathBuf,
     pub(super) cargo_lock: PathBuf,
+    pub(super) cargo_outputs: [PathBuf; 2],
     pub(super) manifest: Manifest,
     pub(super) sdk: PathBuf,
     pub(super) sdk_source_receipt: Option<PathBuf>,
@@ -113,6 +114,8 @@ impl Project {
 #[derive(Deserialize)]
 struct Metadata {
     workspace_root: PathBuf,
+    target_directory: PathBuf,
+    build_directory: PathBuf,
     packages: Vec<Package>,
     resolve: Graph,
 }
@@ -366,6 +369,7 @@ pub(super) fn inspect(run: &mut Run) -> Result<Project> {
         root,
         cargo_lock,
         manifest,
+        cargo_outputs: [metadata.target_directory, metadata.build_directory],
         sdk: declared,
         sdk_source_receipt,
         lib,

@@ -76,6 +76,8 @@ pub struct Contract {
 pub struct Method {
     pub id: &'static str,
     pub context: u32,
+    /// A reviewed read or release eligible in the final HOST notification. Not wire metadata.
+    pub stopping_safe: bool,
     pub since_minor: u16,
     /// A zero minimum means that the pointer MUST be null, not an optional record.
     pub request_min_size: u32,
@@ -88,9 +90,9 @@ pub struct Method {
 // Typed shims reject malformed arguments and contain managed callback failures. A provider
 // can also discover a retired instance/resource on its authenticated host-mediated route.
 macro_rules! method {
-    ($id:literal, $context:expr, $req:literal, $res:literal $(, $result:ident)*) => {
+    ($id:literal, $context:expr, $stopping_safe:literal, $req:literal, $res:literal $(, $result:ident)*) => {
         Method {
-            id: $id, context: $context, since_minor: 0,
+            id: $id, context: $context, stopping_safe: $stopping_safe, since_minor: 0,
             request_min_size: $req, response_min_size: $res,
             results: &[OK, BAD_ARGUMENT, EXTENSION_FAILED, RETIRED $(, $result)*],
         }
@@ -107,14 +109,15 @@ pub static KV: Contract = Contract {
         method!(
             "get",
             CONTEXT_ANY,
+            true,
             24,
             24,
             NOT_FOUND,
             BUFFER_TOO_SMALL,
             FAILED
         ),
-        method!("set", CONTEXT_ANY, 40, 0, LIMIT_EXCEEDED, FAILED),
-        method!("delete", CONTEXT_ANY, 24, 0, NOT_FOUND, FAILED),
+        method!("set", CONTEXT_ANY, false, 40, 0, LIMIT_EXCEEDED, FAILED),
+        method!("delete", CONTEXT_ANY, false, 24, 0, NOT_FOUND, FAILED),
     ],
 };
 
@@ -128,6 +131,7 @@ pub static INVENTORY: Contract = Contract {
         method!(
             "open",
             CONTEXT_HOST,
+            false,
             24,
             16,
             NOT_FOUND,
@@ -135,17 +139,18 @@ pub static INVENTORY: Contract = Contract {
             LIMIT_EXCEEDED,
             CLOSED
         ),
-        method!("count", CONTEXT_HOST, 16, 8, LIMIT_EXCEEDED),
+        method!("count", CONTEXT_HOST, true, 16, 8, LIMIT_EXCEEDED),
         method!(
             "read",
             CONTEXT_HOST,
+            true,
             16,
             24,
             LIMIT_EXCEEDED,
             NOT_FOUND,
             BUFFER_TOO_SMALL
         ),
-        method!("close", CONTEXT_HOST, 16, 0),
+        method!("close", CONTEXT_HOST, true, 16, 0),
     ],
 };
 
