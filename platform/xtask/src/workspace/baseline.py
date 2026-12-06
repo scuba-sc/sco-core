@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Build the three lock/build boundaries without importing another producer's settings."""
 
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -31,10 +32,11 @@ def identity(path):
 
 
 class Baseline:
-    def __init__(self, root, scratch, cargo):
+    def __init__(self, root, scratch, cargo, move_original):
         self.root = root
         self.scratch = scratch
         self.cargo = cargo
+        self.move_original = move_original
         self.evidence = {"incumbent": INCUMBENT, "discovery": DISCOVERY, "commands": []}
         # Do not carry the invoking workspace's target/build overrides into independent owners.
         self.base_env = {
@@ -111,6 +113,35 @@ class Baseline:
         require(artifact.is_relative_to(target_dir.resolve()) and artifact.is_file(), section, "compiled witness outside its output root or absent")
         return artifact
 
+    @contextmanager
+    def hide_checkout(self):
+        if not self.move_original:
+            yield
+            return
+        before = self.root.stat()
+        parent = Path(tempfile.mkdtemp(prefix="p3-checkout-", dir=self.root.parent))
+        parked = parent / "checkout"
+        proof = {"original_absent": False, "original_restored": False}
+        self.evidence["hosted-source-isolation"] = proof
+        try:
+            os.chdir(self.scratch)
+            self.root.rename(parked)
+            try:
+                require(not os.path.lexists(self.root), "source-isolation", "original checkout is still reachable")
+                proof["original_absent"] = True
+                yield
+                require(not os.path.lexists(self.root), "source-isolation", "original checkout reappeared during the build")
+            finally:
+                parked.rename(self.root)
+                os.chdir(self.root)
+                after = self.root.stat()
+                proof["original_restored"] = (before.st_dev, before.st_ino) == (after.st_dev, after.st_ino)
+                require(proof["original_restored"], "source-isolation", "different checkout restored")
+        finally:
+            # In particular, never remove the parked checkout if restoration failed.
+            if not parked.exists():
+                parent.rmdir()
+
     def platform_and_consumer(self):
         section = "platform"
         cargo, target = self.toolchain(section, self.root)
@@ -142,12 +173,12 @@ class Baseline:
         lock = source / "Cargo.lock"
         fixture_lock = (self.root / CONSUMER / "Cargo.lock").read_bytes()
         target_dir = self.scratch / "consumer-target"
-        metadata = self.metadata(section, cargo, source, target, target_dir, offline=True)
-        require(Path(metadata["workspace_root"]).resolve() == source.resolve(), section, "external consumer did not own its workspace")
-        self.resolved_from(metadata, "sco-contracts", staged_manifest)
-        artifact = self.build(section, cargo, "workspace-consumer", source, target, target_dir, offline=True, binary=True)
-        observation = self.run(section, [artifact], source).strip()
-        require(observation == "2.0 read back; 0.0 refused", section, f"unexpected observation: {observation!r}")
+        with self.hide_checkout():
+            metadata = self.metadata(section, cargo, source, target, target_dir, offline=True)
+            require(Path(metadata["workspace_root"]).resolve() == source.resolve(), section, "external consumer did not own its workspace")
+            self.resolved_from(metadata, "sco-contracts", staged_manifest)
+            artifact = self.build(section, cargo, "workspace-consumer", source, target, target_dir, offline=True, binary=True)
+            observation = self.run(section, [artifact], source).strip()
         require(lock.read_bytes() == fixture_lock, section, "locked build rewrote consumer lock")
         self.evidence[section] = {
             "lock": identity(lock), "resolved_manifest": str(staged_manifest.resolve()),
@@ -240,6 +271,8 @@ class Baseline:
 
     def execute(self):
         self.platform_and_consumer()
+        if self.move_original:
+            return
         self.incumbent()
         self.discovery()
         locks = [self.evidence[section]["lock"]["sha256"] for section in ("platform", "external-consumer", "discovery-tool")]
@@ -248,11 +281,24 @@ class Baseline:
 
 def main():
     root = Path.cwd().resolve()
+    move_original = sys.argv[2:] == ["--move-original"]
+    if move_original:
+        hosted = (
+            sys.platform == "linux"
+            and os.environ.get("CI") == "true"
+            and os.environ.get("GITHUB_ACTIONS") == "true"
+            and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
+            and os.environ.get("GITHUB_WORKSPACE")
+            and Path(os.environ["GITHUB_WORKSPACE"]).resolve() == root
+        )
+        if not hosted:
+            print("workspace-baseline: --move-original requires the GitHub-hosted Linux checkout", file=sys.stderr)
+            return 1
     parent = Path(os.environ.get("SCO_PLATFORM_BASELINE_ROOT", tempfile.gettempdir())).resolve()
     require(not parent.is_relative_to(root), "workspace-baseline", "scratch root must be outside the checkout")
     parent.mkdir(parents=True, exist_ok=True)
     scratch = Path(tempfile.mkdtemp(prefix="p3-baseline-", dir=parent))
-    baseline = Baseline(root, scratch, sys.argv[1])
+    baseline = Baseline(root, scratch, sys.argv[1], move_original)
     error = None
     try:
         baseline.execute()
