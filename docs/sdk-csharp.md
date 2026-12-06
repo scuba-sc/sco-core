@@ -85,7 +85,17 @@ public static unsafe class Exports
 }
 ```
 
-NativeAOT exports only the `[UnmanagedCallersOnly(EntryPoint = ...)]` methods of the assembly being published, so the three exports live in your project and forward to `PluginExports`. `Query` builds `sco_plugin_info` once with this SDK's `ApiMajor` / `ApiMinor` and keeps it for the DLL's life; `Load<T>` constructs `T` and runs `OnLoad`; `Unload` runs `OnUnload` and releases the SDK's state. The id must equal `plugin.ini`'s `id`. To run several `Plugin` objects in one binary (tests do), call `PluginExports.LoadPlugin(plugin, api, self, id)` and `PluginExports.UnloadPlugin(plugin)`.
+NativeAOT exports only `[UnmanagedCallersOnly(EntryPoint = ...)]` methods of the assembly
+being published. Put the three exports in your project and forward them to `PluginExports`.
+The three-argument `Query` uses this SDK's `Abi.ApiMinor`. To declare an older minimum,
+call `PluginExports.Query("my_plugin", "1.0.0", "you", targetApiMinor: 0)` in your query export
+and set `api = 1.0` in `plugin.ini`. An unsupported minor returns `null`. `Query` retains the
+info for the DLL's life; the id must equal the manifest's `id`. Use `ApiCovers` and a non-null
+pointer check for newer optional root calls.
+
+`Load<T>` constructs `T` and runs `OnLoad`; `Unload` runs `OnUnload` and releases SDK state.
+To run several `Plugin` objects in one binary (tests do), use `PluginExports.LoadPlugin(plugin,
+api, self, id)` and `PluginExports.UnloadPlugin(plugin)`.
 
 [`sdk/examples/cs_hello`](../sdk/examples/cs_hello/CsHello.cs) is the complete example: two commands, `game.ready` and `tick` subscriptions, and a service it publishes and looks up.
 

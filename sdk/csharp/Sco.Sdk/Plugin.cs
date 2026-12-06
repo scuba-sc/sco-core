@@ -401,20 +401,27 @@ namespace Sco.Sdk
         private static ScoPluginInfo* _info;
         private static Plugin? _instance;
 
-        /// <summary>The plugin's sco_plugin_info (built with this SDK's ApiMajor and ApiMinor). The
-        /// block is allocated once and never freed: it must stay valid until the DLL unloads. null
-        /// only when memory runs out.</summary>
+        /// <summary>Returns the plugin's sco_plugin_info targeting this SDK's API version.</summary>
         public static ScoPluginInfo* Query(string id, string version, string author)
+            => Query(id, version, author, Abi.ApiMinor);
+
+        /// <summary>Returns the plugin's sco_plugin_info targeting API 1.<paramref name="targetApiMinor"/>.
+        /// Match plugin.ini's api value. Targeting an older minor does not remove the need to
+        /// check host table sizes before using later API members. The info stays valid until DLL
+        /// unload. Returns null for an unsupported minor, a different target after the first
+        /// successful query, or an allocation failure.</summary>
+        public static ScoPluginInfo* Query(string id, string version, string author, int targetApiMinor)
         {
+            if (targetApiMinor < 0 || targetApiMinor > Abi.ApiMinor) return null;
             try
             {
                 lock (Lock)
                 {
-                    if (_info != null) return _info;
+                    if (_info != null) return _info->api_minor == targetApiMinor ? _info : null;
                     var info = (ScoPluginInfo*)NativeMemory.AllocZeroed((nuint)sizeof(ScoPluginInfo));
                     info->size = (uint)sizeof(ScoPluginInfo);
                     info->api_major = Abi.ApiMajor;
-                    info->api_minor = Abi.ApiMinor;
+                    info->api_minor = (ushort)targetApiMinor;
                     info->name = (byte*)Marshal.StringToCoTaskMemUTF8(id);
                     info->version = (byte*)Marshal.StringToCoTaskMemUTF8(version);
                     info->author = (byte*)Marshal.StringToCoTaskMemUTF8(author);

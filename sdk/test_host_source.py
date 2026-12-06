@@ -178,7 +178,8 @@ class HostSourceMetadata(unittest.TestCase):
 
     def test_unknown_coherent_version_refuses(self):
         # Uniform agreement inside the supplied envelope is not source qualification.
-        for version in ("2.4.1-dev.999999", "99.0.0"):
+        version_line, serial = pkg.development_version().rsplit(".", 1)
+        for version in (f"{version_line}.{int(serial) + 1}", "99.0.0"):
             with self.subTest(version=version), self.assertRaises(ValueError):
                 validate_host_source_metadata(self.envelope(version))
 

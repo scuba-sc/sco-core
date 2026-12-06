@@ -181,6 +181,10 @@
       "why": "Generates release-coordinate regions in the documentation; not part of the kernel source kit."
     },
     {
+      "path": "tools/set_version.py",
+      "why": "Repository-only SDK development line maintenance; not part of the kernel source kit."
+    },
+    {
       "path": "tools/test_release_docs.py",
       "why": "Release-coordinate documentation generator tests; not part of the kernel source kit."
     },
@@ -4010,6 +4014,17 @@
       "license": "GPL-3.0-only"
     },
     {
+      "id": "docs.development-model.md",
+      "source": "docs/development-model.md",
+      "destination": "docs/development-model.md",
+      "profiles": [
+        "core",
+        "core-source"
+      ],
+      "origin": "project-authored",
+      "license": "GPL-3.0-only"
+    },
+    {
       "id": "source.include.sco.host_menu.h",
       "source": "include/sco/host_menu.h",
       "destination": "include/sco/host_menu.h",
@@ -5851,6 +5866,16 @@
       "id": "source.tests.fixtures.plugins.native.checker_probe.c",
       "source": "tests/fixtures/plugins/native/checker_probe.c",
       "destination": "tests/fixtures/plugins/native/checker_probe.c",
+      "profiles": [
+        "core-source"
+      ],
+      "origin": "project-authored",
+      "license": "GPL-3.0-only"
+    },
+    {
+      "id": "source.tests.fixtures.plugins.native.abi_v10_plugin.cpp",
+      "source": "tests/fixtures/plugins/native/abi_v10_plugin.cpp",
+      "destination": "tests/fixtures/plugins/native/abi_v10_plugin.cpp",
       "profiles": [
         "core-source"
       ],

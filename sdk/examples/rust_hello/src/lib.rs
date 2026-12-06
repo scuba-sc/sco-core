@@ -2,11 +2,15 @@
 use core::{ffi::{c_char, c_void}, mem::{offset_of, size_of}, ptr};
 use sco_sdk_raw::{self as sco, Api, Command, Plugin, PluginInfo};
 
+// Set this to the API minor in plugin.ini; newer host members still need size checks.
+const TARGET_API_MINOR: u16 = sco::API_MINOR;
+const _: () = assert!(TARGET_API_MINOR <= sco::API_MINOR, "target API minor exceeds this SDK");
+
 // These immutable strings and the table live for the life of the library.
 struct StaticInfo(PluginInfo);
 unsafe impl Sync for StaticInfo {}
 static INFO: StaticInfo = StaticInfo(PluginInfo {
-    size: size_of::<PluginInfo>() as u32, api_major: sco::API_MAJOR, api_minor: sco::API_MINOR,
+    size: size_of::<PluginInfo>() as u32, api_major: sco::API_MAJOR, api_minor: TARGET_API_MINOR,
     name: b"rust_hello\0".as_ptr().cast(), version: b"0.1.0\0".as_ptr().cast(),
     author: b"sco SDK example\0".as_ptr().cast(),
 });

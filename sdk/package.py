@@ -566,11 +566,9 @@ def development_version():
     match = re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-dev\.([1-9][0-9]*)", v)
     if not match:
         raise ManifestError("sdk/DEVELOPMENT_VERSION must be X.Y.Z-dev.N")
-    baseline = re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", sdk_version())
-    if not baseline:
-        raise ManifestError("development packaging requires a numeric stable source baseline")
-    if tuple(map(int, match.group(1, 2, 3))) <= tuple(map(int, baseline.groups())):
-        raise ManifestError("development version must exceed the stable source baseline")
+    line = sdk_version()
+    if ".".join(match.group(1, 2, 3)) != line:
+        raise ManifestError("development version must be on the sdk/VERSION line")
     return v
 
 

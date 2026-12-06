@@ -1322,10 +1322,21 @@ class DevelopmentPackage(unittest.TestCase):
 
     def test_invalid_development_versions_refuse(self):
         original = pkg.read
-        for value in ("2.4.0-dev.1", "2.4.1", "2.4.1-dev.0", "2.4.1-dev.01", "../2.5.0-dev.1"):
+        version = pkg.sdk_version()
+        for value in (f"{version}.1-dev.1", version, f"{version}-dev.0",
+                      f"{version}-dev.01", f"../{version}-dev.1"):
             with self.subTest(value=value), unittest.mock.patch.object(pkg, "read", side_effect=lambda path: value if path == "sdk/DEVELOPMENT_VERSION" else original(path)):
                 with self.assertRaises(pkg.ManifestError):
                     pkg.development_version()
+
+    def test_development_version_cannot_name_a_different_line(self):
+        original = pkg.read
+        major, minor, patch = map(int, pkg.sdk_version().split("."))
+        other = f"{major}.{minor}.{patch + 1}-dev.1"
+        with unittest.mock.patch.object(pkg, "read",
+                                        side_effect=lambda path: other if path == "sdk/DEVELOPMENT_VERSION" else original(path)):
+            with self.assertRaisesRegex(pkg.ManifestError, "sdk/VERSION line"):
+                pkg.development_version()
 
     def test_development_refuses_dirty_or_changed_source(self):
         with unittest.mock.patch.object(pkg.subprocess, "run", return_value=SimpleNamespace(stdout=" M sdk/VERSION\n")):

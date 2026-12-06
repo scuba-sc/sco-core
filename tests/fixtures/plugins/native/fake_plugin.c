@@ -1,10 +1,6 @@
 /* Test plugin for tests/test_plugins.cpp. Built once per behavior with -DFAKE_MODE=<n>
  * (tools/test.sh builds the set as host shared libraries; tools/test-win.sh as Windows DLLs).
  * Includes only sco_api.h, like a real plugin. */
-#include "sco_api.h"
-#include <stddef.h>
-#include <string.h>
-
 #define MODE_OK            0  /* loads, subscribes to "tick", logs */
 #define MODE_LOAD_FAILS    1  /* subscribes, then returns SCO_UNAVAILABLE from load */
 #define MODE_QUERY_NULL    2  /* sco_plugin_query returns NULL */
@@ -18,6 +14,8 @@
 #define MODE_BAD_NAME_PTR 10  /* info.name points at unmapped memory: faults inside the guard */
 #define MODE_PROVIDER     11  /* loads, then provides the service FAKE_ID ".svc"; its boom() faults */
 #define MODE_CALLER       12  /* loads, then registers commands that call svc_provider's service */
+#define MODE_FUTURE_MINOR  13  /* export claims a newer minor than the host, manifest does not */
+#define MODE_TARGET_V10    14  /* built against this header with a 1.0 target */
 
 #ifndef FAKE_MODE
 #error "build with -DFAKE_MODE=<n>"
@@ -25,6 +23,13 @@
 #ifndef FAKE_ID
 #define FAKE_ID "fake"
 #endif
+
+#if FAKE_MODE == MODE_TARGET_V10
+#define SCO_PLUGIN_TARGET_API_MINOR 0
+#endif
+#include "sco_api.h"
+#include <stddef.h>
+#include <string.h>
 
 static const sco_api* g_api;
 static sco_plugin*    g_self;
@@ -111,12 +116,14 @@ SCO_EXPORT const sco_plugin_info* sco_plugin_query(void) {
     (void)Fault;   /* used only by the crash modes */
     info.size = sizeof(info);
     info.api_major = SCO_API_MAJOR;
-    info.api_minor = SCO_API_MINOR;
+    info.api_minor = SCO_PLUGIN_TARGET_API_MINOR;
     info.name = FAKE_ID;
     info.version = "1.0.0";
     info.author = "tests";
 #if FAKE_MODE == MODE_API_2
     info.api_major = 2;
+#elif FAKE_MODE == MODE_FUTURE_MINOR
+    info.api_minor = SCO_API_MINOR + 1;
 #elif FAKE_MODE == MODE_WRONG_NAME
     info.name = "someone_else";
 #elif FAKE_MODE == MODE_QUERY_CRASHES

@@ -24,7 +24,7 @@ version policy is in [the game pack guide](../game-pack.md).
 <!-- release-block:game-builds -->
 | Patch | Game build | Changelist | On LIVE | Game pack | SDK releases |
 |---|---|---|---|---|---|
-| Alpha 4.10.3\* | 4.10.200.58746 | 13165946 | 2026-11-12 | 0.8.1 | `sdk-v2.4.1` (this release) |
+| Alpha 4.10.3\* | 4.10.200.58746 | 13165946 | 2026-11-12 | 0.8.1 | `sdk-v2.4.1` |
 | Alpha 4.10.2 hotfix\* | 4.10.197.2878 | 12913470 | 2026-10-14 | 0.8.0 | `sdk-v2.4.0` |
 | Alpha 4.10.2\* | 4.10.196.36804 | 12881860 | 2026-10-09 | 0.3.0, 0.4.0, 0.5.0, 0.6.0 | `sdk-v2.0.0`, `sdk-v2.1.0`, `sdk-v2.2.0`, `sdk-v2.3.0` |
 | Alpha 4.10.1\* | 4.10.193.11644 | 12660092 | 2026-09-16 | none (before the verified-build pin) | none |
@@ -67,5 +67,5 @@ Rows that changed: `teleport.to_camera`.
    `tests/issue302_valid_parity.py`.
 3. Append the build to `builds.json`: patch name, changelist, LIVE date, and in `changes`
    what moved (or that nothing did).
-4. Run `tools/release_docs.py --bump X.Y.Z --game-pack A.B.C --game-build <build>`. It refuses
+4. Run `python tools/set_version.py X.Y.Z --game-pack A.B.C --game-build <build>`. It refuses
    a build that is not the newest entry in the register.

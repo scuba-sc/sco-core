@@ -27,16 +27,17 @@ checkout](#maintainers-source-checkout-and-your-own-catalogue). Holding an older
 releases](#previous-release-kits).
 
 You need Python 3.9 or newer (check with `py -3 --version` on Windows or `python3 --version` on macOS and
-Linux) and an MCP client that supports stdio. The SDK <!--rv:sdk_version-->2.4.1<!--/rv--> kit speaks legacy
+Linux) and an MCP client that supports stdio. The SDK <!--rv:sdk_version-->2.5.0<!--/rv--> kit speaks legacy
 protocol `2025-11-25` and `2026-07-28`, and advertises both through `server/discover`; a client must complete
 the handshake for a version it speaks. The kit needs no compiler, Clang, network service or credentials.
 
 **Release identity.** The current release:
 
 <!-- release-block:current-release-brief -->
-SDK **2.4.1** (release candidate 1, a pre-release for testing; the final release follows) uses Star Citizen game pack **0.8.1** (checked against Star Citizen
-Alpha 4.10.3, build 4.10.200.58746; see [game builds](../docs/game/builds.md)) and plugin ABI **1.1**. Archives and their digests are on the
-[`sdk-v2.4.1-rc.1` release page](https://github.com/scuba-sc/sco-core/releases/tag/sdk-v2.4.1-rc.1); the [release notes](https://github.com/scuba-sc/sco-core/blob/sdk-v2.4.1-rc.1/docs/releases/sdk-v2.4.1.md) list what changed.
+SDK **2.5.0** (candidate 1 designated for testing) uses Star Citizen game pack **0.8.1** (checked against Star Citizen
+Alpha 4.10.3, build 4.10.200.58746; see [game builds](../docs/game/builds.md)) and plugin ABI **1.1**.
+If published, the [`sdk-v2.5.0-rc.1` release page](https://github.com/scuba-sc/sco-core/releases/tag/sdk-v2.5.0-rc.1) has the archives and their digests.
+The [release notes](../docs/releases/sdk-v2.5.0.md) list what changed.
 <!-- /release-block:current-release-brief -->
 
 The release page lists the five profile archives, their SBOMs, `SHA256SUMS` and `release.json`. Later source
@@ -56,10 +57,10 @@ macOS and Linux (on macOS use `shasum -a 256 -c -`):
 <!-- release-block:kit-download-sh -->
 ```sh
 set -e
-gh release download sdk-v2.4.1-rc.1 -R scuba-sc/sco-core -p 'sco-sdk-2.4.1.zip' -p SHA256SUMS
-grep ' sco-sdk-2.4.1.zip$' SHA256SUMS | sha256sum -c -
-mkdir sdk-kit && unzip -q sco-sdk-2.4.1.zip -d sdk-kit
-SDK="$PWD/sdk-kit/$(basename sco-sdk-2.4.1.zip .zip)"
+gh release download sdk-v2.5.0-rc.1 -R scuba-sc/sco-core -p 'sco-sdk-2.5.0.zip' -p SHA256SUMS
+grep ' sco-sdk-2.5.0.zip$' SHA256SUMS | sha256sum -c -
+mkdir sdk-kit && unzip -q sco-sdk-2.5.0.zip -d sdk-kit
+SDK="$PWD/sdk-kit/$(basename sco-sdk-2.5.0.zip .zip)"
 test -f "$SDK/sdk-catalogue.json"
 ```
 <!-- /release-block:kit-download-sh -->
@@ -68,12 +69,12 @@ Windows PowerShell:
 
 <!-- release-block:kit-download-ps -->
 ```powershell
-gh release download sdk-v2.4.1-rc.1 -R scuba-sc/sco-core -p 'sco-sdk-2.4.1.zip' -p SHA256SUMS
+gh release download sdk-v2.5.0-rc.1 -R scuba-sc/sco-core -p 'sco-sdk-2.5.0.zip' -p SHA256SUMS
 if ($LASTEXITCODE -ne 0) { throw 'SDK download failed' }
-$expected = ((Get-Content SHA256SUMS | Where-Object { $_ -match (' ' + [regex]::Escape('sco-sdk-2.4.1.zip') + '$') }) -split '\s+')[0]
-if (!$expected -or (Get-FileHash sco-sdk-2.4.1.zip -Algorithm SHA256).Hash -ine $expected) { throw 'SHA256 mismatch; stop' }
-Expand-Archive sco-sdk-2.4.1.zip -DestinationPath sdk-kit
-$SDK = (Join-Path (Resolve-Path sdk-kit).Path ([IO.Path]::GetFileNameWithoutExtension('sco-sdk-2.4.1.zip'))) -replace '\\', '/'
+$expected = ((Get-Content SHA256SUMS | Where-Object { $_ -match (' ' + [regex]::Escape('sco-sdk-2.5.0.zip') + '$') }) -split '\s+')[0]
+if (!$expected -or (Get-FileHash sco-sdk-2.5.0.zip -Algorithm SHA256).Hash -ine $expected) { throw 'SHA256 mismatch; stop' }
+Expand-Archive sco-sdk-2.5.0.zip -DestinationPath sdk-kit
+$SDK = (Join-Path (Resolve-Path sdk-kit).Path ([IO.Path]::GetFileNameWithoutExtension('sco-sdk-2.5.0.zip'))) -replace '\\', '/'
 if (!(Test-Path "$SDK/sdk-catalogue.json")) { throw 'Not the SDK folder' }
 ```
 <!-- /release-block:kit-download-ps -->
@@ -96,8 +97,8 @@ macOS and Linux:
 
 <!-- release-block:kit-extract-sh -->
 ```sh
-mkdir sdk-kit && unzip -q sco-sdk-2.4.1.zip -d sdk-kit
-SDK="$PWD/sdk-kit/$(basename sco-sdk-2.4.1.zip .zip)"
+mkdir sdk-kit && unzip -q sco-sdk-2.5.0.zip -d sdk-kit
+SDK="$PWD/sdk-kit/$(basename sco-sdk-2.5.0.zip .zip)"
 test -f "$SDK/sdk-catalogue.json" && echo "SDK ok: $SDK" || echo "not the SDK folder: $SDK"
 ```
 <!-- /release-block:kit-extract-sh -->
@@ -106,8 +107,8 @@ Windows PowerShell:
 
 <!-- release-block:kit-extract-ps -->
 ```powershell
-Expand-Archive sco-sdk-2.4.1.zip -DestinationPath sdk-kit
-$SDK = (Join-Path (Resolve-Path sdk-kit).Path ([IO.Path]::GetFileNameWithoutExtension('sco-sdk-2.4.1.zip'))) -replace '\\', '/'
+Expand-Archive sco-sdk-2.5.0.zip -DestinationPath sdk-kit
+$SDK = (Join-Path (Resolve-Path sdk-kit).Path ([IO.Path]::GetFileNameWithoutExtension('sco-sdk-2.5.0.zip'))) -replace '\\', '/'
 if (Test-Path "$SDK/sdk-catalogue.json") { "SDK ok: $SDK" } else { "not the SDK folder: $SDK" }
 ```
 <!-- /release-block:kit-extract-ps -->
@@ -142,9 +143,9 @@ which targets Star Citizen build <!--rv:game_build-->4.10.200.58746<!--/rv-->; s
   include the developer catalogue, whose SDK/game-pack/source coordinates should match that profile's
   compatibility descriptor. A standalone `game-sc` overlay uses the workflow bundle from its exact matching
   core kit, and its `base_core_sha256` must match that core archive.
-- In the repository source tree, `sdk/VERSION` and `sdk/DEVELOPMENT_VERSION` record the release and next
-  development coordinates; neither is an extracted-kit value. Opt-in development packaging writes the
-  development version to the kit's `VERSION` and metadata; `core-source` omits the game header.
+- In the source tree, `sdk/VERSION` names the SDK line and `sdk/DEVELOPMENT_VERSION` names its
+  unpublished kits. Development packaging writes the latter to the kit's `VERSION` and metadata;
+  `core-source` omits the game header.
 
 ### Option: a separately supplied source build
 
@@ -463,7 +464,7 @@ Common failures:
 | `sco-core-mcp: catalogue refused: FileNotFoundError`, exit code 1, and the client shows the server as failed or disconnected | `server.py` started, but the `--catalogue` file does not exist: for example a checkout's `dist/sdk-catalogue.json` path in a kit, or the extract folder in place of `sco-sdk-<version>`. Run the same existence check. |
 | The server connects, but `get_example` returns `Example unavailable: requires a contained regular UTF-8 file without symlinks`; `list_engine_natives` or `generate_plugin_scaffold` return `unavailable` with a `reason` such as `sdk/native_index.json unavailable beneath --repo-root`; `list_services` shows `stability_context.game_state` `unavailable` | `--repo-root` is not the SDK folder: it is one level too high, another folder, or left out (left out, `get_example` instead returns paths only with `paths_only: true`). The server starts anyway. The messages use checkout paths (`sdk/...`); a kit has no `sdk/` folder, and those files sit at its root (`native_index.json`, `tools/sco-new-plugin.py`), so nothing is missing from the kit. Set `--repo-root` to the SDK folder and restart; step 5 above checks it. |
 | A usage block that ends with `server.py: error: unrecognized arguments: ...`, `server.py: error: --catalogue or SCO_CORE_CATALOGUE is required` or `server.py: error: argument --repo-root: expected one argument`, exit code 2 | An argument is malformed: a flag and its value were joined in one `args` element (`"--catalogue C:/..."`), `--catalogue` is missing, or a flag has no value. Make every flag and every value its own element, in the order under [Register the server in your client](#register-the-server-in-your-client). |
-| `Unknown tool` (JSON-RPC `-32602`), or only six tools | Check whether `--minimal-tools` or the client allowlist restricts discovery, and whether this is an older published kit. The SDK <!--rv:sdk_version-->2.4.1<!--/rv--> kit defaults to fifteen; for older kits see [Previous release kits](#previous-release-kits). |
+| `Unknown tool` (JSON-RPC `-32602`), or only six tools | Check whether `--minimal-tools` or the client allowlist restricts discovery, and whether this is an older published kit. The SDK <!--rv:sdk_version-->2.5.0<!--/rv--> kit defaults to fifteen; for older kits see [Previous release kits](#previous-release-kits). |
 | The server does not start on Windows, or the Microsoft Store opens | A standard Windows Python install provides `py` (and usually `python`) but not `python3`, and a `python3` alias that does exist can be the Microsoft Store stub. Use `py` with `-3`, or an absolute `python.exe` (`py -3 -c "import sys; print(sys.executable)"` prints its path). |
 | The client disconnects while initializing | The client may support neither protocol version the server speaks, `2025-11-25` and `2026-07-28`. Use a client that supports one of them. An archive from before 2.4.1 may speak only `2025-11-25`. |
 | `check_compatibility` says a `tag` does not match the advertised pattern | The current historical-record lookup accepts `sdk-vMAJOR.MINOR.PATCH` only, so pre-release suffixes are refused. Compare `sdk_version`, `game_pack_version` and `source_sha`, and verify the archive digest separately; these checks do not prove publication. |

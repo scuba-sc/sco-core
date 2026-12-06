@@ -1,9 +1,9 @@
-<!-- Used once by tools/release_docs.py --bump to start docs/releases/sdk-v<version>.md; not a block. -->
+<!-- Used once by tools/set_version.py to start docs/releases/sdk-v<version>.md; not a block. -->
 # sco-core SDK {{sdk_version}} release notes
 
-Planned tag [`{{tag}}`]({{release_page}}), combined archive `{{archive_combined}}`.
-The release workflow builds the five profile archives once from `main` and promotes them without
-rebuilding; their digests are in the release's `SHA256SUMS`, not here.
+The combined archive is `{{archive_combined}}`. Once published, verify the archives against
+the selected release's `SHA256SUMS`. The release workflow promotes the archives built on
+`main` without rebuilding them.
 
 <!-- release-scope:start -->
 ```json

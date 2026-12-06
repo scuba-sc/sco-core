@@ -8,8 +8,8 @@
    against this sdk/ folder the way an SDK user would (-DSCO_SDK=...), built, and checked by
    sco-plugin-check with and without --short-tables (the generated `check` target, plus a direct
    run whose output is inspected). The queried native export must match the manifest's ABI.
-   Production discovery/loader admit the plugin at API 1.1 and refuse it when configured for
-   host API 1.0; short tables test only prefix defensiveness. Lua plugins run their `check` target, and
+   Production discovery/loader runs default targets on the current host and refuses them on 1.0;
+   explicit 1.0 targets are admitted by both. Lua plugins run their `check` target, and
    tools/lua-check.lua when a Lua 5.4 interpreter is on PATH.
 3. With SCO_SDK_CSHARP=1 and dotnet on PATH, C# plugins are published with NativeAOT against a copy
    of this sdk/csharp (-p:ScoSdk=...) and checked by sco-plugin-check with and without
@@ -19,6 +19,7 @@
 """
 import importlib.util
 import os
+from pathlib import Path
 import platform
 import re
 import shutil
@@ -56,14 +57,14 @@ def run(cmd, **kw):
     return subprocess.run(cmd, capture_output=True, text=True, **kw)
 
 
-def assert_native_manifest_export(test, folder, output):
+def assert_native_manifest_export(test, folder, output, target_api):
     with open(os.path.join(folder, "plugin.ini"), encoding="utf-8") as f:
         manifest = re.search(r"^api\s*=\s*(\d+\.\d+)\s*$", f.read(), re.MULTILINE)
     queried = re.search(r"^\s*query\s+.*\(api (\d+\.\d+)\)$", output, re.MULTILINE)
     test.assertIsNotNone(manifest)
     test.assertIsNotNone(queried, output)
     test.assertEqual(manifest[1], queried[1], "manifest must match the built-against queried native ABI")
-    test.assertEqual(queried[1], "1.1")
+    test.assertEqual(queried[1], target_api)
 
 
 def build_admission_probe(tmp):
@@ -84,8 +85,8 @@ static void Done(sco::Result r, const char* text, void* ctx) {
     reply = { true, r, text ? text : "" };
 }
 int main(int argc, char** argv) {
-    CHECK(argc == 5);
-    const std::string id = argv[2], expected = argv[3], mode = argv[4];
+    CHECK(argc == 6);
+    const std::string id = argv[2], expected = argv[3], mode = argv[4], target = argv[5];
     sco::SetGameThread();
     const sco_api* api = sco::host::BuildApi({ "generated-plugin-admission-test" });
     CHECK(api && api->major == 1 && api->minor == 1);
@@ -95,28 +96,35 @@ int main(int argc, char** argv) {
     auto& plugin = list[0];
     const std::string version = std::to_string(plugin.manifest.apiMajor) + "." +
                                 std::to_string(plugin.manifest.apiMinor);
-    CHECK(version == "1.1");
+    CHECK(version == target);
     sco_plugin* self = sco::host::NewPlugin(id.c_str());
     CHECK(self);
+    CHECK(mode == "old" || mode == "current");
+    sco_api oldApi = *api;
+    P::Options options = current;
     if (mode == "old") {
-        P::Options old = current; old.hostMinor = 0;
-        const auto refused = P::Discover(argv[1], old);
-        CHECK(refused.size() == 1 && refused[0].state == P::State::Refused);
-        CHECK(refused[0].reason == "built for api " + version);
-        // Also exercise the native query gate after bypassing only discovery's manifest gate.
-        sco_api oldApi = *api;
-        oldApi.size = offsetof(sco_api, provide_service); oldApi.minor = old.hostMinor;
-        CHECK(!P::LoadNative(plugin, &oldApi, self, old));
-        CHECK(plugin.state == P::State::Refused && plugin.reason == "DLL built for api " + version);
-        CHECK(!plugin.module && sco::Release(self) == sco::Result::Ok);
-        std::puts("API 1.0: discovery and native query both refused built-against API 1.1");
-        return 0;
+        options.hostMinor = 0;
+        oldApi.size = offsetof(sco_api, provide_service);
+        oldApi.minor = options.hostMinor;
+        const auto old = P::Discover(argv[1], options);
+        CHECK(old.size() == 1);
+        if (target != "1.0") {
+            CHECK(old[0].state == P::State::Refused && old[0].reason == "built for api " + target);
+            // Exercise the native query gate while bypassing only discovery's manifest gate.
+            CHECK(!P::LoadNative(plugin, &oldApi, self, options));
+            CHECK(plugin.state == P::State::Refused && plugin.reason == "DLL built for api " + target);
+            CHECK(!plugin.module && sco::Release(self) == sco::Result::Ok);
+            std::printf("API 1.0: discovery and native query both refused target API %s\n", target.c_str());
+            return 0;
+        }
+        CHECK(old[0].state == P::State::Ready);
+        api = &oldApi;
     }
-    CHECK(mode == "current" && P::LoadNative(plugin, api, self, current));
+    CHECK(P::LoadNative(plugin, api, self, options));
     const sco_plugin_info* info = plugin.exports.query();
     CHECK(info && info->size >= sizeof(sco_plugin_info));
     CHECK(info->api_major == plugin.manifest.apiMajor && info->api_minor == plugin.manifest.apiMinor);
-    std::puts("manifest/export API 1.1: match; real loader admitted");
+    std::printf("manifest/export API %s: match; real loader admitted on %s host\n", target.c_str(), mode.c_str());
     Reply reply;
     CHECK(sco::Invoke((id + ".ping").c_str(), nullptr, 0, Done, &reply) == sco::Result::Ok);
     CHECK(reply.called && reply.result == sco::Result::Ok && reply.text == expected);
@@ -151,18 +159,18 @@ target_link_libraries(generated-plugin-admission PRIVATE sco_plugins sco_host)
     return exes[0]
 
 
-def assert_host_admission(test, probe, folder, pid, services, with_menu):
+def assert_host_admission(test, probe, folder, pid, services, with_menu, target_api):
     lookups = [s for s in services if not (with_menu and s.partition("@")[0] == "sco.widgets")]
     reply = f"pong (0 of {len(lookups)} services)" if lookups else "pong"
     for mode in ("current", "old"):
-        result = run([probe, os.path.dirname(folder), pid, reply, mode])
+        result = run([probe, os.path.dirname(folder), pid, reply, mode, target_api])
         test.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        if mode == "current":
-            test.assertIn("manifest/export API 1.1: match; real loader admitted", result.stdout)
+        if mode == "current" or target_api == "1.0":
+            test.assertIn(f"manifest/export API {target_api}: match; real loader admitted on {mode} host", result.stdout)
             test.assertIn(f'real host invoke -> OK "{reply}"', result.stdout)
             test.assertIn("real loader unload: command removed", result.stdout)
         else:
-            test.assertIn("API 1.0: discovery and native query both refused built-against API 1.1", result.stdout)
+            test.assertIn(f"API 1.0: discovery and native query both refused target API {target_api}", result.stdout)
 
 
 class Render(unittest.TestCase):
@@ -230,7 +238,7 @@ class Render(unittest.TestCase):
             self.assertIn(text, cs)
         self.assertNotIn('("sco.widgets"', cs)  # the menu's service, opened by Widgets.Open
         self.assertIn("dotnet publish -c Release -r win-x64 -o out\\my_radar -p:ScoSdk=", files["README.md"])
-        self.assertIn("matching `PluginExports.Query`'s built-against ABI", files["README.md"])
+        self.assertIn("matching `PluginExports.Query`'s target ABI", files["README.md"])
         self.assertIn("does not prove admission by an API 1.0 host", files["README.md"])
         plain = gen.render_plugin({"id": "widgets", "lang": "csharp"})["WidgetsPlugin.cs"]
         self.assertIn('reply.Set("pong");', plain)
@@ -246,6 +254,28 @@ class Render(unittest.TestCase):
                 self.assertNotIn("so a 1.0 host loads it too", text)
             if lang in ("c", "cpp"):
                 self.assertIn("not admission by an API 1.0 host", files["CMakeLists.txt"])
+
+    def test_explicit_target_and_invalid_targets(self):
+        for lang, source in (("c", "target.c"), ("cpp", "target.cpp"), ("csharp", "TargetPlugin.cs"), ("lua", "main.lua")):
+            base = {"id": "target", "lang": lang, "with_menu": True}
+            target = "1.1" if lang == "lua" else "1.0"
+            with self.subTest(lang=lang):
+                files = gen.render_plugin(dict(base, target_api=target))
+                self.assertIn(f"\napi = {target}\n", files["plugin.ini"])
+                if lang in ("c", "cpp"):
+                    self.assertLess(files[source].index("#define SCO_PLUGIN_TARGET_API_MINOR 0"),
+                                    files[source].index('#include "sco'))
+                    self.assertIn("native ABI minimum is 1.0", files["CMakeLists.txt"])
+                    if lang == "c":
+                        self.assertIn("SCO_API_MAJOR, SCO_PLUGIN_TARGET_API_MINOR,", files[source])
+                elif lang == "csharp":
+                    self.assertIn('PluginExports.Query("target", "0.1.0", "you", targetApiMinor: 0)', files[source])
+                    self.assertIn("`api = 1.0`", files["README.md"])
+                else:
+                    self.assertEqual(files[source], gen.render_plugin(base)[source])
+            for value in ("1", "1.-1", "1.01", "1.0\n", "2.0", "1.65536", 1.0, None):
+                with self.subTest(lang=lang, target_api=value), self.assertRaises(gen.SpecError):
+                    gen.render_plugin(dict(base, target_api=value))
 
     def test_lua(self):
         files = gen.render_plugin({"id": "lua_radar", "lang": "lua", "with_menu": True, "services": ["sco.widgets"]})
@@ -353,6 +383,30 @@ class Cli(unittest.TestCase):
         self.assertIn("this kit has no csharp/Sco.Sdk", r.stdout)
         self.assertIn('-p:ScoSdk="<core SDK folder>"', r.stdout)
 
+    def test_target_api_reads_the_kit_header(self):
+        kit = os.path.join(self.tmp, "kit")
+        tools, include = os.path.join(kit, "tools"), os.path.join(kit, "include")
+        os.makedirs(tools)
+        os.makedirs(include)
+        tool = shutil.copy(TOOL, tools)
+        with open(os.path.join(include, "sco_api.h"), "w", encoding="utf-8") as header:
+            header.write("#define SCO_API_MAJOR 1\n#define SCO_API_MINOR 3\n")
+
+        out = os.path.join(self.tmp, "target")
+        args = [sys.executable, tool, "--id", "target", "--lang", "cpp"]
+        r = run([*args, "--out", out, "--target-api", "1.3"])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with open(os.path.join(out, "plugin.ini"), encoding="utf-8") as ini:
+            self.assertIn("\napi = 1.3\n", ini.read())
+        with open(os.path.join(out, "target.cpp"), encoding="utf-8") as source:
+            self.assertIn("#define SCO_PLUGIN_TARGET_API_MINOR 3", source.read())
+
+        refused = os.path.join(self.tmp, "refused")
+        r = run([*args, "--out", refused, "--target-api", "1.4"])
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("SDK supports API 1.0 through 1.3", r.stderr)
+        self.assertFalse(os.path.exists(refused))
+
     def test_refuses_unsafe_outputs(self):
         full = os.path.join(self.tmp, "full")
         os.mkdir(full)
@@ -386,18 +440,30 @@ class Build(unittest.TestCase):
     def tearDownClass(cls):
         shutil.rmtree(cls.tmp)
 
-    def build_and_check(self, pid, lang, with_menu, services=()):
+    def build_and_check(self, pid, lang, with_menu, services=(), target_api=None, *, c_minor_override=None):
         out = os.path.join(self.tmp, pid)
         args = [sys.executable, TOOL, "--id", pid, "--lang", lang, "--out", out]
         if with_menu:
             args.append("--with-menu")
         if services:
             args += ["--services", ",".join(services)]
+        if target_api is not None:
+            args += ["--target-api", target_api]
         r = run(args)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        expected_api = target_api or "1.1"
+        flags = []
+        if c_minor_override is not None:
+            # Use the generated default C source unchanged, as a plugin author would.
+            ini = Path(out) / "plugin.ini"
+            compatible = f"1.{c_minor_override}"
+            ini.write_text(ini.read_text(encoding="utf-8").replace(f"api = {expected_api}\n", f"api = {compatible}\n"),
+                           encoding="utf-8")
+            expected_api = compatible
+            flags.append(f"-DCMAKE_C_FLAGS=-DSCO_PLUGIN_TARGET_API_MINOR={c_minor_override}")
         build = os.path.join(out, "build")
         steps = [
-            [CMAKE, "-S", out, "-B", build, "-DSCO_SDK=" + HERE, "-DCMAKE_BUILD_TYPE=Release"],
+            [CMAKE, "-S", out, "-B", build, "-DSCO_SDK=" + HERE, "-DCMAKE_BUILD_TYPE=Release", *flags],
             [CMAKE, "--build", build, "--config", "Release"],
             [CMAKE, "--build", build, "--config", "Release", "--target", "check"],
         ]
@@ -418,7 +484,7 @@ class Build(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             self.assertIn("OK: 0 failure(s)", r.stdout)
             self.assertIn(f"invoke  {pid}.ping -> ok \"pong", r.stdout)
-            assert_native_manifest_export(self, stage, r.stdout)
+            assert_native_manifest_export(self, stage, r.stdout, expected_api)
             outputs[bool(extra)] = r.stdout
         self.assertIn("1.0 table", outputs[True])
         if with_menu:
@@ -428,31 +494,88 @@ class Build(unittest.TestCase):
         for name in (s.partition("@")[0] for s in services):
             if not (with_menu and name == "sco.widgets"):
                 self.assertIn(f"service {name}", outputs[False])
-        assert_host_admission(self, self.admission, stage, pid, services, with_menu)
+        assert_host_admission(self, self.admission, stage, pid, services, with_menu, expected_api)
         return outputs
 
     def test_c(self):
         self.build_and_check("scaf_c", "c", False)
 
+    def test_default_c_respects_target_macro(self):
+        self.build_and_check("scaf_c_override", "c", False, c_minor_override=0)
+
+    def test_named_target_constant_range(self):
+        source = Path(self.tmp) / "target-range"
+        source.mkdir()
+        (source / "CMakeLists.txt").write_text("""\
+cmake_minimum_required(VERSION 3.20)
+project(sco_target_range LANGUAGES C CXX)
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+set(CMAKE_REQUIRED_INCLUDES "${SCO_INCLUDE}")
+include(CheckSourceCompiles)
+set(valid [=[
+enum { api_target = 0 };
+#define SCO_PLUGIN_TARGET_API_MINOR api_target
+#include "sco_api.h"
+]=])
+string(REPLACE "api_target = 0" "api_target = 65536" invalid "${valid}")
+foreach(language IN ITEMS C CXX)
+  check_source_compiles(${language} "${valid}" "${language}_SCO_TARGET_VALID")
+  check_source_compiles(${language} "${invalid}" "${language}_SCO_TARGET_TOO_HIGH")
+  if(NOT ${language}_SCO_TARGET_VALID OR ${language}_SCO_TARGET_TOO_HIGH)
+    message(FATAL_ERROR "${language} accepted the wrong plugin target constants")
+  endif()
+endforeach()
+
+unset(CMAKE_C_STANDARD)
+unset(CMAKE_C_STANDARD_REQUIRED)
+if(MSVC OR CMAKE_C_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
+  if(NOT MSVC)
+    set(CMAKE_REQUIRED_FLAGS "-std=c99 -pedantic-errors")
+  endif()
+  set(pre_c11 [=[
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+#error "Expected a pre-C11 translation unit"
+#endif
+]=])
+  check_source_compiles(C "${pre_c11}${valid}" SCO_PRE_C11_TARGET_VALID)
+  check_source_compiles(C "${pre_c11}${invalid}" SCO_PRE_C11_TARGET_TOO_HIGH)
+  if(NOT SCO_PRE_C11_TARGET_VALID OR SCO_PRE_C11_TARGET_TOO_HIGH)
+    message(FATAL_ERROR "pre-C11 C accepted the wrong plugin target constants")
+  endif()
+endif()
+""", encoding="utf-8")
+        include = Path(HERE).parent / "include"
+        r = run([CMAKE, "-S", str(source), "-B", str(source / "build"), "-DSCO_INCLUDE=" + str(include)])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
     def test_c_menu(self):
-        self.build_and_check("scaf_c_menu", "c", True, ("game.actors", "sco.widgets"))
+        self.build_and_check("scaf_c_menu", "c", True, ("game.actors", "sco.widgets"), target_api="1.0")
 
     def test_cpp(self):
         self.build_and_check("scaf_cpp", "cpp", False, ("game.actors@1.1",))
 
     def test_cpp_menu(self):
-        self.build_and_check("scaf_cpp_menu", "cpp", True, ("sco.widgets",))
+        self.build_and_check("scaf_cpp_menu", "cpp", True, ("sco.widgets",), target_api="1.0")
 
-    def lua_check(self, pid, with_menu):
+    def lua_check(self, pid, with_menu, target_api=None):
         out = os.path.join(self.tmp, pid)
-        r = run([sys.executable, TOOL, "--id", pid, "--lang", "lua", "--out", out] + (["--with-menu"] if with_menu else []))
+        args = [sys.executable, TOOL, "--id", pid, "--lang", "lua", "--out", out]
+        if with_menu:
+            args.append("--with-menu")
+        if target_api is not None:
+            args += ["--target-api", target_api]
+        r = run(args)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         build = os.path.join(out, "build")
         for step in ([CMAKE, "-S", out, "-B", build, "-DSCO_SDK=" + HERE, "-DCMAKE_BUILD_TYPE=Release"],
                      [CMAKE, "--build", build, "--config", "Release", "--target", "check"]):
             r = run(step)
             self.assertEqual(r.returncode, 0, f"{' '.join(step)}\n{r.stdout}\n{r.stderr}")
-        self.assertIn(f"id={pid} kind=lua api=1.0 entry=main.lua", r.stdout)
+        self.assertIn(f"id={pid} kind=lua api={target_api or '1.0'} entry=main.lua", r.stdout)
         self.assertEqual(r.stdout.count("OK: 0 failure(s)"), 1, r.stdout)
         lua = find_lua()
         if lua:  # the script itself, against lua-check's stand-in sco table (no sco.widgets there)
@@ -466,7 +589,7 @@ class Build(unittest.TestCase):
         self.lua_check("scaf_lua", False)
 
     def test_lua_menu(self):
-        self.lua_check("scaf_lua_menu", True)
+        self.lua_check("scaf_lua_menu", True, target_api="1.1")
 
 
 @unittest.skipUnless(CSHARP and DOTNET and CMAKE,
@@ -504,13 +627,15 @@ class CSharpBuild(unittest.TestCase):
     def tearDownClass(cls):
         shutil.rmtree(cls.tmp)
 
-    def publish_and_check(self, pid, with_menu, services=()):
+    def publish_and_check(self, pid, with_menu, services=(), target_api=None):
         out = os.path.join(self.tmp, pid)
         args = [sys.executable, TOOL, "--id", pid, "--lang", "csharp", "--out", out]
         if with_menu:
             args.append("--with-menu")
         if services:
             args += ["--services", ",".join(services)]
+        if target_api is not None:
+            args += ["--target-api", target_api]
         r = run(args)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         system = platform.system()
@@ -538,7 +663,7 @@ class CSharpBuild(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             self.assertIn("OK: 0 failure(s)", r.stdout)
             self.assertIn(f"invoke  {pid}.ping -> ok \"pong", r.stdout)
-            assert_native_manifest_export(self, stage, r.stdout)
+            assert_native_manifest_export(self, stage, r.stdout, target_api or "1.1")
             outputs[bool(extra)] = r.stdout
         self.assertIn("1.0 table", outputs[True])
         if with_menu:
@@ -548,13 +673,13 @@ class CSharpBuild(unittest.TestCase):
         for name in (s.partition("@")[0] for s in services):
             if not (with_menu and name == "sco.widgets"):
                 self.assertIn(f"service {name} not available", outputs[False])
-        assert_host_admission(self, self.admission, stage, pid, services, with_menu)
+        assert_host_admission(self, self.admission, stage, pid, services, with_menu, target_api or "1.1")
 
     def test_csharp(self):
         self.publish_and_check("scaf_cs", False)
 
     def test_csharp_menu(self):
-        self.publish_and_check("scaf_cs_menu", True, ("game.actors@1.1", "sco.widgets"))
+        self.publish_and_check("scaf_cs_menu", True, ("game.actors@1.1", "sco.widgets"), target_api="1.0")
 
 
 if __name__ == "__main__":

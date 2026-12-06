@@ -23,7 +23,7 @@ static const sco_api* api;
 static sco_plugin*    me;
 
 static const sco_plugin_info info = {
-    sizeof(sco_plugin_info), SCO_API_MAJOR, SCO_API_MINOR,
+    sizeof(sco_plugin_info), SCO_API_MAJOR, SCO_PLUGIN_TARGET_API_MINOR,
     "counter_panel", /* must equal `id` in plugin.ini; also the command prefix */
     "1.0.0",
     "sco SDK example",

@@ -9,7 +9,6 @@ import importlib.util
 import io
 import json
 import os
-import re
 from pathlib import Path
 import sys
 import tempfile
@@ -264,10 +263,11 @@ class RealTreeTests(unittest.TestCase):
         self.assertIn('SHA256SUMS', status)
         lua = next(s for s in data['sections'] if s['doc'] == 'sdk/docs/lua.md' and s['level'] == 1)
         version = (ROOT / 'sdk/VERSION').read_text().strip()
-        # While sdk/CANDIDATE_TAG names a release candidate the sentence says so before "uses".
-        self.assertRegex(lua['text'], r'SDK ' + re.escape(version)
-                         + r'( \(release candidate [1-9][0-9]*[^)]*\))? uses Star Citizen game pack')
-        self.assertNotIn('release candidate 1, tag', lua['text'])
+        candidate = next(line for line in (ROOT / 'sdk/CANDIDATE_TAG').read_text().splitlines()
+                         if line.startswith('sdk-v'))
+        self.assertIn(f'SDK {version}', lua['text'])
+        self.assertIn('uses Star Citizen game pack', lua['text'])
+        self.assertIn(f'If published, the {candidate} release page', lua['text'])
 
     def test_mission_and_audio_boundaries_reach_guide_index(self):
         data = guides.build(ROOT, SHA)

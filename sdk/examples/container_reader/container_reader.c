@@ -27,7 +27,7 @@ static sco_result Read(const sco_arg* args, uint32_t count, void* ctx, char* out
 }
 SCO_EXPORT const sco_plugin_info* sco_plugin_query(void) {
     static const sco_plugin_info info = {sizeof(sco_plugin_info), SCO_API_MAJOR,
-        SCO_API_MINOR, "container_reader", "1.0.0", "scubamount"};
+        SCO_PLUGIN_TARGET_API_MINOR, "container_reader", "1.0.0", "scubamount"};
     return &info;
 }
 SCO_EXPORT sco_result sco_plugin_load(const sco_api* api, sco_plugin* self) {

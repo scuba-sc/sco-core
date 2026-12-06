@@ -4,7 +4,7 @@
 
     python3 tools/sco-new-plugin.py --id my_radar --lang c|cpp|csharp|lua [--with-menu]
                                     [--services game.actors,sco.widgets] [--name TEXT]
-                                    [--author TEXT] --out DIR
+                                    [--author TEXT] [--target-api 1.N] --out DIR
 
 c and cpp: plugin.ini, the source (<id>.c in C11 or <id>.cpp in C++20), and a CMakeLists.txt
 that builds it with the SDK's cmake/sco-plugin.cmake and adds a `check` target running
@@ -25,9 +25,9 @@ sco-plugin-check on the folder; tools/lua-check.lua (Lua 5.4) runs the script ag
 The Lua sandbox has no generic service lookup, so --services is refused for lua (sco.widgets with
 --with-menu is the menu's own and allowed).
 
-Native C, C++ and C# plugins declare api = 1.1, matching their built-against exported plugin info.
-Size guards remain necessary: --short-tables checks prefix defensiveness, not admission by a
-1.0 host. Lua scripts declare api = 1.0 and have no native built-against plugin info.
+Without --target-api, native C, C++ and C# plugins declare api = 1.1 and Lua declares api = 1.0.
+--target-api sets the minimum host API in plugin.ini and the native export, where present. Size
+guards remain necessary: --short-tables checks prefix defensiveness, not admission by a 1.0 host.
 --with-menu adds a sco.widgets panel: built with scosdk::PanelBuilder in C++ and Sco.Sdk's
 PanelBuilder in C#, as a sco_widget_node array in C and a node table in Lua. --services looks each
 named service up on game.ready (NAME or NAME@MAJOR.MINOR, default 1.0); a missing one is logged,
@@ -38,6 +38,7 @@ Other tools can import this file and call render_plugin(spec), which returns
 """
 import argparse
 import os
+from pathlib import Path
 import re
 import sys
 
@@ -45,6 +46,8 @@ ID_RE = re.compile(r"^[a-z0-9_]{1,31}$")
 RESERVED_IDS = frozenset(("sco", "host", "menu", "game"))
 SERVICE_RE = re.compile(r"^[a-z0-9_]+(\.[a-z0-9_]+)*$")
 VERSION_RE = re.compile(r"^([0-9]{1,5})\.([0-9]{1,5})$")
+TARGET_API_RE = re.compile(r"1\.(0|[1-9][0-9]{0,4})")
+SDK_MINOR_RE = re.compile(r"^#define[ \t]+SCO_API_MINOR[ \t]+([0-9]{1,5})[ \t]*$", re.MULTILINE)
 TEXT_RE = re.compile(r"^[A-Za-z0-9 _.,()+-]{1,63}$")
 MAX_SERVICES = 16
 WIDGETS = "sco.widgets"
@@ -69,8 +72,35 @@ def parse_service(text):
     return name, major, minor
 
 
-def normalize(spec):
-    known = {"id", "lang", "with_menu", "services", "name", "author"}
+def read_sdk_api_header():
+    sdk = Path(__file__).absolute().parents[1]
+    # In an extracted kit, tools/ and include/ are siblings. In the checkout,
+    # tools/ is under sdk/ while include/ is at the repository root.
+    header = sdk / "include" / "sco_api.h"
+    if not header.is_file():
+        header = sdk.parent / "include" / "sco_api.h"
+    try:
+        return header.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as error:
+        raise SpecError("cannot read include/sco_api.h to check the target API") from error
+
+
+def parse_target_api(text, api_header):
+    match = TARGET_API_RE.fullmatch(text) if isinstance(text, str) else None
+    if match is None:
+        raise SpecError(f"target_api {text!r}: use 1.N, where N is a decimal minor")
+    minor = int(match[1])
+    header = read_sdk_api_header() if api_header is None else api_header
+    maximum = SDK_MINOR_RE.search(header)
+    if maximum is None:
+        raise SpecError("cannot find SCO_API_MINOR in include/sco_api.h to check the target API")
+    if minor > int(maximum[1]):
+        raise SpecError(f"target_api {text!r}: SDK supports API 1.0 through 1.{maximum[1]}")
+    return minor
+
+
+def normalize(spec, api_header):
+    known = {"id", "lang", "with_menu", "services", "name", "author", "target_api"}
     extra = sorted(set(spec) - known)
     if extra:
         raise SpecError(f"unknown spec key(s): {', '.join(extra)}")
@@ -100,8 +130,10 @@ def normalize(spec):
     for label, value in (("name", name), ("author", author)):
         if not isinstance(value, str) or not TEXT_RE.match(value) or value != value.strip():
             raise SpecError(f"{label} {value!r}: 1-63 characters from A-Z, a-z, 0-9, space and _.,()+-")
+    target_minor = parse_target_api(spec["target_api"], api_header) if "target_api" in spec else None
     s = {"id": pid, "lang": lang, "with_menu": with_menu, "services": services,
-         "name": name, "author": author}
+         "name": name, "author": author, "target_minor": target_minor,
+         "api": spec.get("target_api", "1.0" if lang == "lua" else "1.1")}
     # The same id, service and text rules hold for every language; this is what one can't do.
     if lang == "lua" and lookups(s):
         names = ", ".join(x[0] for x in lookups(s))
@@ -130,9 +162,8 @@ def render_ini(s):
         "csharp": ("native C# plugin (Sco.Sdk, NativeAOT)", "native", f"{s['id']}.dll"),
         "lua": ("Lua plugin for the sco-lua sandbox", "lua", "main.lua"),
     }.get(s["lang"], ("native plugin", "native", f"{s['id']}.dll"))
-    api = "1.0" if kind == "lua" else "1.1"
     why = ("The script has no native built-against plugin info; optional widgets may be unavailable."
-           if kind == "lua" else "Matches the native plugin info's built-against ABI; size guards still apply.")
+           if kind == "lua" else "Matches the native plugin info's target ABI; size guards still apply.")
     lines = [
         f"; {s['id']}: {what} generated by sco-new-plugin. Format: docs/plugin-ini.md in the SDK.",
         f"id = {s['id']}",
@@ -140,7 +171,7 @@ def render_ini(s):
         "version = 0.1.0",
         f"author = {s['author']}",
         f"; {why}",
-        f"api = {api}",
+        f"api = {s['api']}",
         f"kind = {kind}",
         f"entry = {entry}",
     ]
@@ -179,7 +210,7 @@ sco_add_plugin({pid} SOURCES {src} INI plugin.ini)
 # `cmake --build build --target check`: the plugin is built into build/check/{pid}/ next to a copy
 # of plugin.ini (sco-plugin-check wants the folder named after the id), then checked against the
 # stand-in host twice: with this SDK's sco_api, and with --short-tables (a synthetic 1.0 prefix).
-# Short tables test size guards, not admission by an API 1.0 host; the native ABI minimum is 1.1.
+# Short tables test size guards, not admission by an API 1.0 host; the native ABI minimum is {s['api']}.
 # The stand-in host is not the game; a plugin that passes still needs a run in the game.
 set(_sco_check_dir "${{CMAKE_CURRENT_BINARY_DIR}}/check/{pid}")
 set_target_properties({pid} PROPERTIES
@@ -242,6 +273,7 @@ def render_c(s):
     pid, name, author = s["id"], s["name"], s["author"]
     svcs = lookups(s)
     menu = s["with_menu"]
+    minor = s["target_minor"]
     out = [f"""\
 /*
  * {pid}: native plugin generated by sco-new-plugin (C11).
@@ -252,20 +284,22 @@ def render_c(s):
  *
  * sco_api 1.1 members (query_service, provide_service, ...) are only called after checking
  * api->size covers them. --short-tables tests these guards, not API 1.0 host admission:
- * the exported plugin info and plugin.ini require the built-against ABI 1.1.
+ * the exported plugin info and plugin.ini target API {s['api']}.
  * Every service table starts with uint32_t size: check it covers a member before calling it.
  */
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 """]
+    if minor is not None:
+        out.append(f"#define SCO_PLUGIN_TARGET_API_MINOR {minor} /* match plugin.ini */\n")
     out.append('#include "sco_widgets.h"\n' if menu else '#include "sco_api.h"\n')
     out.append(f"""
 static const sco_api* api;  /* valid from sco_plugin_load until sco_plugin_unload */
 static sco_plugin*    me;   /* pass back to every call that takes `self` */
 
 static const sco_plugin_info info = {{
-    sizeof(sco_plugin_info), SCO_API_MAJOR, SCO_API_MINOR,
+    sizeof(sco_plugin_info), SCO_API_MAJOR, SCO_PLUGIN_TARGET_API_MINOR,
     "{pid}",  /* = id in plugin.ini */
     "0.1.0",
     "{author}",
@@ -438,6 +472,8 @@ def render_cpp(s):
     cls = class_name(pid)
     svcs = lookups(s)
     menu = s["with_menu"]
+    minor = s["target_minor"]
+    target = "" if minor is None else f"#define SCO_PLUGIN_TARGET_API_MINOR {minor} // match plugin.ini\n"
     out = [f"""\
 // {pid}: native plugin generated by sco-new-plugin (C++20, include/scosdk/).
 //
@@ -447,9 +483,9 @@ def render_cpp(s):
 //
 // sco_api 1.1 members are reached only through scosdk calls that check the table's size first
 // (ServiceRef::Query, Widgets::Open). --short-tables tests these guards, not API 1.0 host admission;
-// the exported plugin info and plugin.ini require ABI 1.1. Service tables start with uint32_t size:
+// the exported plugin info and plugin.ini target API {s['api']}. Service tables start with uint32_t size:
 // test a member with sco::sdk::HasMember before calling it.
-#include "scosdk/scosdk.hpp"
+{target}#include "scosdk/scosdk.hpp"
 """]
     if menu:
         out.append('#include "scosdk/menu_builder.hpp"\n')
@@ -658,6 +694,8 @@ def render_cs(s):
     cls = cs_class(pid)
     svcs = lookups(s)
     menu = s["with_menu"]
+    minor = s["target_minor"]
+    target = "" if minor is None else f", targetApiMinor: {minor}"
     out = [f"""\
 // {pid}: native plugin generated by sco-new-plugin (C#, Sco.Sdk, published with NativeAOT).
 //
@@ -667,7 +705,7 @@ def render_cs(s):
 //
 // sco_api 1.1 members are reached only through Sco.Sdk calls that check the table's size first
 // (Query, Widgets.Open). --short-tables tests these guards, not API 1.0 host admission;
-// PluginExports.Query and plugin.ini require the built-against ABI 1.1.
+// PluginExports.Query and plugin.ini target API {s['api']}.
 // Service tables start with uint size: test a member with ServiceRef.Covers before calling it.
 using System.Runtime.InteropServices;
 using Sco.Sdk;
@@ -809,7 +847,7 @@ namespace {CS_NAMESPACE}
     public static unsafe class Exports
     {{
         [UnmanagedCallersOnly(EntryPoint = "sco_plugin_query")]
-        public static ScoPluginInfo* Query() => PluginExports.Query("{pid}", "0.1.0", "{author}");
+        public static ScoPluginInfo* Query() => PluginExports.Query("{pid}", "0.1.0", "{author}"{target});
 
         [UnmanagedCallersOnly(EntryPoint = "sco_plugin_load")]
         public static ScoResult Load(ScoApi* api, void* self) => PluginExports.Load<{cls}>(api, self, "{pid}");
@@ -840,7 +878,7 @@ A native sco plugin in C#, generated by `sco-new-plugin`: [`{cls}.cs`]({cls}.cs)
 No .NET runtime is needed on the player's machine.
 
 - one command, `{pid}.ping`, which answers `pong`,
-{lines + chr(10) if lines else ""}- `plugin.ini` with `api = 1.1`, matching `PluginExports.Query`'s built-against ABI.
+{lines + chr(10) if lines else ""}- `plugin.ini` with `api = {s['api']}`, matching `PluginExports.Query`'s target ABI.
 
 ## Build and check
 
@@ -858,7 +896,7 @@ dotnet publish -c Release -r win-x64 -o out\\{pid} -p:ScoSdk=<SDK folder>
 
 The publish copies `plugin.ini` next to `{pid}.dll`. `--short-tables` supplies a synthetic 1.0
 table prefix to exercise Sco.Sdk's size guards; it does not prove admission by an API 1.0 host.
-The native plugin requires API 1.1. `sco-plugin-check` is a stand-in host, not the game: a plugin
+The native plugin requires API {s['api']}. `sco-plugin-check` is a stand-in host, not the game: a plugin
 that passes still needs a run in the game. Install by copying `out\\{pid}` (`{pid}.dll` and `plugin.ini`; leave the
 `.pdb` files) into sc-offline's `data\\plugins\\`.
 
@@ -922,12 +960,12 @@ sco.log("info", "loaded")
     return "".join(out)
 
 
-def render_plugin(spec):
+def render_plugin(spec, *, api_header=None):
     """spec: {"id", "lang": "c"|"cpp"|"csharp"|"lua", "with_menu"?, "services"? [str], "name"?,
-    "author"?}. Returns {relative path: text} for a ready-to-build plugin folder. Pure: writes
-    nothing. Raises SpecError for an id, language, service, name or author the generator refuses,
-    and for services with lang lua (the sandbox has no service lookup)."""
-    s = normalize(spec)
+    "author"?, "target_api"? "1.N"}. Returns {relative path: text} for a ready-to-build plugin folder
+    and writes nothing. An explicit target is checked against include/sco_api.h beside the SDK,
+    or api_header if the caller supplies the header text. Raises SpecError for a refused spec."""
+    s = normalize(spec, api_header)
     pid, lang = s["id"], s["lang"]
     if lang == "csharp":
         return {
@@ -986,6 +1024,7 @@ def main(argv=None):
     ap.add_argument("--services", default="", help="comma list of services to look up: NAME or NAME@MAJOR.MINOR")
     ap.add_argument("--name", help="display name (default: from the id)")
     ap.add_argument("--author", help="author (default: you)")
+    ap.add_argument("--target-api", metavar="1.N", help="minimum host API (default: 1.1 native, 1.0 Lua)")
     ap.add_argument("--out", required=True, help="folder to create; must be missing or empty")
     args = ap.parse_args(argv)
     spec = {"id": args.id, "lang": args.lang, "with_menu": args.with_menu,
@@ -994,6 +1033,8 @@ def main(argv=None):
         spec["name"] = args.name
     if args.author is not None:
         spec["author"] = args.author
+    if args.target_api is not None:
+        spec["target_api"] = args.target_api
     try:
         files = render_plugin(spec)
         write_plugin(files, args.out)

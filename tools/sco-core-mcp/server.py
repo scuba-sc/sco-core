@@ -28,6 +28,7 @@ from collections import Counter, deque
 import hashlib
 import importlib.machinery
 import importlib.util
+import inspect
 import json
 import math
 import os
@@ -111,7 +112,7 @@ def scaffold_conclusions(lang):
         "files maps each relative path to the text sdk/tools/sco-new-plugin.py's render_plugin returns for this spec; nothing was written, built or checked.",
         "To use them, write the files into a missing or empty folder, then: " + SCAFFOLD_USE.get(lang, SCAFFOLD_USE["c"]),
         "The generator is read from --repo-root and run in this server process; it is not bound to the catalogue source_sha.",
-        "Native/C++/C# plugins declare API 1.1 to match exported info; Lua declares API 1.0. Every service is optional; nothing generated here has been loaded by a host or run in game."]
+        "Native exports and plugin.ini agree on the target API; Lua declares it only in plugin.ini. Every service is optional; nothing generated here has been loaded by a host or run in game."]
 NATIVE_CONCLUSIONS = [
     "hash is _0x plus 16 hex digits of sha256('sco-core:native:' + id): a stable symbolic name, not an address. The index records no pattern, mask, offset or address.",
     "tier comes from sdk/status_registry.json sig_rows: tier 2 means no registry capability names the row, not that the row is unused.",
@@ -301,7 +302,10 @@ EXTENDED_TOOLS = [
           "services": {"type": "array", "minItems": 0, "maxItems": 16,
                        "items": {**string_schema(75), "pattern": SCAFFOLD_SERVICE},
                        "description": "Optional services to query at startup, e.g. sco.storage. A Lua plugin takes none "
-                                      "(only sco.widgets through with_menu)."}}, ("id", "lang")),
+                                      "(only sco.widgets through with_menu)."},
+          "target_api": {**string_schema(7), "pattern": r"^1\.(0|[1-9][0-9]{0,4})$",
+                         "description": "Minimum host API 1.N, up to this SDK's API minor. Defaults to 1.1 for native plugins and 1.0 for Lua."}},
+         ("id", "lang")),
     tool("search_guides", "Search the SDK guides",
          "Search the SDK's guides (the public docs and the guides shipped in sdk/docs) by keywords. Returns ranked sections "
          "with doc, heading, anchor, url and a short snippet, one page per call; read a section with get_guide_section. "
@@ -1965,8 +1969,24 @@ class Server:
         if loaded is None:
             return result | {"state": "unavailable", "reason": reason, "files": {}}
         render, spec_error = loaded
+        kwargs = {}
+        if "target_api" in args:
+            # --repo-root can point to a kit that predates explicit API targets.
+            try:
+                header_parameter = inspect.signature(render).parameters.get("api_header")
+            except (TypeError, ValueError):
+                header_parameter = None
+            if header_parameter is None or header_parameter.kind not in (
+                    inspect.Parameter.KEYWORD_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD):
+                return result | {"state": "unavailable", "files": {},
+                                 "reason": "The --repo-root scaffolder does not support target_api; "
+                                           "use an SDK kit that supports it or omit target_api"}
+            try:
+                kwargs["api_header"] = read_example(self.repo_root, ("include", "sco_api.h"))
+            except (OSError, UnicodeError, ToolError):
+                return result | {"state": "unavailable", "reason": "include/sco_api.h unavailable beneath --repo-root", "files": {}}
         try:
-            files = render(dict(args))
+            files = render(dict(args), **kwargs)
         except spec_error as error:
             raise ToolError("Spec refused by sco-new-plugin: " + str(error)) from None
         return result | {"state": "available", "spec": args, "files": files}

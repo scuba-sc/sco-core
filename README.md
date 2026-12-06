@@ -6,6 +6,8 @@ sco-core puts the game's internals (addresses, file formats, engine calls) behin
 
 Consumer agents: start with the [SDK workflow skills](docs/agent-workflows.md) for building, debugging, packaging, upgrading and reporting public SDK gaps.
 
+Core and product contributors: see the [shared development model](docs/development-model.md) for source pins, development kits and ABI compatibility.
+
 [![test](https://github.com/scuba-sc/sco-core/actions/workflows/test.yml/badge.svg)](https://github.com/scuba-sc/sco-core/actions/workflows/test.yml)
 [![cmake](https://github.com/scuba-sc/sco-core/actions/workflows/cmake.yml/badge.svg)](https://github.com/scuba-sc/sco-core/actions/workflows/cmake.yml)
 [![sdk](https://github.com/scuba-sc/sco-core/actions/workflows/sdk.yml/badge.svg)](https://github.com/scuba-sc/sco-core/actions/workflows/sdk.yml)
@@ -28,11 +30,11 @@ Consumer agents: start with the [SDK workflow skills](docs/agent-workflows.md) f
 ## Quick start: write a plugin
 
 <!-- release-block:current-release -->
-SDK **2.4.1** (release candidate 1, a pre-release for testing; the final release follows) uses Star Citizen game pack **0.8.1** (checked against Star Citizen
-Alpha 4.10.3, build 4.10.200.58746; see [game builds](docs/game/builds.md)) and plugin ABI **1.1**. Download it from the
-[`sdk-v2.4.1-rc.1` release page](https://github.com/scuba-sc/sco-core/releases/tag/sdk-v2.4.1-rc.1) and verify each archive against that release's
-`SHA256SUMS`; the [release notes](https://github.com/scuba-sc/sco-core/blob/sdk-v2.4.1-rc.1/docs/releases/sdk-v2.4.1.md) list what changed. The previous release is
-[SDK 2.4.0](https://github.com/scuba-sc/sco-core/blob/sdk-v2.4.0/docs/releases/sdk-v2.4.0.md).
+SDK **2.5.0** (candidate 1 designated for testing) uses Star Citizen game pack **0.8.1** (checked against Star Citizen
+Alpha 4.10.3, build 4.10.200.58746; see [game builds](docs/game/builds.md)) and plugin ABI **1.1**.
+If published, download from the [`sdk-v2.5.0-rc.1` release page](https://github.com/scuba-sc/sco-core/releases/tag/sdk-v2.5.0-rc.1) and verify the archives
+against its `SHA256SUMS`. See the [release notes](docs/releases/sdk-v2.5.0.md) and the
+[SDK 2.4.1 notes](docs/releases/sdk-v2.4.1.md) for the preceding line.
 <!-- /release-block:current-release -->
 
 Choose the combined archive (or the core archive) from that release page, check the digest as in

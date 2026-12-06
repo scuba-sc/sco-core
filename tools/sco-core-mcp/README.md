@@ -50,9 +50,10 @@ build and check.
 The current release:
 
 <!-- release-block:current-release-brief -->
-SDK **2.4.1** (release candidate 1, a pre-release for testing; the final release follows) uses Star Citizen game pack **0.8.1** (checked against Star Citizen
-Alpha 4.10.3, build 4.10.200.58746; see [game builds](../../docs/game/builds.md)) and plugin ABI **1.1**. Archives and their digests are on the
-[`sdk-v2.4.1-rc.1` release page](https://github.com/scuba-sc/sco-core/releases/tag/sdk-v2.4.1-rc.1); the [release notes](https://github.com/scuba-sc/sco-core/blob/sdk-v2.4.1-rc.1/docs/releases/sdk-v2.4.1.md) list what changed.
+SDK **2.5.0** (candidate 1 designated for testing) uses Star Citizen game pack **0.8.1** (checked against Star Citizen
+Alpha 4.10.3, build 4.10.200.58746; see [game builds](../../docs/game/builds.md)) and plugin ABI **1.1**.
+If published, the [`sdk-v2.5.0-rc.1` release page](https://github.com/scuba-sc/sco-core/releases/tag/sdk-v2.5.0-rc.1) has the archives and their digests.
+The [release notes](../../docs/releases/sdk-v2.5.0.md) list what changed.
 <!-- /release-block:current-release-brief -->
 
 The release page lists the five profile archives, their SBOMs, `SHA256SUMS` and `release.json`.
@@ -78,7 +79,7 @@ extraction directory or an uncomposed overlay. The
 `host-source-sc` archive retains repository layout. Core and core-source profiles
 remain game-neutral and contain neither this game catalogue nor its launcher.
 
-The SDK <!--rv:sdk_version-->2.4.1<!--/rv--> launcher has the fifteen-tool default and matching workflow index. Earlier
+The SDK <!--rv:sdk_version-->2.5.0<!--/rv--> launcher has the fifteen-tool default and matching workflow index. Earlier
 release archives retain their original bytes and behavior. This command uses the default
 developer profile (append `--minimal-tools` for six):
 
@@ -355,7 +356,7 @@ explains which reviewed generator code these tools can run:
 | `list_engine_natives` | optional: `subsystem`, `tier`, `query`, `limit`, `cursor` | Page through `sdk/native_index.json`, filtered by `subsystem`, `tier` (1-4) or a case-insensitive `query` substring of id, hash, subsystem, source or capability. |
 | `get_engine_native` | `id_or_hash` | Return one row by its id or `_0x` hash (hex digits in any case), with its tier's meaning. |
 | `validate_manifest_and_widgets` | `plugin_ini`; optional: `folder`, `widgets` | Check `plugin.ini` text, and optionally a widget node array, and return findings. It reports the first manifest error, as the host's reader stops there; widget findings are all reported. |
-| `generate_plugin_scaffold` | `id`, `lang`; optional: `with_menu`, `services` | Return the files [`sco-new-plugin`](../../sdk/tools/sco-new-plugin.py) would generate for a plugin spec, without writing them. |
+| `generate_plugin_scaffold` | `id`, `lang`; optional: `with_menu`, `services`, `target_api` | Return the files [`sco-new-plugin`](../../sdk/tools/sco-new-plugin.py) would generate for a plugin spec, without writing them. |
 | `search_guides` | `query`; optional: `doc`, `limit`, `cursor` | Rank sections of the SDK guides by the query's whole-word terms (heading and title above body text, rarer terms above common ones) and return bounded snippets with doc, heading, anchor and url. |
 | `get_guide_section` | `doc`, `anchor` | Return one guide section's bounded plain text, by the doc and anchor `search_guides` returned. |
 | `list_workflows` | none | List the versioned consumer workflow IDs, descriptions and entrypoint paths bound to this catalogue. |
@@ -471,10 +472,15 @@ these arguments:
 |---|---|---|
 | `id` | yes | 1-31 characters from `a-z`, `0-9` and `_`; `sco`, `host`, `menu` and `game` are reserved. |
 | `lang` | yes | `c`, `cpp`, `csharp` or `lua`. |
+| `target_api` | no | Oldest required plugin API, `1.N` (for example `1.0`); applies to the generated manifest and native export. |
 | `with_menu` | no | `true` adds a `sco.widgets` panel. Default `false`. |
 | `services` | no | Up to 16 `NAME` or `NAME@MAJOR.MINOR` strings, looked up as optional services on `game.ready`. Refused for `lua` (the sandbox has no service lookup), except `sco.widgets` with `with_menu`. |
 
-The SDK <!--rv:sdk_version-->2.4.1<!--/rv--> core and combined plugin kits include an experimental
+If `--repo-root` selects an older generator without `target_api` support, an explicit
+target returns `state: unavailable`. Omit `target_api` to use that generator's defaults,
+or point `--repo-root` at an SDK kit that supports explicit targets.
+
+The SDK <!--rv:sdk_version-->2.5.0<!--/rv--> core and combined plugin kits include an experimental
 raw Rust example; the standalone source kits and game overlay do not. Neither
 this scaffold tool nor the CLI generator creates Rust plugins. MCP
 language-filtered API and example searches advertise `c`, `cpp`, `csharp` and
@@ -718,7 +724,7 @@ No API keys, tokens or secrets are needed.
 | `catalogue refused: FileNotFoundError`, exit code 1 | `server.py` started, but the `--catalogue` file does not exist. In a kit it is `SDK/sdk-catalogue.json` and there is no `dist/` folder; in a checkout, build `dist/sdk-catalogue.json` first. For other refusals check absolute paths, UTF-8, schema and source/version coordinates. |
 | Process waits without a prompt | Expected: it reads newline-delimited MCP JSON-RPC on stdin, not shell commands. Keep stdout protocol-only and inspect client logs. |
 | Protocol negotiation fails | The current source advertises `2026-07-28` and `2025-11-25` through `server/discover`. For legacy 2025 clients, negotiate that version and send `notifications/initialized` before tool calls; archives from before 2.4.1 may support only that legacy version. |
-| Developer/workflow tool is unknown | Remove `--minimal-tools` and grant the fifteen exact SDK <!--rv:sdk_version-->2.4.1<!--/rv--> names in the client. Historical RC2 has fourteen; RC1 needs `--extended-tools` for twelve tools and has no workflow tools. |
+| Developer/workflow tool is unknown | Remove `--minimal-tools` and grant the fifteen exact SDK <!--rv:sdk_version-->2.5.0<!--/rv--> names in the client. Historical RC2 has fourteen; RC1 needs `--extended-tools` for twelve tools and has no workflow tools. |
 | Development tool is unknown or refused | Configure an operator `--project-root`; current source offers execution tools automatically. Pass a folder inside that root; `unavailable` names the missing program or SDK folder. |
 | Scaffold/native metadata unavailable | `--repo-root` must be the SDK folder, not its parent folder: the server starts either way. Check trusted root, kit composition, file layout and containment. Unavailable is not an empty successful inventory. |
 | Guide search unavailable | Put `sdk-guides.json` beside the catalogue (or pass `--guides`), or pass a source checkout as `--repo-root`. A malformed file is reported, not bypassed. |

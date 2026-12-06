@@ -700,6 +700,8 @@ for m in 0 1 2 3 4 5 6 7 8 9 10; do plugin "m$m" "$m"; done
 plugin m11 0
 for p in svc_provider svc_prov_b svc_prov_c svc_prov_d; do plugin "$p" 11; done
 plugin svc_caller 12
+plugin abi_v10 14
+plugin abi_future 13
 mkdir -p "$PLUG/text"
 printf 'id = text\nname = Not a library\nversion = 1\napi = 1.0\nkind = native\nentry = text.so\n' > "$PLUG/text/plugin.ini"
 echo "not a shared library" > "$PLUG/text/text.so"
@@ -713,7 +715,8 @@ mkdir -p "$FROZEN" "$OUT/frozen_v11_include"
 printf 'id = v11\nname = Frozen 1.1\nversion = 1.1.0\napi = 1.1\nkind = native\nentry = v11.so\n' > "$FROZEN/plugin.ini"
 "$CC" -std=c11 -O1 -Wall -Wextra -Werror -I "$OUT/frozen_v11_include" "${SHARED[@]}" \
   "$ROOT/tests/fixtures/plugins/native/frozen_v11_plugin.c" -o "$FROZEN/v11.so"
-"$CXX" "${FLAGS[@]}" -fsanitize=address,undefined "$ROOT/tests/test_plugins.cpp" $(obj asan "${PLUGINS[@]}" "${RUNTIME[@]}") \
+"$CXX" "${FLAGS[@]}" -fsanitize=address,undefined "$ROOT/tests/test_plugins.cpp" \
+  "$ROOT/tests/fixtures/plugins/native/abi_v10_plugin.cpp" $(obj asan "${PLUGINS[@]}" "${RUNTIME[@]}") \
   -ldl -o "$OUT/test_plugins"
 "$OUT/test_plugins" "$ROOT/tests/fixtures/plugins" "$OUT"
 

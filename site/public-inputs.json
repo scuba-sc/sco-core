@@ -2,6 +2,7 @@
   "schema_version": 1,
   "docs": [
     "docs/README.md",
+    "docs/development-model.md",
     "docs/getting-started.md",
     "docs/roadmap.md",
     "docs/api.md",
@@ -33,6 +34,7 @@
     "docs/building-a-launcher.md",
     "docs/widgets-view.md",
     "docs/releases/sdk-v2.4.0.md",
-    "docs/releases/sdk-v2.4.1.md"
+    "docs/releases/sdk-v2.4.1.md",
+    "docs/releases/sdk-v2.5.0.md"
   ]
 }

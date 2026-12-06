@@ -1815,6 +1815,10 @@ SCAFFOLD_SPECS = [
     {"id": "cs_plain", "lang": "csharp"},
     {"id": "lua_probe", "lang": "lua", "with_menu": True, "services": ["sco.widgets"]},
     {"id": "lua_plain", "lang": "lua"},
+    {"id": "legacy_c", "lang": "c", "target_api": "1.0"},
+    {"id": "legacy_cpp", "lang": "cpp", "target_api": "1.0"},
+    {"id": "legacy_cs", "lang": "csharp", "target_api": "1.0"},
+    {"id": "new_lua", "lang": "lua", "target_api": "1.1"},
 ]
 
 
@@ -1869,6 +1873,45 @@ class ScaffoldTests(ServerCase):
                 self.assertEqual(self.scaffold(client, spec)["files"], self.expected(spec))
         self.assertEqual(sorted(path.relative_to(root).as_posix() for path in root.rglob("*")), before)
 
+    def test_target_api_uses_the_configured_root_header(self):
+        root, catalogue = self.temporary_catalogue(fixture())
+        # The extracted kit layout puts both tools/ and include/ at the root.
+        (root / "tools").mkdir()
+        (root / "tools/sco-new-plugin.py").write_text(SCAFFOLDER.read_text(encoding="utf-8"), encoding="utf-8")
+        client = self.start(catalogue=catalogue, repo_root=root, extended=True)
+        spec = {"id": "probe", "lang": "csharp", "target_api": "1.3"}
+        absent = self.scaffold(client, spec)
+        self.assertEqual((absent["state"], absent["files"]), ("unavailable", {}))
+        self.assertIn("include/sco_api.h", absent["reason"])
+
+        (root / "include").mkdir()
+        (root / "include/sco_api.h").write_text("#define SCO_API_MAJOR 1\n#define SCO_API_MINOR 3\n", encoding="utf-8")
+        files = self.scaffold(client, spec)["files"]
+        self.assertIn("\napi = 1.3\n", files["plugin.ini"])
+        self.assertIn("targetApiMinor: 3", files["ProbePlugin.cs"])
+        refused = self.scaffold(client, {**spec, "target_api": "1.4"}, is_error=True)
+        self.assertIn("SDK supports API 1.0 through 1.3", refused["error"])
+
+    def test_older_scaffolder_refuses_target_without_closing_stdio(self):
+        root, catalogue = self.scaffold_root(
+            "class SpecError(Exception): pass\n"
+            "def render_plugin(spec):\n"
+            "    return {'plugin.ini': 'id = ' + spec['id'] + '\\napi = 1.1\\n'}\n"
+        )
+        (root / "include").mkdir()
+        (root / "include/sco_api.h").write_text("#define SCO_API_MAJOR 1\n#define SCO_API_MINOR 1\n", encoding="utf-8")
+        client = self.start(catalogue=catalogue, repo_root=root, extended=True)
+        spec = {"id": "probe", "lang": "c"}
+        self.assertEqual(self.scaffold(client, spec)["files"], {"plugin.ini": "id = probe\napi = 1.1\n"})
+
+        refused = self.scaffold(client, {**spec, "target_api": "1.0"})
+        self.assertEqual((refused["state"], refused["files"], refused["written"]), ("unavailable", {}, False))
+        self.assertIn("does not support target_api", refused["reason"])
+        self.assertIn("omit target_api", refused["reason"])
+
+        self.assertEqual(self.scaffold(client, {**spec, "id": "later"})["files"],
+                         {"plugin.ini": "id = later\napi = 1.1\n"})
+
     def test_unavailable_without_root_or_loadable_scaffolder(self):
         result = self.scaffold(self.start(extended=True), SCAFFOLD_SPECS[0])
         self.assertEqual((result["state"], result["files"], result["written"]), ("unavailable", {}, False))
@@ -1907,6 +1950,7 @@ class ScaffoldTests(ServerCase):
                           {**base, "services": "game.actors"}, {**base, "services": [1]}, {**base, "services": ["Game.Actors"]},
                           {**base, "services": ["game..actors"]}, {**base, "services": ["game.actors@1"]},
                           {**base, "services": ["s%d" % n for n in range(17)]},
+                          {**base, "target_api": "2.0"}, {**base, "target_api": 1},
                           {**base, "name": "Radar"}, {**base, "author": "someone"}, {**base, "out": "radar"}]:
             with self.subTest(arguments=arguments):
                 self.assertNotIn("files", self.scaffold(client, arguments, is_error=True))

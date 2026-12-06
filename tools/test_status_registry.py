@@ -118,8 +118,10 @@ class StatusRegistryTest(unittest.TestCase):
         self.assertRefused(lambda r: self.entry(r, "game.creative").pop("stable_since"),
                            "game.creative: stability \"stable\" needs stable_since")
         self.assertRefused(lambda r: self.entry(r, "game.creative").update(stable_since="2.4.0"), "is not sdk-vX.Y.Z")
-        self.assertRefused(lambda r: self.entry(r, "game.creative").update(stable_since="sdk-v2.5.0"),
-                           "stable_since sdk-v2.5.0 is after sdk/VERSION %d.%d.%d" % sr.sdk_version(ROOT))
+        major, minor, patch = sr.sdk_version(ROOT)
+        future = f"sdk-v{major}.{minor}.{patch + 1}"
+        self.assertRefused(lambda r: self.entry(r, "game.creative").update(stable_since=future),
+                           f"stable_since {future} is after sdk/VERSION {major}.{minor}.{patch}")
         self.assertRefused(lambda r: self.entry(r, "game.loadout").update(stable_since="sdk-v2.4.0"),
                            "game.loadout: stable_since belongs only to a stable entry", current=(2, 4, 0))
 

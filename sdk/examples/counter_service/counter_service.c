@@ -20,7 +20,7 @@ static sco_plugin*    me;
 static int64_t        counter; /* the state this plugin owns; nobody else writes it */
 
 static const sco_plugin_info info = {
-    sizeof(sco_plugin_info), SCO_API_MAJOR, SCO_API_MINOR,
+    sizeof(sco_plugin_info), SCO_API_MAJOR, SCO_PLUGIN_TARGET_API_MINOR,
     "counter_service", /* must equal `id` in plugin.ini; the prefix of its names */
     "1.0.0",
     "sco SDK example",

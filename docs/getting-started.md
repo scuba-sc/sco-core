@@ -4,14 +4,17 @@ This page takes you from a published SDK archive to a checked, renamed C plugin
 and a Windows deployment. You do not need a sco-core checkout.
 
 <!-- release-block:current-release-brief -->
-SDK **2.4.1** (release candidate 1, a pre-release for testing; the final release follows) uses Star Citizen game pack **0.8.1** (checked against Star Citizen
-Alpha 4.10.3, build 4.10.200.58746; see [game builds](../docs/game/builds.md)) and plugin ABI **1.1**. Archives and their digests are on the
-[`sdk-v2.4.1-rc.1` release page](https://github.com/scuba-sc/sco-core/releases/tag/sdk-v2.4.1-rc.1); the [release notes](https://github.com/scuba-sc/sco-core/blob/sdk-v2.4.1-rc.1/docs/releases/sdk-v2.4.1.md) list what changed.
+SDK **2.5.0** (candidate 1 designated for testing) uses Star Citizen game pack **0.8.1** (checked against Star Citizen
+Alpha 4.10.3, build 4.10.200.58746; see [game builds](../docs/game/builds.md)) and plugin ABI **1.1**.
+If published, the [`sdk-v2.5.0-rc.1` release page](https://github.com/scuba-sc/sco-core/releases/tag/sdk-v2.5.0-rc.1) has the archives and their digests.
+The [release notes](../docs/releases/sdk-v2.5.0.md) list what changed.
 <!-- /release-block:current-release-brief -->
 
 Verify the archive against that release's `SHA256SUMS` (section 3). Older
 releases have their own notes in the [`docs/releases`](releases/) folder.
 What has and has not run in game is on the [game capability status](game/status.md) page.
+If that candidate is not published, use an already published kit with its own notes,
+or [build a development kit](development-model.md) from the selected Core checkout.
 
 ## 1. Choose a language and archive
 
@@ -41,11 +44,11 @@ catalogue.
 <!-- release-block:archives -->
 | Archive | Choose it when |
 | --- | --- |
-| `sco-sdk-core-2.4.1.zip` | You need the neutral ABI, host services, native template and generic examples. |
-| `sco-sdk-2.4.1.zip` | You also need Star Citizen service headers, DataCore or game data-pack examples: core plus the game extension in one archive, with the MCP discovery catalogue. |
-| `sco-sdk-game-sc-0.8.1.zip` | Optional extension over its **exact matching** core archive (`sco-sdk-core-2.4.1.zip`), not a standalone SDK. Check `COMPATIBILITY.json.game-sc` and the required base digest before composing; equal version strings are insufficient. See [archive composition](../sdk/README.md#zips). |
-| `sco-sdk-core-source-2.4.1.zip` | You are embedding or building the host kernel, not following the plugin template path. See [source-kit instructions](../sdk/README.md#build-the-kernel-source-kit). Do not overlay it with a plugin SDK. |
-| `sco-sdk-host-source-sc-2.4.1.zip` | You are building the Star Citizen host source standalone, not a plugin. See the [host-source guide](../docs/host-source-sc.md). Do not overlay it with a plugin SDK. |
+| `sco-sdk-core-2.5.0.zip` | You need the neutral ABI, host services, native template and generic examples. |
+| `sco-sdk-2.5.0.zip` | You also need Star Citizen service headers, DataCore or game data-pack examples: core plus the game extension in one archive, with the MCP discovery catalogue. |
+| `sco-sdk-game-sc-0.8.1.zip` | Optional extension over its **exact matching** core archive (`sco-sdk-core-2.5.0.zip`), not a standalone SDK. Check `COMPATIBILITY.json.game-sc` and the required base digest before composing; equal version strings are insufficient. See [archive composition](../sdk/README.md#zips). |
+| `sco-sdk-core-source-2.5.0.zip` | You are embedding or building the host kernel, not following the plugin template path. See [source-kit instructions](../sdk/README.md#build-the-kernel-source-kit). Do not overlay it with a plugin SDK. |
+| `sco-sdk-host-source-sc-2.5.0.zip` | You are building the Star Citizen host source standalone, not a plugin. See the [host-source guide](../docs/host-source-sc.md). Do not overlay it with a plugin SDK. |
 <!-- /release-block:archives -->
 
 Unzipping does not check that a game overlay matches its core archive. If you
@@ -93,12 +96,12 @@ In a browser, download both files from the stable release page for the SDK versi
 
 <!-- release-block:download-core-verify -->
 ```sh
-env -u GITHUB_TOKEN -u GH_TOKEN gh release download sdk-v2.4.1-rc.1 -R scuba-sc/sco-core -p 'sco-sdk-core-2.4.1.zip' -p SHA256SUMS
+env -u GITHUB_TOKEN -u GH_TOKEN gh release download sdk-v2.5.0-rc.1 -R scuba-sc/sco-core -p 'sco-sdk-core-2.5.0.zip' -p SHA256SUMS
 python3 - <<'PY'
 import hashlib
 from pathlib import Path
 import zipfile
-archive = Path("sco-sdk-core-2.4.1.zip")
+archive = Path("sco-sdk-core-2.5.0.zip")
 entries = dict(line.split(None, 1)[::-1] for line in Path("SHA256SUMS").read_text().splitlines() if line.strip())
 if hashlib.sha256(archive.read_bytes()).hexdigest() != entries[archive.name]:
     raise SystemExit("SHA256 mismatch: stop; do not extract or build")
@@ -127,7 +130,7 @@ From the same working directory, build the SDK, install it to get
 
 <!-- release-block:build-core-kit -->
 ```sh
-SDK_DIR=sco-sdk-core-2.4.1.zip
+SDK_DIR=sco-sdk-core-2.5.0.zip
 SDK_DIR=${SDK_DIR%.zip}   # the folder the archive extracted
 cmake -S "$SDK_DIR" -B sdk-build -DCMAKE_BUILD_TYPE=Release
 cmake --build sdk-build --config Release
@@ -135,7 +138,7 @@ cmake --install sdk-build --config Release --prefix sdk-out
 python3 - <<'PY'
 from pathlib import Path
 import shutil
-shutil.copytree(Path('sco-sdk-core-2.4.1.zip').stem + '/template', 'first_plugin')
+shutil.copytree(Path('sco-sdk-core-2.5.0.zip').stem + '/template', 'first_plugin')
 for name in ('plugin.c', 'plugin.ini', 'CMakeLists.txt'):
     path = Path('first_plugin') / name
     path.write_text(path.read_text().replace('my_plugin', 'first_plugin'))

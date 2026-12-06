@@ -22,25 +22,23 @@ Docs carry generated regions in two forms:
     <!--rv:KEY-->2.4.1<!--/rv-->           one inline value (KEY is a coordinate below)
 
 Templates use {{KEY}}. Keys: sdk_version, tag, download_tag, candidate_label, game_pack_version,
-game_build, game_patch, plugin_abi, previous_version, previous_tag, release_page,
-previous_release_page, notes, previous_notes, notes_url, previous_notes_url,
-archive_core, archive_game_sc, archive_combined, archive_core_source, archive_host_source.
-`tag` is always the final tag sdk-v<sdk_version>. While sdk/CANDIDATE_TAG names one of its release
-candidates (sdk-v<sdk_version>-rc.<n>), `download_tag` is that candidate tag and `release_page`
-and `notes_url` point at it, because the final release page does not exist yet; `candidate_label`
-then says so in the sentence that introduces the release. Once the file names the final tag,
-`download_tag` equals `tag` and `candidate_label` is empty.
-`notes` and `previous_notes` are repository paths (docs/releases/...). `root` is the relative path
-from the file being rendered to the repository root (`../` from docs/, `` from the root), so a
-template links a file as `{{root}}{{notes}}` and the link works from every folder.
+game_build, game_patch, plugin_abi, previous_version, release_page,
+notes, previous_notes, archive_core, archive_game_sc, archive_combined,
+archive_core_source, archive_host_source.
+`tag` is always the final tag sdk-v<sdk_version>. While sdk/CANDIDATE_TAG names one of its
+release candidates (sdk-v<sdk_version>-rc.<n>), `download_tag` and `release_page` point to
+that candidate's prospective release. `candidate_label` describes the designation, not
+whether it was published. With a final designation `download_tag` equals `tag`.
+`notes` and `previous_notes` are repository paths (docs/releases/...). `root` is the relative
+path from the file being rendered to the repository root (`../` from docs/, `` from the root).
+Link the notes there: a development line may not yet have a Git tag.
+Package generation rewrites those links for the extracted layout.
 
     release_docs.py --check            exit 1 when any region differs from its rendering
     release_docs.py --write            rewrite every region in place (line endings preserved)
     release_docs.py --list             print the coordinates and every region found
-    release_docs.py --bump X.Y.Z [--game-pack A.B.C] [--game-build B]
-                                       start release X.Y.Z: version files, candidate tag,
-                                       development coordinate, changelog heading, release-notes
-                                       skeleton, site allowlist and hub entry, then --write
+    set_version.py X.Y.Z [--game-pack A.B.C] [--game-build B]
+                                       start a new development line and render its docs
 
 Prose outside regions must not quote the current coordinates; tools/doc_release_gate.py refuses
 stale ones in active sections. Digests and source commits are never generated here: they belong
@@ -67,7 +65,6 @@ SCAN_ROOTS = ("docs", "sdk/docs", "tools/sco-core-mcp", "tools/sco-core-mcp-runt
 SCAN_FILES = ("README.md", "sdk/README.md")
 SKIP_PARTS = {"node_modules", "release-blocks", "releases"}
 RELEASES = "https://github.com/scuba-sc/sco-core/releases/tag/"
-SOURCE = "https://github.com/scuba-sc/sco-core/blob/"
 
 
 class Refusal(Exception):
@@ -126,8 +123,7 @@ def coordinates():
     version_tuple(sdk)
     candidate = candidate_number(sdk)
     download = "sdk-v" + sdk + (f"-rc.{candidate}" if candidate else "")
-    label = (f" (release candidate {candidate}, a pre-release for testing; the final release follows)"
-             if candidate else "")
+    label = f" (candidate {candidate} designated for testing)" if candidate else ""
     game = macro("include/sc_game_pack.h", "SCO_GAME_PACK_VERSION")
     version_tuple(game)
     abi = macro("include/sco_api.h", "SCO_API_MAJOR") + "." + macro("include/sco_api.h", "SCO_API_MINOR")
@@ -147,14 +143,9 @@ def coordinates():
         "game_patch": current["patch"],
         "plugin_abi": abi,
         "previous_version": previous,
-        "previous_tag": "sdk-v" + previous,
         "release_page": RELEASES + download,
-        "previous_release_page": RELEASES + "sdk-v" + previous,
         "notes": "docs/releases/sdk-v" + sdk + ".md",
         "previous_notes": "docs/releases/sdk-v" + previous + ".md",
-        # Absolute links pinned to the tag: they also work in packaged kits, whose layout differs.
-        "notes_url": SOURCE + download + "/docs/releases/sdk-v" + sdk + ".md",
-        "previous_notes_url": SOURCE + "sdk-v" + previous + "/docs/releases/sdk-v" + previous + ".md",
         "archive_core": f"sco-sdk-core-{sdk}.zip",
         "archive_game_sc": f"sco-sdk-game-sc-{game}.zip",
         "archive_combined": f"sco-sdk-{sdk}.zip",
@@ -373,8 +364,9 @@ def preflight(version, game_pack, game_build):
                           "with its patch name, changelist and the rows that changed")
     if not isinstance(json.loads(text("sdk/components.json")).get("profiles"), dict):
         raise Refusal("sdk/components.json has no profiles")
-    if not re.search(r"(?m)^sdk-v\S+$", text("sdk/CANDIDATE_TAG")):
-        raise Refusal("sdk/CANDIDATE_TAG has no sdk-v<version> line")
+    candidate_number(text("sdk/VERSION").strip())
+    if not (ROOT / "sdk/CANDIDATE_TAG").is_file():
+        raise Refusal("sdk/CANDIDATE_TAG is missing")
     changelog = text("CHANGELOG.md")
     if f"\n## {tag}\n" not in changelog and "## Unreleased\n\n" not in changelog:
         raise Refusal("CHANGELOG.md has neither a '## Unreleased' heading nor the new section")
@@ -389,16 +381,11 @@ def preflight(version, game_pack, game_build):
 
 
 def bump(version, game_pack, game_build):
-    version_tuple(version)
-    current = text("sdk/VERSION").strip()
-    if version_tuple(version) <= version_tuple(current):
-        raise Refusal(f"{version} does not exceed sdk/VERSION {current}")
-    preflight(version, game_pack, game_build)
-    major, minor, patch = version_tuple(version)
     write_keep_newline("sdk/VERSION", version + "\n")
-    write_keep_newline("sdk/DEVELOPMENT_VERSION", f"{major}.{minor}.{patch + 1}-dev.1\n")
+    write_keep_newline("sdk/DEVELOPMENT_VERSION", f"{version}-dev.1\n")
     tag_file = text("sdk/CANDIDATE_TAG")
-    write_keep_newline("sdk/CANDIDATE_TAG", re.sub(r"(?m)^sdk-v\S+$", "sdk-v" + version, tag_file))
+    write_keep_newline("sdk/CANDIDATE_TAG", re.sub(r"(?m)^([ \t]*)sdk-v\S+([ \t]*)$",
+                                               rf"\g<1>sdk-v{version}-rc.1\g<2>", tag_file))
     header = "include/sc_game_pack.h"
     if game_pack:
         set_define(header, "SCO_GAME_PACK_VERSION", f'"{game_pack}"')
@@ -444,6 +431,10 @@ BUMP_FILES = ("sdk/VERSION", "sdk/DEVELOPMENT_VERSION", "sdk/CANDIDATE_TAG", "in
 
 def transactional_bump(version, game_pack, game_build):
     """bump() then rewrite every region; any failure restores every file it could have touched."""
+    current = text("sdk/VERSION").strip()
+    if version_tuple(version) <= version_tuple(current):
+        raise Refusal(f"{version} does not exceed sdk/VERSION {current}")
+    preflight(version, game_pack, game_build)
     notes = Path(f"docs/releases/sdk-v{version}.md")
     paths = [Path(p) for p in BUMP_FILES] + doc_files() + [notes]
     saved = {p: (ROOT / p).read_bytes() if (ROOT / p).is_file() else None for p in paths}
@@ -465,17 +456,9 @@ def main(argv=None):
     mode.add_argument("--check", action="store_true")
     mode.add_argument("--write", action="store_true")
     mode.add_argument("--list", action="store_true")
-    mode.add_argument("--bump", metavar="X.Y.Z")
-    parser.add_argument("--game-pack", metavar="A.B.C")
-    parser.add_argument("--game-build", metavar="BUILD")
     args = parser.parse_args(argv)
-    if (args.game_pack or args.game_build) and not args.bump:
-        parser.error("--game-pack and --game-build only apply with --bump")
     try:
-        if args.bump:
-            values, stale, regions = transactional_bump(args.bump, args.game_pack, args.game_build)
-        else:
-            values, stale, regions = run(write=args.write)
+        values, stale, regions = run(write=args.write)
     except Refusal as exc:
         print("refused: " + str(exc), file=sys.stderr)
         return 1

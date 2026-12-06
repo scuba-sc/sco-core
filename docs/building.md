@@ -256,14 +256,14 @@ Workflow actions are pinned to commit SHAs. The release workflow defaults to `co
 
 ## Releases
 
-The SDK is released as profile archives under a tag `sdk-v<version>`; a release candidate uses `sdk-v<version>-rc.<n>`. The current release:
+The SDK is released as profile archives under a tag `sdk-v<version>`; a release candidate uses `sdk-v<version>-rc.<n>`. This checkout's SDK line:
 
 <!-- release-block:current-release -->
-SDK **2.4.1** (release candidate 1, a pre-release for testing; the final release follows) uses Star Citizen game pack **0.8.1** (checked against Star Citizen
-Alpha 4.10.3, build 4.10.200.58746; see [game builds](../docs/game/builds.md)) and plugin ABI **1.1**. Download it from the
-[`sdk-v2.4.1-rc.1` release page](https://github.com/scuba-sc/sco-core/releases/tag/sdk-v2.4.1-rc.1) and verify each archive against that release's
-`SHA256SUMS`; the [release notes](https://github.com/scuba-sc/sco-core/blob/sdk-v2.4.1-rc.1/docs/releases/sdk-v2.4.1.md) list what changed. The previous release is
-[SDK 2.4.0](https://github.com/scuba-sc/sco-core/blob/sdk-v2.4.0/docs/releases/sdk-v2.4.0.md).
+SDK **2.5.0** (candidate 1 designated for testing) uses Star Citizen game pack **0.8.1** (checked against Star Citizen
+Alpha 4.10.3, build 4.10.200.58746; see [game builds](../docs/game/builds.md)) and plugin ABI **1.1**.
+If published, download from the [`sdk-v2.5.0-rc.1` release page](https://github.com/scuba-sc/sco-core/releases/tag/sdk-v2.5.0-rc.1) and verify the archives
+against its `SHA256SUMS`. See the [release notes](../docs/releases/sdk-v2.5.0.md) and the
+[SDK 2.4.1 notes](../docs/releases/sdk-v2.4.1.md) for the preceding line.
 <!-- /release-block:current-release -->
 
 Each release's archives and digests are in its release notes and on its release page. SDK 2.4.0 was published on 2026-11-01. The tags `sdk-v2.0.0` to `sdk-v2.3.0` remain in git, but their downloads were withdrawn. `sdk-v2.4.0-rc.1` and `-rc.2` are historical. The version is in `sdk/VERSION`. The plugin ABI has its own version, `SCO_API_MAJOR` / `SCO_API_MINOR` in `sco_api.h`; version 1 only grows ([Compatibility](api-v1.md#compatibility)).
@@ -278,15 +278,15 @@ To release, follow these steps in order. The [release checklist](legal/release-c
 6. **Approve the `release` environment.** Both the `verify` and the `publish` job wait for approval. `verify` checks that the tag points at the commit it runs on, downloads the candidate, and checks its inventory, checksums and attestations. `publish` creates a draft, downloads the draft's assets, verifies them again and then publishes. Nothing is rebuilt. A failed round trip leaves a draft; do not publish or change it by hand to get around the checks.
 7. **After publication,** in this order:
    1. Copy the archive digests from the published release into the release notes.
-   2. Change the notes' "Planned tag" wording to the published wording, with the date and source commit, as the notes of the previous release do. Make steps 1 and 2 one pull request.
+   2. Record the published tag, date and source commit in the notes as the notes of the previous releases do. Make steps 1 and 2 one pull request.
    3. Let `docs-site` deploy. It also runs after a successful `release` run, and it publishes the site from the published release's metadata.
    4. The announcement is posted by the `notify` job of `release.yml`, for a final tag only (not for an `-rc.` tag). It runs right after publication. It checks that the release is complete, including that the deployed site reports this SDK and game pack version from a commit that contains the release source. If the site is not current yet, it refuses and posts nothing. Then dispatch the `discord` workflow from `main` with `release_tag` once the site is deployed; it replays the same announcement with the same receipts. It posts once per tag. A GitHub release made with the workflow's own token raises no `release` event, so the `discord` workflow's release trigger does not fire for it.
 
-**Bumping the version.** Run `python3 tools/release_docs.py --bump X.Y.Z [--game-pack A.B.C] [--game-build B]`. It writes `sdk/VERSION`, the next development coordinate, the candidate tag, the changelog heading, a release-notes skeleton, the site allowlist and hub entry, and re-renders every release region in the docs. Then fill in the release notes and the changelog section and run `python3 tools/doc_release_gate.py --tag sdk-vX.Y.Z`. Digests are added to the release notes only after the release workflow publishes them. Never hand-type the current version, tag, game pack, game build, plugin ABI or archive names outside a generated region (a `release-block` or `rv` marker, described in the `tools/release_docs.py` docstring); `python3 tools/release_docs.py --check` fails on stale regions.
+**Bumping the development line.** Run `python tools/set_version.py X.Y.Z [--game-pack A.B.C] [--game-build B]`. This sets `sdk/VERSION` to `X.Y.Z`, `sdk/DEVELOPMENT_VERSION` to `X.Y.Z-dev.1` and `sdk/CANDIDATE_TAG` to `sdk-vX.Y.Z-rc.1`, then prepares the changelog heading, release notes and site entries and regenerates the release regions. Fill in the notes and changelog and run `python tools/doc_release_gate.py --tag sdk-vX.Y.Z`. `python tools/release_docs.py --check` rejects stale regions. See the [development model](development-model.md) for working without a release.
 
 Do not manually publish a failed draft to bypass the promotion checks.
 
-**A release candidate before the final release.** `sdk/CANDIDATE_TAG` may name `sdk-v<version>-rc.<n>` instead of the final tag. The generated release regions then say that the SDK is a release candidate and send readers to that candidate's release page, because the final page does not exist yet. The steps above are the same with the candidate tag. `release.yml` publishes an `-rc.` tag as a pre-release and posts no announcement, and its notes are the CHANGELOG section `## sdk-v<version>` with one line in front. Candidate archives have the file names of the final release, because the name comes from `sdk/VERSION`; only the tag and the digest tell them apart. To go on to the final release, set `sdk/CANDIDATE_TAG` back to `sdk-v<version>`, run `python3 tools/release_docs.py --write`, and follow the steps above again from a new `main` commit.
+**A release candidate before the final release.** `sdk/CANDIDATE_TAG` designates `sdk-v<version>-rc.<n>` or the final tag. This sets the prospective download coordinates; it does not publish a release. For an RC, the release workflow publishes a pre-release without an announcement and takes its notes from the CHANGELOG section `## sdk-v<version>`. RC and final archives share names: distinguish published bytes by tag and digest. To prepare a final release, designate `sdk-v<version>`, run `python tools/release_docs.py --write` and follow the same procedure from a new `main` commit.
 
 ## Adding a source file
 

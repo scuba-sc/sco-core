@@ -3,9 +3,10 @@
 You ask an AI agent to scaffold a plugin, validate its manifest and widgets, and check it, with the SDK's local MCP server supplying the contract facts. The tutorial works from the downloaded SDK kit and needs no other repository. It ends with a plugin folder that passes the SDK's checker.
 
 <!-- release-block:current-release-brief -->
-SDK **2.4.1** (release candidate 1, a pre-release for testing; the final release follows) uses Star Citizen game pack **0.8.1** (checked against Star Citizen
-Alpha 4.10.3, build 4.10.200.58746; see [game builds](../docs/game/builds.md)) and plugin ABI **1.1**. Archives and their digests are on the
-[`sdk-v2.4.1-rc.1` release page](https://github.com/scuba-sc/sco-core/releases/tag/sdk-v2.4.1-rc.1); the [release notes](https://github.com/scuba-sc/sco-core/blob/sdk-v2.4.1-rc.1/docs/releases/sdk-v2.4.1.md) list what changed.
+SDK **2.5.0** (candidate 1 designated for testing) uses Star Citizen game pack **0.8.1** (checked against Star Citizen
+Alpha 4.10.3, build 4.10.200.58746; see [game builds](../docs/game/builds.md)) and plugin ABI **1.1**.
+If published, the [`sdk-v2.5.0-rc.1` release page](https://github.com/scuba-sc/sco-core/releases/tag/sdk-v2.5.0-rc.1) has the archives and their digests.
+The [release notes](../docs/releases/sdk-v2.5.0.md) list what changed.
 <!-- /release-block:current-release-brief -->
 
 ## Before you start
@@ -13,7 +14,7 @@ Alpha 4.10.3, build 4.10.200.58746; see [game builds](../docs/game/builds.md)) a
 You need:
 
 - the combined developer kit from the release page, checked against the release's `SHA256SUMS` and extracted into an empty folder. The combined kit, a `game-sc` overlay composed over its matching `core` kit, and the `host-source-sc` kit carry the discovery server, `sdk-catalogue.json`, `sdk-guides.json` and the workflow index. The core-only profiles do not.
-- Python 3.9 or newer and an MCP client that supports stdio. The SDK <!--rv:sdk_version-->2.4.1<!--/rv--> server speaks protocol `2025-11-25` and `2026-07-28`.
+- Python 3.9 or newer and an MCP client that supports stdio. The SDK <!--rv:sdk_version-->2.5.0<!--/rv--> server speaks protocol `2025-11-25` and `2026-07-28`.
 - to build the scaffold: CMake 3.20 or newer and a 64-bit C or C++ compiler. A `csharp` scaffold needs the .NET 8 SDK and the NativeAOT toolchain. A `lua` scaffold builds only `sco-plugin-check`.
 
 Do not pair a kit with the site's catalogue or with another kit's workflow index. To work from a source checkout instead of a kit, build the catalogue and index as the [server README](../tools/sco-core-mcp/README.md#run-from-a-source-checkout-maintainers) and the [skills page](agent-workflows.md#build-the-index-in-a-checkout) describe. Clang is needed to build a catalogue, not to use one.

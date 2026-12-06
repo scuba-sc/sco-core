@@ -1,18 +1,18 @@
 # Roadmap and direction
 
 sco-core is the SDK that Star Citizen offline mods are built on. This page says
-what exists, what SDK <!--rv:sdk_version-->2.4.1<!--/rv--> delivers and what comes next. It has no dates and
+what exists, what SDK <!--rv:sdk_version-->2.5.0<!--/rv--> delivers and what comes next. It has no dates and
 promises nothing: a feature exists only when its contract, implementation and
 evidence say so in [game capability status](game/status.md) and the release notes.
 
 ## Release status
 
 <!-- release-block:current-release -->
-SDK **2.4.1** (release candidate 1, a pre-release for testing; the final release follows) uses Star Citizen game pack **0.8.1** (checked against Star Citizen
-Alpha 4.10.3, build 4.10.200.58746; see [game builds](../docs/game/builds.md)) and plugin ABI **1.1**. Download it from the
-[`sdk-v2.4.1-rc.1` release page](https://github.com/scuba-sc/sco-core/releases/tag/sdk-v2.4.1-rc.1) and verify each archive against that release's
-`SHA256SUMS`; the [release notes](https://github.com/scuba-sc/sco-core/blob/sdk-v2.4.1-rc.1/docs/releases/sdk-v2.4.1.md) list what changed. The previous release is
-[SDK 2.4.0](https://github.com/scuba-sc/sco-core/blob/sdk-v2.4.0/docs/releases/sdk-v2.4.0.md).
+SDK **2.5.0** (candidate 1 designated for testing) uses Star Citizen game pack **0.8.1** (checked against Star Citizen
+Alpha 4.10.3, build 4.10.200.58746; see [game builds](../docs/game/builds.md)) and plugin ABI **1.1**.
+If published, download from the [`sdk-v2.5.0-rc.1` release page](https://github.com/scuba-sc/sco-core/releases/tag/sdk-v2.5.0-rc.1) and verify the archives
+against its `SHA256SUMS`. See the [release notes](../docs/releases/sdk-v2.5.0.md) and the
+[SDK 2.4.1 notes](../docs/releases/sdk-v2.4.1.md) for the preceding line.
 <!-- /release-block:current-release -->
 
 The release has five profile archives, `SHA256SUMS`, SPDX records and release

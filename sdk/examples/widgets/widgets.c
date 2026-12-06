@@ -12,7 +12,7 @@ static sco_plugin* me;
 static const sco_widgets_v1* widgets;
 static unsigned events;
 static const sco_plugin_info info = {
-    sizeof(sco_plugin_info), SCO_API_MAJOR, SCO_API_MINOR,
+    sizeof(sco_plugin_info), SCO_API_MAJOR, SCO_PLUGIN_TARGET_API_MINOR,
     "widgets", "1.0.0", "scubamount"
 };
 static sco_result ping(const sco_arg* args, uint32_t count, void* ctx,

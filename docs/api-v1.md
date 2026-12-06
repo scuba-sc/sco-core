@@ -44,6 +44,7 @@ Plugins are native DLLs and run with the game's full rights. Only install plugin
 |---|---|---|
 | `SCO_API_MAJOR` | `1` | Changes only for a break. The host refuses a plugin with a different major |
 | `SCO_API_MINOR` | `1` | Grows when functions or fields are added at the end. The host refuses a plugin built for a newer minor than its own |
+| `SCO_PLUGIN_TARGET_API_MINOR` | `SCO_API_MINOR` by default | The minimum minor a native plugin declares. Define it before including the SDK headers; a value above `SCO_API_MINOR` is a compile-time error |
 | `SCO_EXPORT` | `__declspec(dllexport)` on Windows, default visibility on gcc/clang | Put on the three plugin exports |
 
 ## Results and log levels
@@ -88,7 +89,7 @@ SCO_EXPORT void       sco_plugin_unload(void);
 | Field | Set to |
 |---|---|
 | `size` | `sizeof(sco_plugin_info)` |
-| `api_major`, `api_minor` | `SCO_API_MAJOR`, `SCO_API_MINOR` (what the plugin was built against) |
+| `api_major`, `api_minor` | `SCO_API_MAJOR`, `SCO_PLUGIN_TARGET_API_MINOR`. Use the target macro when writing your own native export; C++ `SCO_PLUGIN` stamps it automatically |
 | `name` | Short lowercase name, `"hello"`. It prefixes the plugin's log lines, status messages and command names |
 | `version` | `"1.0.0"` |
 | `author` | Free text |
@@ -112,7 +113,7 @@ static const sco_api* api;
 static sco_plugin*    me;
 
 static const sco_plugin_info info = {
-    sizeof(sco_plugin_info), SCO_API_MAJOR, SCO_API_MINOR, "hello", "1.0.0", "you"
+    sizeof(sco_plugin_info), SCO_API_MAJOR, SCO_PLUGIN_TARGET_API_MINOR, "hello", "1.0.0", "you"
 };
 
 SCO_EXPORT const sco_plugin_info* sco_plugin_query(void) { return &info; }
@@ -711,11 +712,28 @@ Within major version 1:
 
 - New functions go at the end of `sco_api`, new fields at the end of their struct, and `SCO_API_MINOR` goes up by one.
 - Nothing is removed, renamed, retyped or reordered. Enum values keep their numbers; new values are added after the last.
-- A plugin checks `api->size` before calling a function added after the minor it was built for:
+- Declare the oldest minor your plugin **requires**, not necessarily the minor of its build
+  headers. For a plugin that can run on ABI 1.0, build C/C++ with
+  `-DSCO_PLUGIN_TARGET_API_MINOR=0` (MSVC: `/DSCO_PLUGIN_TARGET_API_MINOR=0`).
+  Set `api = 1.0` in `plugin.ini` too: native manifests and native exports are checked
+  separately. The host still refuses any declared minor above its own. C# can set the target
+  in [`PluginExports.Query`](sdk-csharp.md#a-plugin); Lua uses the manifest alone.
+- A lower target promises the plugin can run without newer functions. For an optional call,
+  check that the host table covers the **whole** pointer before reading it, then check that
+  it is non-null. For example, a 1.0 plugin can use service lookup when a newer host offers it:
 
   ```c
-  if (api->size >= offsetof(sco_api, some_1_1_function) + sizeof(api->some_1_1_function) && api->some_1_1_function) { ... }
+  if (api->size >= offsetof(sco_api, query_service) + sizeof(api->query_service) &&
+      api->query_service) {
+      /* Query the service version needed by the optional feature. */
+  }
   ```
+
+  C++ plugins can use `ApiCovers(offsetof(sco_api, query_service))`; C# uses
+  `ApiCovers(ApiOffset.query_service)`. In either case check the pointer before calling it.
+  For an optional C++ service-table member, use `sco::sdk::HasMember` on the returned
+  `ServiceRef` and check the member pointer. Root ABI admission does not guarantee any service
+  version, capability or member extent.
 
 - The host reads only the fields the plugin's `size` covers in `sco_plugin_info` and `sco_command`, and reads `sco_arg_def` arrays with the plugin's `arg_def_size`.
 
