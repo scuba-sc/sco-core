@@ -14,7 +14,7 @@ Copy this template to a new local Markdown file. Replace placeholders with verif
 
 ## Inputs and public contract
 
-- SDK version, profile, source SHA, archive SHA-256: `<each independently pinned or unknown>`
+- Selected Core source SHA, SDK version label, profile and archive SHA-256: `<exact inputs or unknown; published tag only if reproducing released bytes>`
 - Catalogue SHA-256 and workflow-index SHA-256: `<each or not_present/unknown>`
 - Host and product revisions, OS/architecture, compiler/runtime, language and plugin version: `<values or unknown>`
 - Service, contract ID and public method, requested/provider version, required/observed whole-member extent, callback presence and capability: `<values or unknown>`

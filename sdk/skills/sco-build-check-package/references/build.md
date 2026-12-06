@@ -1,6 +1,6 @@
 # Language and build routes
 
-Set SDK, WORK and later CHECKER to verified absolute paths for the selected plugin kit and isolated workspace. Native code runs with the user's rights; the checker is not a sandbox.
+Set SDK to the extracted Core development plugin kit (see [input selection](inputs.md)). Set WORK and later CHECKER to verified absolute paths for the isolated workspace and actual checker. Native code runs with the user's rights; the checker is not a sandbox.
 
 ```sh
 python3 "$SDK/tools/sco-new-plugin.py" --id pilot_probe --lang c --with-menu --out "$WORK/pilot_probe"
@@ -17,13 +17,21 @@ Check each exit code before proceeding. Use `cpp` for C++20; C is C11. On Window
 "$CHECKER" "$WORK/stage/data/plugins/pilot_probe" --short-tables --invoke pilot_probe.ping
 ```
 
-The first command performs a folder-level static preflight without loading or executing plugin code. It checks that the plugin folder, manifest and entry file are regular non-symlink paths, validates manifest rules and folder identity, and inventories recognized content for data packs. Data scans skip symlinks/non-regular files, stop at 16 script-directory levels, cap at 4,096 indexed files and 16,384 filesystem entries, and refuse paths beyond platform limits. It does not inspect content syntax. A pass does not establish code safety, binary ABI compatibility, provider availability or runtime compatibility. `--no-load` cannot be combined with `--cap`, `--short-tables` or `--invoke`. The following commands use the normal dynamic checker path and load native plugin code. Assert exact `pong` replies. The generated native manifest and exported info both declare API 1.1. The generated check target exercises full and truncated root-table modes; it does not simulate an actual API 1.0 loader admission, a real service provider or game behavior. Re-run after the last source/manifest edit and after archive extraction.
+The first command performs a folder-level static preflight without loading or executing plugin code. It checks that the plugin folder, manifest and entry file are regular non-symlink paths, validates manifest rules and folder identity, and inventories recognized content for data packs. Data scans skip symlinks/non-regular files, stop at 16 script-directory levels, cap at 4,096 indexed files and 16,384 filesystem entries, and refuse paths beyond platform limits. It does not inspect content syntax. A pass does not establish code safety, binary ABI compatibility, provider availability or runtime compatibility. `--no-load` cannot be combined with `--cap`, `--short-tables` or `--invoke`. The last two commands load native plugin code. Assert exact `pong` replies. The short-root mode does not simulate an older loader's admission, a real service provider or game behavior. Re-run after the last source/manifest edit and after archive extraction.
+
+## Target an older ABI 1.x host
+
+When the selected Core provides plugin target API support, add `--target-api 1.N` to `sco-new-plugin` (the Python generator command above). For example, `--target-api 1.0` requests admission on ABI 1.0. It sets `api` in `plugin.ini` and the native export where present. Pick the oldest minor the plugin can actually run on; if the selected generator lacks the flag, advance Core instead of treating a short-table check as proof.
+
+For handwritten C/C++ set `SCO_PLUGIN_TARGET_API_MINOR` before including the SDK headers (for example `-DSCO_PLUGIN_TARGET_API_MINOR=0` as a compiler definition, `/D` on MSVC). Use it in handmade native exports; C++ `SCO_PLUGIN` stamps it automatically. For C# set the target in `PluginExports.Query`; Lua uses the manifest alone. Keep `plugin.ini` and the native export aligned where both exist. Targeting an older minor does not hide newer declarations, add a provider or make newer calls safe. Check version, the whole member extent and a non-NULL pointer before each optional call, and verify fallback and admission for the intended host.
+
+## Language-specific routes
 
 | Language/kind | Route and limits |
 | --- | --- |
 | C / C++ | Generator `c` / `cpp`; public headers and SDK CMake helpers; check/install as above. |
 | C# | Generator `csharp`; .NET 8 NativeAOT; follow generated publish commands with the actual target RID, then check the native module. CMake development MCP does not run dotnet publish. Preserve ABI layout checks and unmanaged lifetime rules. |
-| Rust (experimental) | Use a kit whose inventory contains `rust/sco-sdk` and `examples/rust_hello`: the SDK 2.4.1 and later `core` and combined plugin kits do; 2.4.0 does not. Follow the kit's `rust/README.md` with Rust 1.99 or newer and the Windows MSVC x64 toolchain for the product target. The crate exposes raw root-ABI bindings, not safe wrappers or bindings for other service headers. The CLI/MCP scaffolder and MCP Rust language filters are not available; adapt the example manually and check the staged native module in full and short-table modes. |
+| Rust (experimental ABI 1.x) | Use a kit whose inventory contains `rust/sco-sdk` and `examples/rust_hello`. Follow that kit's `rust/README.md` and target toolchain instructions. The crate exposes raw root-ABI bindings, not a safe wrapper or bindings for other service headers. The ABI 1.x CLI/MCP scaffolder and MCP Rust language filters are not available; adapt the example manually and check the staged native module in full and short-table modes. For Platform 3.0 safe Rust, use the [ABI 2 preview](../../sco-build-abi2-plugin/SKILL.md). |
 | Lua | Generator `lua`; no arbitrary `--services`. Native checker checks manifest/entry, not script execution. Run Lua 5.4 syntax plus kit `tools/lua-check.lua` stand-in checks, then an actual host for real behavior. Public Lua bindings do not expose arbitrary C service calls or game mutation. |
 | Data | Use a matching canonical example; `kind = data`, no entry/settings. Validate the actual feature's content format, including dedicated DataCore schema/lint checks where applicable. Content indexing is not import proof. |
 

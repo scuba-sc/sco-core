@@ -40,9 +40,10 @@ Before scanning a single source file, create a working scratchpad file in the re
    - `BuildDateStamp`
 3. Compute or record the **SHA-256 hash of the target `StarCitizen.exe`** binary this build was authored/tested against. (If the binary is unavailable on disk, explicitly record `StarCitizen.exe SHA-256: UNKNOWN`).
 4. Inspect git lineage:
-   - Identify the base `sc-offline` tag/commit (e.g., `v0.7.8`, `v0.7.8.3`) and base `sco-core` SDK version/commit (e.g., `sdk-v2.3.0`).
+   - Identify the base `sc-offline` commit and the actual Core source commit (normally the `external/sco-core` gitlink). If built via `SCO_CORE_DIR`, capture the selected local commit and patch state separately. Record a published tag only if it identifies the historical input; SDK version labels are informational, not base selection rules.
    - Run `git status` and `git diff --stat <base>..HEAD` to measure exact commits, files changed, and insertions/deletions.
    - Check if the `sco-core` submodule or vendor directory has local modifications or `.patch` files.
+   - For a new clean-room repro, build from the selected Core source using `sdk/package.py --development`; update a tracked consumer with `python tools/update_core.py [--rev <commit-or-branch>]` only if the repro requires a different revision. Retain the historical input as evidence.
 
 ### Step 3: Deep Audit of Both `plugins/` AND Host `src/`
 Community forks often keep `plugins/*` clean against `sco_api.h` while hiding hundreds of raw memory dereferences and vtable dispatches inside the host `src/` shell. **You must audit both `plugins/` and `src/` (plus any `.patch` files, code generators, and `.toml` DataCore packs).**
@@ -103,7 +104,7 @@ target_game_build:
   starcitizen_exe_sha256: "<64-hex sha256 or UNKNOWN>"
 fork_lineage:
   sc_offline_base_ref: "<tag or commit SHA, e.g. v0.7.8.3 / e0f0d8f>"
-  sco_core_base_ref: "<tag or commit SHA, e.g. sdk-v2.3.0 / cce4895>"
+  sco_core_base_ref: "<actual Core source commit, or historical tag if it identifies the input>"
   head_commit: "<commit SHA>"
   measured_commits_ahead: <int>
   measured_files_changed: <int>

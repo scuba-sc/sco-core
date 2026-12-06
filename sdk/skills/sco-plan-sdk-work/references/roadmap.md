@@ -1,13 +1,13 @@
 # Roadmap and acceptance decisions
 
-Read this reference when selecting or revising a work item. The authoritative direction is [docs/roadmap.md](https://github.com/scuba-sc/sco-core/blob/main/docs/roadmap.md), together with the selected release notes, service status and actual task issue. Prefer the copy or guide sections bound to the selected kit/source. Repository URLs in packaged Markdown are pinned during packaging; recheck live task ownership and explicitly record newer direction separately from that snapshot.
+Read this reference when selecting or revising a work item. The authoritative direction is [docs/roadmap.md](https://github.com/scuba-sc/sco-core/blob/main/docs/roadmap.md), together with the relevant contract status and actual task issue. Prefer the copy or guide sections bound to the selected Core revision. Repository URLs in packaged Markdown are rewritten to the selected source commit; recheck live task ownership and record newer direction separately from that snapshot.
 
 ## Resolve authority and scope
 
 1. Preserve the user's requested outcome and any named issue, owner, handoff or explicit deferral.
-2. Record the SDK release/archive/source and the product/host revision independently. Resolve this bundle's baseline from its manifest; published bytes, current source and any final approval are distinct.
+2. Record the selected Core revision, development kit identity and product/host revision independently. Bundle metadata and SDK version labels describe inputs, not compatibility requirements. Record published bytes only when they are actually being evaluated.
 3. Load the current roadmap at that source. Use `search_guides` and `get_guide_section` when available, retaining their returned provenance and completing truncated sections. Otherwise read the selected public files. If the roadmap is unavailable, continue independently specified work and mark roadmap mapping unresolved; do not invent the missing text.
-4. Check relevant release scope, service status and contract records. An older planning record such as `docs/framework.md` is not live issue or product state. A task issue or newer human decision can change direction; record the decision/source and the difference without silently changing the pinned SDK truth.
+4. Check relevant scope, service status and contract records. An older planning record such as `docs/framework.md` is not live issue or product state. A task issue or newer human decision can change direction; record the decision/source and the difference without silently substituting newer contracts for those in your build.
 5. Identify an existing roadmap milestone/section and its concrete objective. A general aspiration is not a completed feature. Preserve issue acceptance criteria and explicit owner deferrals; an SDK bump does not implicitly include deferred native implementation.
 
 At authoring time the public roadmap describes a contributor platform, products/studio built on the SDK, and later engine coverage. These labels help find the relevant sections; they are not a cached assertion of current progress. Resolve the actual section, wording and acceptance from the chosen snapshot each time.
