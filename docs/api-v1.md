@@ -18,7 +18,7 @@ Plugins are native DLLs and run with the game's full rights. Only install plugin
 - [Events](#events)
 - [Capabilities](#capabilities)
 - [Services (1.1)](#services-11)
-- [Host-owned services](#host-owned-services), including [`sco.settings` 1.0](#scosettings-10) and [Host commands](#host-commands)
+- [Host-owned services](#host-owned-services), including [`sco.settings` 1.0](#scosettings-10), [`sco.local_endpoint` 1.0](#scolocal_endpoint-10) and [Host commands](#host-commands)
 - [Game pack services](#game-pack-services): [`teleport.spatial`](#teleportspatial-10-game-pack), [`spawn.entities`](#spawnentities-12-game-pack), [`game.actors`](#gameactors-11-game-pack), [`game.vehicles`](#gamevehicles-10-game-pack), [`game.creative`](#gamecreative-10-game-pack), [`game.world`](#gameworld-11-game-pack), [spatial and relocation](#spatial-and-relocation-tables-game-pack), [`game.*` events](#game-events-game-pack), [prefabs, world control and owned removal](#prefabs-world-control-and-owned-removal), [`game.entities`](#gameentities-12-game-pack), [`game.gamerules`](#gamegamerules-10-game-pack), [`game.build`](#gamebuild-10-game-pack), [`game.inventory`](#gameinventory-10-game-pack), [`game.loadout`](#gameloadout-13-game-pack)
 - [Raw handlers (1.1)](#raw-handlers-11)
 - [Threading](#threading)
@@ -304,6 +304,7 @@ Some services are published by the host itself rather than by a plugin. They liv
 | `sco.datacore` | 1.1 | [`sco_datacore.h`](../include/sco_datacore.h) | DataCore overrides from code: the operations of a data pack's `.toml` files, queued call by call (`add_record` needs 1.1); after the game's DataCore load they are saved and apply from the next launch. A game-pack service published under `sco` only when the product enables it (`sco::app::Platform::dataCore`). [The sco.datacore service](datacore.md#the-scodatacore-service) |
 | `sco.ipc` | 1.0 | [`sco_ipc.h`](../include/sco_ipc.h) | Local shared-memory channels to another program on the same PC (a bridge): `Local\SCO_<plugin id>.<name>`, a current-user-only DACL on new Windows mappings (reuse checks owner/size, not the existing DACL), rings and seqlock blocks laid out with the MIT wire [`sc_ipc.h`](../include/sc_ipc.h), which the other program includes alone. [IPC](ipc.md) |
 | `sco.net` | 1.0 | [`sco_net.h`](../include/sco_net.h) | Typed message channels between the players of a private session the product opened (`<plugin id>.<name>`, unreliable or reliable, per-plugin send quotas); callbacks on the game thread, `net.state` / `net.peer` events. Published with the capability `sco.net` (`requires = sco.net`); plugins can't open or join sessions. [Multiplayer messages](net.md) |
+| `sco.local_endpoint` | 1.0 | [`sco_local_endpoint.h`](../include/sco_local_endpoint.h) | Optional host-owned datagrams to one explicitly granted UDP port on `127.0.0.1`. Off by default; experimental. [Below](#scolocal_endpoint-10) |
 | `sco.settings` | 1.0 | [`sco_settings.h`](../include/sco_settings.h) | The typed `[settings]` of the plugin's `plugin.ini`, read-only: `get_bool` / `get_int` / `get_float` / `get_string`, and the event `settings.changed`. [Below](#scosettings-10), [plugin.ini](plugins.md#typed-settings-settings) |
 | `sco.ui` | 1.0 | [`sco_ui.h`](../include/sco_ui.h) | Tabs, overlays and badges in the product's menu, drawn by the product through the plugin's draw function, and hotkeys: key chords bound to commands. [UI](ui.md) |
 | `sco.ui.surfaces` | 1.0 | [`sco_ui_surfaces.h`](../include/sco_ui_surfaces.h) | Where a `sco.widgets` panel is shown: a 2D HUD rectangle, a camera-facing 3D billboard or a world-anchored 3D quad; the host validates and stores the poses, the product's renderer projects them. Published while `sco.ui` runs. [UI: Surfaces](ui.md#surfaces) |
@@ -340,6 +341,68 @@ if (api->size >= offsetof(sco_api, query_service) + sizeof(api->query_service) &
 - Values persist in the plugin's `sco.storage` namespace (keys `sco.settings.<name>`), in memory without storage. A write joins the plugin's open storage transaction if it has one, so a plugin that leaves a transaction open can lose a setting on rollback: commit or roll back before returning to the game loop.
 - Ordinary unload and non-retained crash cleanup withdraw the plugin's settings; retained-provider faults keep them until terminal shutdown. The table stays valid for the life of the host.
 - Wrappers: C++ [`scosdk/settings.hpp`](sdk-cpp.md#settings), C# [`Settings`](sdk-csharp.md#host-services-and-game-classes), Lua [`sco.settings.get`](../sdk/docs/lua.md#scosettings).
+
+### `sco.local_endpoint` 1.0
+
+This optional service is native C/C++ only; no C# or Lua binding. Query
+`SCO_LOCAL_ENDPOINT_NAME` at `SCO_LOCAL_ENDPOINT_VERSION_1_0` and check the full
+extent and non-null pointer of each table member before calling it. This is a
+separate 48-byte x64 table; `sco_api` 1.1 is unchanged.
+
+A product enables the table with `sco::app::Platform::localEndpoint` (default
+off). Publication opens no socket and grants no authority. After positive
+product admission and an explicit local choice, trusted host code calls
+[`sco::local_endpoint::Grant`](../include/sco/local_endpoint.h) with the live
+plugin load's `self` and the exact numeric port (1–65535). The plugin can attach once
+using that grant; the host opens a loopback socket for the selected IPv4 peer
+(`127.0.0.1` and exactly that port). The plugin cannot create a grant, select an
+address or use the handle from another owner or load. A later attach needs a
+new host grant.
+
+- `send` copies one nonempty datagram of at most 8192 bytes. `SCO_OK` means
+  queued, not sent, delivered or acknowledged. A full outbound queue returns
+  `SCO_TOO_MANY`.
+- `receive` copies one datagram. `SCO_NOT_FOUND` can mean an empty queue; a
+  short buffer returns `SCO_TOO_MANY` with the required size without consuming
+  the datagram. There are 16 datagrams per direction, per endpoint. The host
+  pumps nonblocking UDP and does not call back into the plugin.
+- Initialize a `sco_local_endpoint_receipt`'s `size` to `sizeof` the record
+  before `poll` or `close`. `poll` reports an open endpoint's queue and drop
+  counts, not peer readiness or kernel UDP loss. `close` discards pending
+  datagrams and returns a final closed receipt with empty queues. Host
+  revocation, owner release and host stop also close and discard, not flush;
+  no terminal receipt can be read back through an invalidated handle. Do not
+  store handles across unload or reuse them after close.
+
+Closing this socket on a process-retained stop does not prove the plugin's
+unload export ran or that its code was unmapped.
+
+See the [method contracts](contracts.md#scolocal_endpoint-sco_local_endpoint_v1)
+for extents, errors and cleanup. Evidence is limited to SDK/provider fixtures.
+Not run in game.
+
+#### Adopting it for STAR Rules
+
+For a future `sc-mp` migration, change only who owns the loopback transport.
+Keep the STAR v1 datagram framing, HELLO/ACK, WAKE, command and reply handling
+in `sc-mp` and its Rules peers. Keep `game.private_session` admission,
+membership and role checks, lease validity and the user's explicit choice of
+Rules port. Grant after those checks; an open endpoint or queued send does
+not establish Rules readiness. Keep the ACK as the application-level gate.
+The Core endpoint does not interpret STAR bytes or act as the broker.
+
+First qualify the current STAR bridge. Then qualify the loaded consumer
+using the new endpoint separately against the **C# Rules host** and the
+**Rust Rules host**. For each, record both protocol evidence (unchanged
+framing, HELLO/ACK and round-trip replies) and loaded-plugin evidence for the
+explicit connect, admission and lease-loss refusal, and endpoint teardown.
+Only retire the plugin-owned socket after both hosts pass. On a missing
+service, refused or revoked grant, lease loss or failed handshake, report
+Rules unavailable or disconnected; never fall back to the plugin socket,
+`sco.ipc` shared memory or `sco.net`/SCON, or reconnect without fresh admission.
+The SDK addition does not change `sc-mp` or either Rules host. Separate
+offline native admission and in-game evidence are still required for gameplay
+claims.
 
 ### Host commands
 

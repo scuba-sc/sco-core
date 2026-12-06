@@ -418,6 +418,17 @@
       "capabilities": [
         {"name": "game.pak.all_files", "display": "`game.pak.all_files` (`sco::game::pak` `Scope::AllFiles`: persistent CryPak slots, `files/` replacement mounts)", "methods": [], "default": "OFF", "evidence_level": "off_pending_probe", "evidence": "OFF pending in-game confirmation", "sig_rows": ["pak.datacore_loader", "pak.crypak", "pak.slots"], "evidence_source": "docs/api.md"}
       ]
+    },
+    {
+      "id": "sco.local_endpoint",
+      "kind": "service",
+      "service": "sco.local_endpoint",
+      "header": "include/sco_local_endpoint.h",
+      "version": "1.0",
+      "stability": "experimental",
+      "capabilities": [
+        {"name": null, "display": "Host opt-in and per-owner port grant; no independent capability bit", "methods": ["attach", "send", "receive", "poll", "close"], "default": "OFF", "evidence_level": "synthetic_only", "evidence": "SDK layout and provider fixtures only. No loaded STAR Rules consumer qualification. Not run in game.", "evidence_source": "docs/api-v1.md"}
+      ]
     }
   ]
 }

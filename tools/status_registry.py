@@ -5,10 +5,10 @@
 
 The registry is the source of truth; the markdown table between
 "<!-- status-registry:start -->" and "<!-- status-registry:end -->" is generated.
-Validation: schema and enums, every include/sc_*.h service has an entry whose
-version matches the header's highest version macro, every sig_rows id is defined in
-src/game/*_sigs.cpp, every evidence_source exists, and no entry claims in-game
-verification without the in_game_verified level.
+Validation: schema and enums, every include/sc_*.h service has an entry, every
+recorded service (including opt-in include/sco_*.h entries) matches its header
+name and highest version macro, every sig_rows id is defined in src/game/*_sigs.cpp,
+every evidence_source exists, and in-game claims require the in_game_verified level.
 
 Stability (docs/stability.md, schema_version 2): every service and event_bus entry carries
 "stability". A new label follows the owner rule: "stable" when at least one capability has
@@ -53,8 +53,8 @@ CAP_KEYS = {"name", "display", "methods", "default", "evidence_level", "evidence
 OFF_PENDING = "OFF pending in-game confirmation"
 SIGCHECK = re.compile(r"row resolved on ([0-9][0-9.]*) \(sigcheck\)")
 IN_GAME = re.compile(r"verified in game \((\d{4}-\d{2}-\d{2})\)")
-SERVICE_NAME = re.compile(r'#define\s+SC_\w*NAME\s+"([^"]+)"')
-SERVICE_VERSION = re.compile(r"#define\s+SC_\w*VERSION\w*\s+0x([0-9A-Fa-f]{8})u")
+SERVICE_NAME = re.compile(r'#define\s+(?:SC|SCO)_\w*NAME\s+"([^"]+)"')
+SERVICE_VERSION = re.compile(r"#define\s+(?:SC|SCO)_\w*VERSION\w*\s+0x([0-9A-Fa-f]{8})u")
 SIG_ROW = re.compile(r'\{\s*"([a-z0-9_]+(?:\.[a-z0-9_]+)+)"\s*,')
 IDENT = re.compile(r"[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)*")
 
@@ -63,9 +63,9 @@ class RegistryError(Exception):
     pass
 
 
-def header_services(root):
+def header_services(root, *, host=False):
     result = {}
-    for path in sorted((root / "include").glob("sc_*.h")):
+    for path in sorted((root / "include").glob("sco_*.h" if host else "sc_*.h")):
         text = path.read_text(encoding="utf-8")
         names = SERVICE_NAME.findall(text)
         if not names:
@@ -108,7 +108,8 @@ def validate(registry, root, current=None):
     if not isinstance(entries, list) or not entries:
         return ["services must be a non-empty list"]
     rows = sig_row_ids(root)
-    headers = header_services(root)
+    game_headers = header_services(root)
+    headers = game_headers | header_services(root, host=True)
     seen_ids, seen_services = set(), {}
     for index, entry in enumerate(entries):
         where = "services[%d]" % index
@@ -139,9 +140,9 @@ def validate(registry, root, current=None):
                 errors.append(where + ": signature_rows version must be 'row'")
         else:
             header = entry.get("header")
-            if not isinstance(header, str) or not re.fullmatch(r"include/sc_\w+\.h", header) \
-                    or not (root / header).is_file():
-                errors.append("%s: header %r is not an existing include/sc_*.h" % (where, header))
+            pattern = r"include/sc_\w+\.h" if kind == "event_bus" else r"include/(?:sc|sco)_\w+\.h"
+            if not isinstance(header, str) or not re.fullmatch(pattern, header) or not (root / header).is_file():
+                errors.append("%s: header %r is not an existing public header of the required kind" % (where, header))
             if kind == "event_bus":
                 if version != "bus":
                     errors.append(where + ": event_bus version must be 'bus'")
@@ -153,7 +154,7 @@ def validate(registry, root, current=None):
                 seen_services[service] = where
                 declared = headers.get(service)
                 if declared is None:
-                    errors.append("%s: %s is not a service name defined in include/sc_*.h" % (where, service))
+                    errors.append("%s: %s is not a service name defined in a public service header" % (where, service))
                 elif declared[0] != header:
                     errors.append("%s: %s is defined in %s, not %s" % (where, service, declared[0], header))
                 elif declared[1] != version:
@@ -165,7 +166,7 @@ def validate(registry, root, current=None):
         for cap in caps:
             errors.extend(validate_capability(cap, where, root, rows))
         errors.extend(validate_stability(entry, caps, where, current))
-    for service, (header, _) in sorted(headers.items()):
+    for service, (header, _) in sorted(game_headers.items()):
         if service not in seen_services:
             errors.append("no registry entry for service %s (%s)" % (service, header))
     return errors

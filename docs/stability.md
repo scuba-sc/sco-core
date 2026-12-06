@@ -23,8 +23,7 @@ The rules are in [Plugin API v1: Compatibility](api-v1.md#compatibility), and th
 
 ## Host services
 
-Every host service table under the reserved owner `sco`, declared in an
-`include/sco_*.h` header, is **Stable**:
+The following host service tables under the reserved owner `sco` are **Stable**:
 
 | Service | Version | Header |
 |---|---|---|
@@ -39,6 +38,11 @@ Every host service table under the reserved owner `sco`, declared in an
 | `sco.ui` | 1.0 | [`sco_ui.h`](../include/sco_ui.h) |
 | `sco.ui.surfaces` | 1.0 | [`sco_ui_surfaces.h`](../include/sco_ui_surfaces.h) |
 | `sco.widgets` | 1.4 | [`sco_widgets.h`](../include/sco_widgets.h) |
+
+[`sco.local_endpoint` 1.0](api-v1.md#scolocal_endpoint-10) is a separate
+**Experimental** host service. Its [registry row](game/status.md#service-tables-and-capabilities)
+records SDK/provider evidence only; it is off by default and needs a host grant
+for each endpoint. The label is not a statement about live Rules support.
 
 A host service is still optional: a host or game build that does not offer one does not
 publish it, and `query_service` answers `SCO_NOT_FOUND`
@@ -131,9 +135,9 @@ those bytes match; schema-1 catalogues report `unbound`, and a schema-2 mismatch
 makes status unavailable. This binds two static files and does not observe a running
 provider or game.
 
-The SDK source registry labels game-pack service tables Stable or Experimental and
-the `game.*` event bus Stable. The Stability column of the status table is the
-current list; check the selected kit's registry for its own snapshot.
+The Stability column of the status table lists game-pack tables, the `game.*`
+event bus and host services with explicit registry labels. Check the selected
+kit's registry for its own snapshot.
 
 ## What this page does not cover
 
@@ -161,7 +165,8 @@ current list; check the selected kit's registry for its own snapshot.
 
 The MCP discovery server ([agent integration](agent-integration.md)) returns `stability`
 per service from `list_services` and per record from `get_capability_status`: `stable`,
-`experimental`, or `unknown`. `unknown` means the server was started without a
-repository root, its status source was refused or predates the labels, or the source
-has no entry for that table. Host services and the plugin ABI are always `stable`.
+`experimental`, or `unknown`. For game-pack and registry-labelled host tables,
+`unknown` means the status source is unavailable, refused, predates labels or
+omits the table. The plugin ABI and the host tables listed as Stable above
+retain their Stable labels.
 Signature-row groups are not catalogue tables and do not appear.

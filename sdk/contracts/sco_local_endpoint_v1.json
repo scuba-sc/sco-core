@@ -1,0 +1,410 @@
+{
+  "schema_version": 1,
+  "records": [
+    {
+      "id": "sco-local-endpoint-v1-attach",
+      "kind": "table-method",
+      "symbol": "sco_local_endpoint_v1.attach",
+      "table": "sco_local_endpoint_v1",
+      "service": "sco.local_endpoint",
+      "version_macro": "SCO_LOCAL_ENDPOINT_VERSION_1_0",
+      "source_header": "include/sco_local_endpoint.h",
+      "signature": "sco_result (*)(sco_plugin *, const sco_local_endpoint_target *, uint64_t *)",
+      "member_extent": 16,
+      "table_size": 48,
+      "since": "`size >= 16`; 1.0",
+      "purpose": "Set target size to at least 8 bytes and port to 1–65535 in host byte order. Attach to that exact granted port on IPv4 127.0.0.1. Output is a nonzero endpoint ID on success and zero on failure if the output pointer is provided.",
+      "buffer_contract": "`sco_result (*attach)(sco_plugin* self, const sco_local_endpoint_target* target, uint64_t* out_endpoint);`<br>Set target size to at least 8 bytes and port to 1–65535 in host byte order. Attach to that exact granted port on IPv4 127.0.0.1. Output is a nonzero endpoint ID on success and zero on failure if the output pointer is provided.",
+      "ownership": "Host owns the socket and queues. Caller retains both records; the ID is scoped to this plugin load.",
+      "thread_affinity": "Any thread; serialized with pump and owner release; no peer wait or callback.",
+      "callback_context": "No callbacks.",
+      "reentrancy": "No service callbacks; independent calls serialize with the host pump and with owner release.",
+      "results": "BAD_ARG invalid or released self or malformed input; UNAVAILABLE stopped or no matching unused grant; FAILED socket setup refused; TOO_MANY endpoint allocation or ID capacity exhausted.",
+      "absent_capability": "Table absent: query_service returns SCO_NOT_FOUND. Publication alone does not grant an endpoint.",
+      "cleanup": "Consumes the grant only on success. Close, revoke, owner release and stop invalidate the handle and discard pending datagrams.",
+      "language_mappings": {
+        "c": {
+          "status": "direct",
+          "evidence": [
+            {
+              "path": "include/sco_local_endpoint.h",
+              "token": "(*attach)"
+            }
+          ],
+          "tests": [
+            "tests/abi_local_endpoint.c"
+          ]
+        },
+        "cpp": {
+          "status": "typed-wrapper",
+          "evidence": [
+            {
+              "path": "include/scosdk/local_endpoint.hpp",
+              "token": "sco_result Attach("
+            },
+            {
+              "path": "include/scosdk/local_endpoint.hpp",
+              "token": "->attach("
+            }
+          ],
+          "tests": [
+            "tests/abi_local_endpoint.c",
+            "tests/test_local_endpoint.cpp"
+          ]
+        },
+        "csharp": {
+          "status": "unsupported",
+          "evidence": [
+            {
+              "path": "docs/sdk-csharp.md",
+              "token": "also has no C# binding."
+            }
+          ],
+          "tests": []
+        },
+        "lua": {
+          "status": "unsupported",
+          "evidence": [
+            {
+              "path": "docs/contracts.md",
+              "token": "C/C++ only; no C# or Lua binding."
+            }
+          ],
+          "tests": []
+        }
+      },
+      "examples": [],
+      "tests": [
+        "tests/abi_local_endpoint.c",
+        "tests/test_local_endpoint.cpp"
+      ],
+      "limitations": [
+        "An attached socket is not evidence of an application peer, admission or peer authentication."
+      ]
+    },
+    {
+      "id": "sco-local-endpoint-v1-send",
+      "kind": "table-method",
+      "symbol": "sco_local_endpoint_v1.send",
+      "table": "sco_local_endpoint_v1",
+      "service": "sco.local_endpoint",
+      "version_macro": "SCO_LOCAL_ENDPOINT_VERSION_1_0",
+      "source_header": "include/sco_local_endpoint.h",
+      "signature": "sco_result (*)(sco_plugin *, uint64_t, const void *, uint32_t)",
+      "member_extent": 24,
+      "table_size": 48,
+      "since": "`size >= 24`; 1.0",
+      "purpose": "Copy 1–8192 bytes as one datagram to the outbound queue. OK means locally queued only, not sent, delivered or acknowledged.",
+      "buffer_contract": "`sco_result (*send)(sco_plugin* self, uint64_t endpoint, const void* data, uint32_t bytes);`<br>Copy 1–8192 bytes as one datagram to the outbound queue. OK means locally queued only, not sent, delivered or acknowledged.",
+      "ownership": "Caller retains input; the host queues a copy.",
+      "thread_affinity": "Any thread; serialized with pump and owner release; no peer wait or callback.",
+      "callback_context": "No callbacks.",
+      "reentrancy": "No service callbacks; independent calls serialize with the host pump and with owner release.",
+      "results": "BAD_ARG invalid or released self or malformed input; UNAVAILABLE stopped; NOT_FOUND stale or non-owned endpoint; TOO_MANY outbound queue full.",
+      "absent_capability": "Table absent: query_service returns SCO_NOT_FOUND. Publication alone does not grant an endpoint.",
+      "cleanup": "A refused UDP send is dropped and counted. Close, revoke, owner release and stop discard, not flush, pending datagrams.",
+      "language_mappings": {
+        "c": {
+          "status": "direct",
+          "evidence": [
+            {
+              "path": "include/sco_local_endpoint.h",
+              "token": "(*send)"
+            }
+          ],
+          "tests": [
+            "tests/abi_local_endpoint.c"
+          ]
+        },
+        "cpp": {
+          "status": "typed-wrapper",
+          "evidence": [
+            {
+              "path": "include/scosdk/local_endpoint.hpp",
+              "token": "sco_result Send("
+            },
+            {
+              "path": "include/scosdk/local_endpoint.hpp",
+              "token": "->send("
+            }
+          ],
+          "tests": [
+            "tests/abi_local_endpoint.c",
+            "tests/test_local_endpoint.cpp"
+          ]
+        },
+        "csharp": {
+          "status": "unsupported",
+          "evidence": [
+            {
+              "path": "docs/sdk-csharp.md",
+              "token": "also has no C# binding."
+            }
+          ],
+          "tests": []
+        },
+        "lua": {
+          "status": "unsupported",
+          "evidence": [
+            {
+              "path": "docs/contracts.md",
+              "token": "C/C++ only; no C# or Lua binding."
+            }
+          ],
+          "tests": []
+        }
+      },
+      "examples": [],
+      "tests": [
+        "tests/abi_local_endpoint.c",
+        "tests/test_local_endpoint.cpp"
+      ],
+      "limitations": [
+        "A queued datagram is not a delivery or application acknowledgment."
+      ]
+    },
+    {
+      "id": "sco-local-endpoint-v1-receive",
+      "kind": "table-method",
+      "symbol": "sco_local_endpoint_v1.receive",
+      "table": "sco_local_endpoint_v1",
+      "service": "sco.local_endpoint",
+      "version_macro": "SCO_LOCAL_ENDPOINT_VERSION_1_0",
+      "source_header": "include/sco_local_endpoint.h",
+      "signature": "sco_result (*)(sco_plugin *, uint64_t, void *, uint32_t *)",
+      "member_extent": 32,
+      "table_size": 48,
+      "since": "`size >= 32`; 1.0",
+      "purpose": "Pass capacity in inout_bytes; OK copies and consumes the oldest datagram and returns its length. A short buffer returns the required length without a copy or pop. Null out is valid with zero capacity. Other errors leave length unchanged.",
+      "buffer_contract": "`sco_result (*receive)(sco_plugin* self, uint64_t endpoint, void* out, uint32_t* inout_bytes);`<br>Pass capacity in inout_bytes; OK copies and consumes the oldest datagram and returns its length. A short buffer returns the required length without a copy or pop. Null out is valid with zero capacity. Other errors leave length unchanged.",
+      "ownership": "Caller owns the output buffer and size; the host lends no queue memory.",
+      "thread_affinity": "Any thread; serialized with pump and owner release; no peer wait or callback.",
+      "callback_context": "No callbacks.",
+      "reentrancy": "No service callbacks; independent calls serialize with the host pump and with owner release.",
+      "results": "BAD_ARG invalid or released self or malformed buffers; UNAVAILABLE stopped; NOT_FOUND stale or non-owned endpoint or empty queue; TOO_MANY short buffer.",
+      "absent_capability": "Table absent: query_service returns SCO_NOT_FOUND. Publication alone does not grant an endpoint.",
+      "cleanup": "Close, revoke, owner release and stop discard pending reads.",
+      "language_mappings": {
+        "c": {
+          "status": "direct",
+          "evidence": [
+            {
+              "path": "include/sco_local_endpoint.h",
+              "token": "(*receive)"
+            }
+          ],
+          "tests": [
+            "tests/abi_local_endpoint.c"
+          ]
+        },
+        "cpp": {
+          "status": "typed-wrapper",
+          "evidence": [
+            {
+              "path": "include/scosdk/local_endpoint.hpp",
+              "token": "sco_result Receive("
+            },
+            {
+              "path": "include/scosdk/local_endpoint.hpp",
+              "token": "->receive("
+            }
+          ],
+          "tests": [
+            "tests/abi_local_endpoint.c",
+            "tests/test_local_endpoint.cpp"
+          ]
+        },
+        "csharp": {
+          "status": "unsupported",
+          "evidence": [
+            {
+              "path": "docs/sdk-csharp.md",
+              "token": "also has no C# binding."
+            }
+          ],
+          "tests": []
+        },
+        "lua": {
+          "status": "unsupported",
+          "evidence": [
+            {
+              "path": "docs/contracts.md",
+              "token": "C/C++ only; no C# or Lua binding."
+            }
+          ],
+          "tests": []
+        }
+      },
+      "examples": [],
+      "tests": [
+        "tests/abi_local_endpoint.c",
+        "tests/test_local_endpoint.cpp"
+      ],
+      "limitations": [
+        "The returned bytes are opaque and untrusted; validate application framing and admission before acting on them."
+      ]
+    },
+    {
+      "id": "sco-local-endpoint-v1-poll",
+      "kind": "table-method",
+      "symbol": "sco_local_endpoint_v1.poll",
+      "table": "sco_local_endpoint_v1",
+      "service": "sco.local_endpoint",
+      "version_macro": "SCO_LOCAL_ENDPOINT_VERSION_1_0",
+      "source_header": "include/sco_local_endpoint.h",
+      "signature": "sco_result (*)(sco_plugin *, uint64_t, sco_local_endpoint_receipt *)",
+      "member_extent": 40,
+      "table_size": 48,
+      "since": "`size >= 40`; 1.0",
+      "purpose": "Set out size to at least 32 bytes. Success writes that prefix (including size written) with OPEN and queue and drop counts; errors leave it unchanged. OPEN is local socket state, not peer readiness.",
+      "buffer_contract": "`sco_result (*poll)(sco_plugin* self, uint64_t endpoint, sco_local_endpoint_receipt* out);`<br>Set out size to at least 32 bytes. Success writes that prefix (including size written) with OPEN and queue and drop counts; errors leave it unchanged. OPEN is local socket state, not peer readiness.",
+      "ownership": "Caller owns the receipt; there is no borrowed view.",
+      "thread_affinity": "Any thread; serialized with pump and owner release; no peer wait or callback.",
+      "callback_context": "No callbacks.",
+      "reentrancy": "No service callbacks; independent calls serialize with the host pump and with owner release.",
+      "results": "BAD_ARG invalid or released self or malformed receipt; UNAVAILABLE stopped; NOT_FOUND stale or non-owned endpoint.",
+      "absent_capability": "Table absent: query_service returns SCO_NOT_FOUND. Publication alone does not grant an endpoint.",
+      "cleanup": "No receipt can be read through a closed or revoked endpoint ID.",
+      "language_mappings": {
+        "c": {
+          "status": "direct",
+          "evidence": [
+            {
+              "path": "include/sco_local_endpoint.h",
+              "token": "(*poll)"
+            }
+          ],
+          "tests": [
+            "tests/abi_local_endpoint.c"
+          ]
+        },
+        "cpp": {
+          "status": "typed-wrapper",
+          "evidence": [
+            {
+              "path": "include/scosdk/local_endpoint.hpp",
+              "token": "sco_result Poll("
+            },
+            {
+              "path": "include/scosdk/local_endpoint.hpp",
+              "token": "->poll("
+            }
+          ],
+          "tests": [
+            "tests/abi_local_endpoint.c",
+            "tests/test_local_endpoint.cpp"
+          ]
+        },
+        "csharp": {
+          "status": "unsupported",
+          "evidence": [
+            {
+              "path": "docs/sdk-csharp.md",
+              "token": "also has no C# binding."
+            }
+          ],
+          "tests": []
+        },
+        "lua": {
+          "status": "unsupported",
+          "evidence": [
+            {
+              "path": "docs/contracts.md",
+              "token": "C/C++ only; no C# or Lua binding."
+            }
+          ],
+          "tests": []
+        }
+      },
+      "examples": [],
+      "tests": [
+        "tests/abi_local_endpoint.c",
+        "tests/test_local_endpoint.cpp"
+      ],
+      "limitations": [
+        "The counters exclude UDP loss inside the kernel and carry no peer-readiness information."
+      ]
+    },
+    {
+      "id": "sco-local-endpoint-v1-close",
+      "kind": "table-method",
+      "symbol": "sco_local_endpoint_v1.close",
+      "table": "sco_local_endpoint_v1",
+      "service": "sco.local_endpoint",
+      "version_macro": "SCO_LOCAL_ENDPOINT_VERSION_1_0",
+      "source_header": "include/sco_local_endpoint.h",
+      "signature": "sco_result (*)(sco_plugin *, uint64_t, sco_local_endpoint_receipt *)",
+      "member_extent": 48,
+      "table_size": 48,
+      "since": "`size >= 48`; 1.0",
+      "purpose": "Set out size to at least 32 bytes. Success closes the socket and writes that prefix (including size written) with CLOSED, zero queued counts and drops including discarded queues. Errors leave the receipt unchanged.",
+      "buffer_contract": "`sco_result (*close)(sco_plugin* self, uint64_t endpoint, sco_local_endpoint_receipt* out);`<br>Set out size to at least 32 bytes. Success closes the socket and writes that prefix (including size written) with CLOSED, zero queued counts and drops including discarded queues. Errors leave the receipt unchanged.",
+      "ownership": "Caller owns the copied final receipt; the host destroys the socket and queues.",
+      "thread_affinity": "Any thread; serialized with pump and owner release; no peer wait or callback.",
+      "callback_context": "No callbacks.",
+      "reentrancy": "No service callbacks; independent calls serialize with the host pump and with owner release.",
+      "results": "BAD_ARG invalid or released self or malformed receipt; UNAVAILABLE stopped; NOT_FOUND stale or non-owned endpoint.",
+      "absent_capability": "Table absent: query_service returns SCO_NOT_FOUND. Publication alone does not grant an endpoint.",
+      "cleanup": "Discards both queues without flushing. The ID is stale on success. Revoke, owner release and stop close without returning a receipt.",
+      "language_mappings": {
+        "c": {
+          "status": "direct",
+          "evidence": [
+            {
+              "path": "include/sco_local_endpoint.h",
+              "token": "(*close)"
+            }
+          ],
+          "tests": [
+            "tests/abi_local_endpoint.c"
+          ]
+        },
+        "cpp": {
+          "status": "typed-wrapper",
+          "evidence": [
+            {
+              "path": "include/scosdk/local_endpoint.hpp",
+              "token": "sco_result Close("
+            },
+            {
+              "path": "include/scosdk/local_endpoint.hpp",
+              "token": "->close("
+            }
+          ],
+          "tests": [
+            "tests/abi_local_endpoint.c",
+            "tests/test_local_endpoint.cpp"
+          ]
+        },
+        "csharp": {
+          "status": "unsupported",
+          "evidence": [
+            {
+              "path": "docs/sdk-csharp.md",
+              "token": "also has no C# binding."
+            }
+          ],
+          "tests": []
+        },
+        "lua": {
+          "status": "unsupported",
+          "evidence": [
+            {
+              "path": "docs/contracts.md",
+              "token": "C/C++ only; no C# or Lua binding."
+            }
+          ],
+          "tests": []
+        }
+      },
+      "examples": [],
+      "tests": [
+        "tests/abi_local_endpoint.c",
+        "tests/test_local_endpoint.cpp"
+      ],
+      "limitations": [
+        "Only successful explicit close returns a terminal receipt. Closing a host-owned socket does not prove a retained plugin was unloaded."
+      ]
+    }
+  ]
+}

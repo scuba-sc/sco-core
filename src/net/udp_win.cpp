@@ -50,6 +50,7 @@ std::unique_ptr<Socket> Socket::Open(uint16_t port, const std::string& bindAddre
 }
 
 std::unique_ptr<Socket> Socket::OpenBound(uint16_t port, const Endpoint& bindEndpoint, std::string* why) {
+    std::unique_ptr<Socket> s(new Socket);
     WSADATA wsa;
     if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
         if (why) *why = "WSAStartup failed";
@@ -85,13 +86,13 @@ std::unique_ptr<Socket> Socket::OpenBound(uint16_t port, const Endpoint& bindEnd
     // Same overflow as the POSIX socket: 8 peers burst between pumps.
     const int rcvbuf = 1 << 21;
     ::setsockopt(fd, SOL_SOCKET, SO_RCVBUF, reinterpret_cast<const char*>(&rcvbuf), sizeof rcvbuf);
-    std::unique_ptr<Socket> s(new Socket());
     s->fd_ = static_cast<uintptr_t>(fd);
     s->port_ = ntohs(sa.sin_port);
     return s;
 }
 
 Socket::~Socket() {
+    if (fd_ == UINTPTR_MAX) return;
     ::closesocket(Fd(fd_));
     WSACleanup();
 }
@@ -115,16 +116,25 @@ bool Socket::Send(const Endpoint& to, const uint8_t* data, size_t len) {
 }
 
 bool Socket::Receive(Endpoint* from, uint8_t* buf, size_t cap, size_t* len) {
+    return ReceiveImpl(from, buf, cap, len, true);
+}
+
+bool Socket::ReceiveOnce(Endpoint* from, uint8_t* buf, size_t cap, size_t* len) {
+    return ReceiveImpl(from, buf, cap, len, false);
+}
+
+bool Socket::ReceiveImpl(Endpoint* from, uint8_t* buf, size_t cap, size_t* len, bool retry) {
     const int c = cap > 0x7FFFFFFF ? 0x7FFFFFFF : static_cast<int>(cap);
-    for (;;) {
+    do {
         sockaddr_in sa{};
         int n = static_cast<int>(sizeof sa);
         const int r = ::recvfrom(Fd(fd_), reinterpret_cast<char*>(buf), c, 0, reinterpret_cast<sockaddr*>(&sa), &n);
         if (r == SOCKET_ERROR) {
             const int e = WSAGetLastError();
             if (e == WSAEMSGSIZE) {   // cut to cap: the session drops it
-                if (sa.sin_family != AF_INET) continue;
-                ToEndpoint(sa, from);
+                if (sa.sin_family == AF_INET) ToEndpoint(sa, from);
+                else if (retry) continue;
+                else *from = {};
                 *len = cap + 1;
                 return true;
             }
@@ -135,7 +145,8 @@ bool Socket::Receive(Endpoint* from, uint8_t* buf, size_t cap, size_t* len) {
         ToEndpoint(sa, from);
         *len = static_cast<size_t>(r);
         return true;
-    }
+    } while (retry);
+    return false;
 }
 
 bool Socket::Wait(uint32_t ms) {

@@ -75,6 +75,8 @@ MAX_RELEASE_RECORDS = 64
 DISTRIBUTION_STATUSES = {"approved-for-publication", "internal-only", "hold"}
 GAME_STATUS = ("docs", "game", "status.md")
 STATUS_REGISTRY = ("sdk", "status_registry.json")
+# These host services need a registry label; missing status cannot imply Stable.
+REGISTRY_LABELLED_HOST_SERVICES = {"sco.local_endpoint"}
 MAX_REGISTRY = 1024 * 1024
 SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 REGISTRY_KINDS = {"service", "event_bus", "signature_rows"}
@@ -161,8 +163,9 @@ STABILITY_CONCLUSIONS = [
     "Once a released SDK has carried the label it stays stable for the rest of SDK 2.x, whatever later evidence says. "
     "experimental: a later SDK minor may replace it with a new table under a distinct service name and its own header; the old name then "
     "stays published, marked deprecated, for at least one further SDK minor release. See docs/stability.md.",
-    "The sco_api root table, plugin entry points and every sco.* host table are stable by that promise. A game-pack table's label (any include/sc_*.h table) is read "
-    "from sdk/status_registry.json beneath --repo-root at server start; source_binding reports whether schema-2 registry bytes match this catalogue. Schema-1 status is unbound.",
+    "The sco_api root table, plugin entry points and existing host tables without registry labels are stable by that promise. "
+    "Game-pack labels and registry-labelled host services read sdk/status_registry.json beneath --repo-root at server start; "
+    "source_binding reports whether schema-2 registry bytes match this catalogue. Schema-1 status is unbound.",
     "unknown: no --repo-root, the status source is unavailable, refused or predates stability labels, or it has no entry for the table.",
     "Stability is not availability or evidence: a stable table's capability can be OFF or answer SCO_UNAVAILABLE, and nothing here was run in game."]
 
@@ -2168,16 +2171,19 @@ class Server:
         return context | {"state": "available", "row_count": self.natives["row_count"], "tiers": self.natives["tiers"]}
 
     def evidence_state(self, record):
-        """Per-record evidence from the catalogue and, for game-pack records, status rows."""
+        """Per-record evidence from the catalogue and any applicable service status rows."""
         game = record["source_header"].startswith("include/sc_")
         state = {"scope": "game-pack" if game else "neutral",
                  "contract_status": {"state": "documented", "source": self.catalogue["contract_context"]["source"]},
                  "default_runtime_state": {"state": "unknown", "reason": "No machine-readable per-method default is recorded"}}
         if not game:
             absent = {"state": "not_applicable", "reason": "Game-independent contract; game-build evidence does not apply"}
-            return state | {"sigcheck_receipt": absent, "gameplay_receipt": dict(absent)}
-        state["sigcheck_receipt"] = {"state": "unknown", "reason": "No per-method sigcheck receipt is recorded; see service_status"}
-        state["gameplay_receipt"] = {"state": "unknown", "reason": "No machine-readable gameplay receipt exists; this server never reports in-game verification"}
+            state.update(sigcheck_receipt=absent, gameplay_receipt=dict(absent))
+            if not self.has_service_status(record["table"], record["service"]):
+                return state
+        else:
+            state["sigcheck_receipt"] = {"state": "unknown", "reason": "No per-method sigcheck receipt is recorded; see service_status"}
+            state["gameplay_receipt"] = {"state": "unknown", "reason": "No machine-readable gameplay receipt exists; this server never reports in-game verification"}
         base = {"scope": "service", "source": "/".join(self.game_status_source),
                 "snapshot": "Read from --repo-root at server start; static metadata, not a running host",
                 "source_binding": self.game_status_binding}
@@ -2189,19 +2195,25 @@ class Server:
             state["service_status"] = {**base, "state": "rows_found", **self.game_status[record["table"]]}
         return state
 
+    def has_service_status(self, table, service):
+        return service in REGISTRY_LABELLED_HOST_SERVICES or table in (self.game_status or {})
+
     def stability(self, table, source_header):
         """stable, experimental or unknown for a catalogue table; table is None for a record without one."""
-        if not source_header.startswith("include/sc_"):
+        if table not in self.catalogue["tables"]:
             return "stable"
-        if self.game_status is None or table not in self.catalogue["tables"]:
-            return "unknown"
+        service = self.catalogue["tables"][table]["service"]
+        fallback = "unknown" if (source_header.startswith("include/sc_")
+                                 or service in REGISTRY_LABELLED_HOST_SERVICES) else "stable"
+        if not self.game_status:
+            return fallback
         # A label belongs to the service: a second catalogue table of the same service and header
         # (game.loadout's sc_loadout_v1 and sc_loadout_v1_2) shares the label status rows attribute to the other.
-        service = self.catalogue["tables"][table]["service"]
+        # Look up any explicit label before using the fallback.
         names = [table] + sorted(name for name, other in self.catalogue["tables"].items()
                                  if name != table and other["service"] == service and other["source_header"] == source_header)
         labels = [self.game_status[name].get("stability") for name in names if name in self.game_status]
-        return next((label for label in labels if label), "unknown")
+        return next((label for label in labels if label), fallback)
 
     def stability_context(self):
         context = {"document": "docs/stability.md", "game_source": "/".join(self.game_status_source),
@@ -2311,22 +2323,22 @@ class Server:
         tables = [{"table": name, "version": table["version"], "size": table["size"],
                    "member_count": len(table["members"]), "stability": self.stability(name, table["source_header"])}
                   for name, table in matches]
-        game_tables = [(name, table) for name, table in matches
-                       if table["source_header"].startswith("include/sc_")]
-        if not game_tables:
+        game = any(table["source_header"].startswith("include/sc_") for _, table in matches)
+        scope = "game-pack" if game else "neutral"
+        if not game and not any(self.has_service_status(name, service) for name, _ in matches):
             status = {"scope": "neutral", "state": "not_applicable", "source": None,
                       "source_binding": {"state": "not_applicable", "matches_catalogue": None},
                       "groups": [], "rows": []}
         elif self.game_status is None:
-            status = {"scope": "game-pack", "state": "unavailable",
+            status = {"scope": scope, "state": "unavailable",
                       "source": "/".join(self.game_status_source), "source_binding": self.game_status_binding,
                       "reason": self.game_status_reason, "groups": [], "rows": []}
         else:
             groups = [{"table": name, **self.game_status[name]}
-                      for name, _ in game_tables if name in self.game_status]
+                      for name, _ in matches if name in self.game_status]
             rows = [{"table": group["table"], **row}
                     for group in groups for row in group.get("rows", [])]
-            status = {"scope": "game-pack", "state": "rows_found" if groups else "no_rows",
+            status = {"scope": scope, "state": "rows_found" if groups else "no_rows",
                       "source": "/".join(self.game_status_source), "source_binding": self.game_status_binding,
                       "groups": groups, "rows": rows}
         return {"service": service, "tables": tables, "service_status": status,

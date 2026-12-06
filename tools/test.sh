@@ -114,6 +114,12 @@ clang++ --target=x86_64-pc-windows-msvc -ffreestanding -std=c++20 "${ABI[@]}" -x
 printf '#include "sc_ipc.h"\n' | "$CC"  -std=c11   -Wall -Wextra -Wpedantic -Werror -fsyntax-only -I "$ROOT/include" -x c   -
 printf '#include "sc_ipc.h"\n' | "$CXX" -std=c++20 -Wall -Wextra -Wpedantic -Werror -fsyntax-only -I "$ROOT/include" -x c++ -
 echo "abi_ipc: layout pinned (C11, C++20, -fshort-enums, x86_64-pc-windows-msvc); sc_ipc.h stands alone"
+# Optional host-owned datagram table. Same ABI pin in C, C++ and both target layouts.
+"$CC"  -std=c11   "${ABI[@]}" "$ROOT/tests/abi_local_endpoint.c"
+"$CXX" -std=c++20 "${ABI[@]}" -x c++ "$ROOT/tests/abi_local_endpoint.c"
+"$CC"  -std=c11   "${ABI[@]}" -fshort-enums "$ROOT/tests/abi_local_endpoint.c"
+clang   --target=x86_64-pc-windows-msvc -ffreestanding -std=c11   "${ABI[@]}" "$ROOT/tests/abi_local_endpoint.c"
+clang++ --target=x86_64-pc-windows-msvc -ffreestanding -std=c++20 "${ABI[@]}" -x c++ "$ROOT/tests/abi_local_endpoint.c"
 # The MIT wire of sco.net packets (tests/abi_sc_net.c), the same five ways; and sc_net.h on its own, as a
 # program outside sco-core includes it, as C11 and C++20.
 "$CC"  -std=c11   "${ABI[@]}" "$ROOT/tests/abi_sc_net.c"
@@ -351,6 +357,7 @@ SHARED_ASAN_SOURCES=(
   "$ROOT/src/ipc/ipc.cpp" "$ROOT/src/ipc/shm_posix.cpp"
   "$ROOT/src/net/wire.cpp" "$ROOT/src/net/reliable.cpp" "$ROOT/src/net/core.cpp"
   "$ROOT/src/net/service.cpp" "$ROOT/src/net/scope.cpp" "$ROOT/src/net/control.cpp" "$ROOT/src/net/udp_posix.cpp"
+  "$ROOT/src/local_endpoint.cpp"
   "$ROOT/src/datacore/service.cpp" "$ROOT/src/content/content.cpp" "$ROOT/src/app/sco_app.cpp" "$ROOT/src/app/plugin_startup_snapshot.cpp"
   "$ROOT/src/game/diagnostics.cpp" "$ROOT/src/game/private_session.cpp"
   "${DIAGNOSTICS_IPC[@]}"
@@ -811,6 +818,7 @@ APP_SRC=("$ROOT/src/content/content.cpp" "$ROOT/src/app/sco_app.cpp" "$ROOT/src/
          "$ROOT/src/sco_signatures.cpp" "$ROOT/src/sco_signature_registry.cpp" "$ROOT/src/sco_scan.cpp" "${GAME[@]}" "$ROOT/src/game/diagnostics.cpp" "$ROOT/src/game/private_session.cpp" \
          "$ROOT/src/storage/storage.cpp" "$ROOT/src/ui/ui.cpp" "$ROOT/src/ui/surfaces.cpp" "$ROOT/src/settings/settings.cpp" \
          "$ROOT/src/ipc/ipc.cpp" "$ROOT/src/ipc/shm_posix.cpp" "${DIAGNOSTICS_IPC[@]}" "${NETSVC_SRC[@]}" \
+         "$ROOT/src/local_endpoint.cpp" \
          "$ROOT/src/datacore/service.cpp" "${DATACORE[@]}")
 
 # Note: sco_services.cpp and diagnostics_ipc.cpp need -DSCO_RUNTIME_DIAGNOSTICS_FIXTURE=1 for the fixture test
@@ -841,6 +849,10 @@ done
 "$OUT/test_app" "$ROOT/sdk" "$OUT" cascade-fault-retained
 "$OUT/test_app" "$ROOT/sdk" "$OUT/app-stop-failure" registry-stop-failure
 "$OUT/test_app" "$ROOT/sdk" "$OUT/app-owner-mismatch" registry-owner-mismatch
+
+"$CXX" "${FLAGS[@]}" -fsanitize=address,undefined "$ROOT/tests/test_local_endpoint.cpp" \
+  "${APP_ASAN[@]}" "$SQLITE_ASAN" "$OUT/sha2_asan.o" -ldl -lm -o "$OUT/test_local_endpoint"
+"$OUT/test_local_endpoint"
 
 # Exercise app teardown with a synthetic game-service boundary without a native game.
 OBJ_APP_GAME_SERVICES="$(compile_obj asan "$ROOT/src/app/sco_app.cpp" -DSCO_GAME_SERVICES=1 -DSCO_APP_TEST_SYNTHETIC_GAME_SERVICES=1)"

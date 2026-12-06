@@ -847,10 +847,11 @@ reported only where a machine-readable or strictly parsed source exists; otherwi
 | `sigcheck_receipt.state` | `not_applicable` (neutral) or `unknown` (game pack) | no per-method sigcheck receipt is in the repository |
 | `gameplay_receipt.state` | `not_applicable` (neutral) or `unknown` (game pack) | no machine-readable gameplay receipt exists. The server never reports in-game verification |
 
-Neutral `sco.*` records, `sco_api` and the entrypoints carry no game fields:
-sigcheck and gameplay are `not_applicable`, and there is no `service_status`.
+Neutral `sco.*` records, `sco_api` and the entrypoints have no game evidence:
+sigcheck and gameplay are `not_applicable`. A registry-labelled host service
+such as `sco.local_endpoint` can still have static service status.
 
-Game-pack records also carry `service_status`. It is **service-scoped**. When
+Game-pack and registry-labelled host records carry `service_status`. It is **service-scoped**. When
 `sdk/status_registry.json` (`status_registry.json` in a kit) exists, its rows are the
 capabilities of the `service`
 entry whose `service` and header file name both match the record's catalogue
@@ -913,18 +914,18 @@ was read. Values:
 
 - `stable`: never removed or changed incompatibly within SDK 2.x; grows only at its
   tail behind a new minor version macro. Once a released SDK has carried the label,
-  the table stays `stable` for the rest of SDK 2.x. The `sco_api` root table, plugin
-  entry points and every `sco.*` host table are always `stable`.
+  the table stays `stable` for the rest of SDK 2.x. The `sco_api` root table and
+  plugin entry points are always `stable`; host tables without registry labels
+  retain their Stable designation.
 - `experimental`: a later SDK minor may replace the table with a new table under a
   distinct service name and its own header; the old name then stays published, marked
   deprecated, for at least one further SDK minor release. The kernel publishes one
   table per name, so a replacement never reuses the old name.
-- `unknown`: a game-pack table (any table declared in an `include/sc_*.h` header: the
-  `game.*` tables, `teleport.spatial` and `spawn.entities`) whose label could not be
-  read: no `--repo-root`, the status source is unavailable, refused or predates labels,
-  or it has no entry for the table.
+- `unknown`: a game-pack or registry-labelled host table whose label could not
+  be read: no `--repo-root`, the status source is unavailable, refused or predates
+  labels, or it has no entry for the table.
 
-A game-pack label comes from the same source as `service_status` and is read at
+Registry labels come from the same source as `service_status` and are read at
 server start; `stability_context.source_binding` reports whether a schema-2 catalogue
 matches the status registry. Stability is not
 availability or evidence: a `stable` table's capability can be OFF or answer

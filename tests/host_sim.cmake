@@ -29,3 +29,21 @@ if(_provider_at EQUAL -1 OR _consumer_at EQUAL -1 OR NOT _provider_at LESS _cons
   message("host_sim_examples: FAIL (counter_panel loaded before its provider)")
   message(FATAL_ERROR "requires = counter_service.counter did not order the provider first")
 endif()
+
+# This probes the opt-in attach, receipt, and close with no remote process or
+# datagrams. Use a target outside the default ephemeral source-port range. The
+# invocations above exercise the default-off path.
+execute_process(COMMAND "${SIM}" "${ROOT}" --local-endpoint 1 --ticks 0
+                RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
+message("${out}${err}")
+if(NOT rc STREQUAL "0" OR NOT out MATCHES "local endpoint: open and closed")
+  message(FATAL_ERROR "host_sim_examples: FAIL (opt-in local endpoint probe, exit ${rc})")
+endif()
+
+foreach(port IN ITEMS 0 65536 +1234 0x1234)
+  execute_process(COMMAND "${SIM}" "${ROOT}" --local-endpoint "${port}"
+                  RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
+  if(NOT rc STREQUAL "2" OR NOT err MATCHES "^usage:")
+    message(FATAL_ERROR "host_sim_examples: FAIL (accepted invalid local endpoint port '${port}')")
+  endif()
+endforeach()

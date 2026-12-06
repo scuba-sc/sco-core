@@ -218,6 +218,9 @@ zero then means absent information.
 
 There are no C# wrappers for `sco.ipc` and `sco.net` yet (the C++ layer has `scosdk/ipc.hpp` and `scosdk/net.hpp`), and the layout test pins the tables the C# layer wraps, not those two.
 
+The [`sco.local_endpoint` 1.0](api-v1.md#scolocal_endpoint-10) host service
+also has no C# binding. It is available only through the native C/C++ SDK.
+
 ```csharp
 var store = new Storage();
 if (store.Open(this) == ScoResult.Ok)

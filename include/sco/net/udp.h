@@ -34,6 +34,9 @@ public:
 
     bool Send(const Endpoint& to, const uint8_t* data, size_t len) override;
     bool Receive(Endpoint* from, uint8_t* buf, size_t cap, size_t* len) override;
+    // At most one receive syscall; useful when even rejected inputs must count against a pump budget.
+    // A truncated datagram whose sender could not be read has a default (kNone) endpoint.
+    bool ReceiveOnce(Endpoint* from, uint8_t* buf, size_t cap, size_t* len);
 
     // true when a datagram is waiting (now or within ms), false on timeout or error.
     bool Wait(uint32_t ms);
@@ -44,8 +47,9 @@ public:
 
 private:
     static std::unique_ptr<Socket> OpenBound(uint16_t port, const Endpoint& bindEndpoint, std::string* why);
+    bool ReceiveImpl(Endpoint* from, uint8_t* buf, size_t cap, size_t* len, bool retry);
     Socket() = default;
-    uintptr_t fd_ = 0;
+    uintptr_t fd_ = UINTPTR_MAX;
     uint16_t  port_ = 0;
 };
 

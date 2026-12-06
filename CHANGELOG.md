@@ -15,6 +15,13 @@ What each change means for plugin authors and products built on sco-core. Consum
 Development line notes: [SDK 2.5.0](docs/releases/sdk-v2.5.0.md).
 ABI 1.x plugins may declare their minimum host minor; existing plugins retain their default.
 
+- **Optional `sco.local_endpoint` 1.0 (experimental).** Native C/C++ plugins can
+  exchange bounded UDP datagrams on an explicitly granted same-PC port without
+  owning a socket. Off by default; the host closes and discards queued data on
+  revoke, owner release or stop. Plugin ABI 1.1 and STAR Rules are unchanged.
+  See the [API and Rules adoption gates](docs/api-v1.md#scolocal_endpoint-10).
+  Not run in game.
+
 ## sdk-v2.4.1
 
 SDK 2.4.1 with game pack 0.8.1 for Star Citizen build 4.10.200.58746. Plugin ABI stays 1.1;

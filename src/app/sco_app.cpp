@@ -27,6 +27,7 @@
 #endif
 #include "sco/host.h"
 #include "sco/ipc.h"
+#include "sco/local_endpoint.h"
 #include "sco/log.h"
 #include "sco/net/session.h"
 #include "sco/runtime.h"
@@ -558,6 +559,11 @@ Result StartSubsystems(const Platform& pf, const sco::detail::StartupPublish* ca
     const Result ir = cap ? ipc::owned::Start({}, *cap) : ipc::Start();
     if (failed(ir)) return ir == Result::Ok ? Result::Unavailable : ir;
     if (ir != Result::Ok) Log("[app] sco.ipc not started: %s", ResultName(ir));
+    if (pf.localEndpoint) {
+        const Result lr = cap ? local_endpoint::owned::Start(*cap) : local_endpoint::Start();
+        if (failed(lr)) return lr == Result::Ok ? Result::Unavailable : lr;
+        if (lr != Result::Ok) Log("[app] sco.local_endpoint not started: %s", ResultName(lr));
+    }
     net::ServiceOptions networkOptions;
 #ifndef SCO_KERNEL_ONLY
     networkOptions.ownerReleased = game::private_session::ReleaseOwner;
@@ -915,6 +921,7 @@ void RetainFailedOwnedStartup(const std::shared_ptr<OwnedShutdown>& owner) noexc
     if (g_platform.shutdownOwner != owner) return;
     g_teardownFailed = true;
     sco::detail::SetRuntimeStopping(true);
+    if (g_platform.localEndpoint) local_endpoint::CloseAdmission();
     try {
         if (owner) caps::owned::InvalidateForOwner(owner, "signature host unavailable");
         else if (g_appPinnedRegistry) WithHostSignatureRegistry(g_appPinnedRegistry, RevokeCapabilities);
@@ -960,6 +967,7 @@ void Tick(uint32_t nowMs) {
         try { if (g_platform.hostService.tick(g_platform.hostService.context) != Result::Ok) Log("[app] host service tick failed"); }
         catch (...) { Log("[app] host service tick threw"); }
     }
+    if (g_platform.localEndpoint) local_endpoint::Tick();
     const Result r = GameThreadTick(nowMs);
     if (g_platform.shutdownOwner && sco::detail::RuntimeStopping()) {
         detail::RetainFailedOwnedStartup(g_platform.shutdownOwner);
@@ -986,6 +994,7 @@ static Result StopProcessRetained() {
     // leave, unjoined). The publisher, its service and the snapshot store stay in place: their
     // entries refuse through the runtime-stopping flag set below.
     g_diagnosticWorker.Signal();
+    if (g_platform.localEndpoint) local_endpoint::CloseAdmission();
 #ifndef SCO_KERNEL_ONLY
     game::private_session::Close();
 #endif
@@ -1018,6 +1027,7 @@ Result Stop() {
         }
     }
     g_stopping = true;   // recursive Stop from game.exit or unload is a no-op
+    if (g_platform.localEndpoint) local_endpoint::CloseAdmission();
     if (g_platform.shutdownOwner) {
         // The existing shutdown sequence invokes arbitrary subscribers, task
         // droppers and unload callbacks and destroys dependent state. It is not
@@ -1100,6 +1110,7 @@ Result Stop() {
     storage::Stop();
     net::Stop();   // leaves any session
     ipc::Stop();
+    if (g_platform.localEndpoint) local_endpoint::Stop();
     widgets::Stop();
     surfaces::Stop();
     ui::Stop();
