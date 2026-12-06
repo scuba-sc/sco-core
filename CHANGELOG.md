@@ -4,6 +4,16 @@ What each change means for plugin authors and for products built on sco-core (sc
 
 ## Unreleased
 
+### Added
+
+- **Platform 3 source development.** Develop a native ABI 2 plugin with the Rust author CLI
+  or generated C header, and verify selected extensions using a separate game-free host.
+  The incumbent ABI 1.1 SDK and CMake build remain separate. See the
+  [Platform 3 author guide](docs/platform-3.md).
+- **Synthetic qualification.** The Windows native pilot records installed-plugin scenarios
+  and typed outcomes. A separate opt-in Wasmtime inventory qualification does not add a
+  supported component route.
+
 ## sdk-v2.4.1
 
 SDK 2.4.1 with game pack 0.8.1 for Star Citizen build 4.10.200.58746. Plugin ABI stays 1.1;

@@ -101,6 +101,13 @@ MCP is static discovery by default; the opt-in development tools build and
 check plugins on this machine only, never a host or the game.
 Client-specific instructions live in the integration guide, not in this index.
 
+## Platform 3 and ABI 2 source development
+
+[Write and test a Platform 3 plugin](platform-3.md) with the Rust author CLI or the
+standalone C header. This source workspace sits beside, and does not replace, the
+published ABI 1.1 SDK. The guide links the ABI 2 contract and explains the limits of
+the native pilot and experimental component qualification.
+
 ## Maintainer — Build, contribute, release
 
 <!-- release-block:current-release -->
