@@ -554,13 +554,15 @@ fn managed_frames_reject_another_self_even_for_diagnostics_and_status_is_per_own
     k.turn(|| {
         let a = k.create_owner("a", &[], &[]).unwrap();
         let b = k.create_owner("b", &[], &[]).unwrap();
-        for (owner, status) in [(a, "loading"), (b, "idle"), (a, "ready")] {
+        for (owner, kind, status) in [
+            (a, abi::REPORT_STATUS, "loading"),
+            (b, abi::REPORT_DEGRADED, "missing optional interface"),
+            (a, abi::REPORT_DEGRADED, "optional interface not ready"),
+            (a, abi::REPORT_STATUS, "ready"),
+            (a, abi::REPORT_INFO, "observation"),
+        ] {
             let out = k.invoke_callback(owner, || unsafe {
-                ffi::TABLE.report.unwrap()(
-                    owner,
-                    abi::REPORT_STATUS,
-                    &abi::Bytes::new(status.as_bytes()),
-                )
+                ffi::TABLE.report.unwrap()(owner, kind, &abi::Bytes::new(status.as_bytes()))
             });
             assert_eq!(out.code, OK);
         }
@@ -568,9 +570,13 @@ fn managed_frames_reject_another_self_even_for_diagnostics_and_status_is_per_own
         assert_eq!(
             messages
                 .iter()
-                .map(|r| (r.owner, r.text.as_str()))
+                .map(|r| (r.owner, r.kind, r.text.as_str()))
                 .collect::<Vec<_>>(),
-            [(a, "ready"), (b, "idle")]
+            [
+                (a, abi::REPORT_STATUS, "ready"),
+                (b, abi::REPORT_DEGRADED, "missing optional interface"),
+                (a, abi::REPORT_INFO, "observation"),
+            ]
         );
         let out = k.invoke_callback(a, || {
             let mut data = abi::Out::probe();
@@ -592,6 +598,27 @@ fn managed_frames_reject_another_self_even_for_diagnostics_and_status_is_per_own
         assert_eq!(out.code, OK);
         retire(&k, a);
         retire(&k, b);
+        let replacement = k.create_owner("a", &[], &[]).unwrap();
+        assert_ne!(replacement, a);
+        assert!(k.reports().iter().all(|r| r.owner != replacement));
+        let outcome = k.invoke_callback(replacement, || unsafe {
+            let report = ffi::TABLE.report.unwrap();
+            assert_eq!(
+                report(replacement, abi::REPORT_STATUS, &abi::Bytes::new(&[0xff])),
+                BAD_ARGUMENT
+            );
+            report(replacement, abi::REPORT_STATUS, &abi::Bytes::new(b""))
+        });
+        assert_eq!(outcome.code, OK);
+        assert!(k
+            .reports()
+            .iter()
+            .any(|r| r.owner == replacement && r.kind == abi::REPORT_STATUS && r.text.is_empty()));
+        assert!(k
+            .reports()
+            .iter()
+            .any(|r| r.owner == a && r.kind == abi::REPORT_STATUS && r.text == "ready"));
+        retire(&k, replacement);
     })
     .unwrap();
 }

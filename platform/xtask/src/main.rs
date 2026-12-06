@@ -21,7 +21,7 @@ fn run() -> Result<(), String> {
     let mut cargo = Command::new(cargo_path());
     cargo.current_dir(&workspace);
     match args.as_slice() {
-        [command] if command == "workspace-baseline" => workspace_baseline(manifest_dir, &workspace),
+        [command] if command == "workspace-baseline" => python_task(manifest_dir, &workspace, "baseline.py", &[]),
         [command] if command == "header" => header(&workspace, false),
         [command, flag] if command == "header" && flag == "--check" => header(&workspace, true),
         [command] if command == "abi-layout" => successful(
@@ -29,19 +29,30 @@ fn run() -> Result<(), String> {
             "ABI 2 declaration witnesses",
         ),
         [command] if command == "architecture" => neutral_graph(&mut cargo),
-        _ => Err("usage: cargo xtask <workspace-baseline | header [--check] | abi-layout | architecture>".into()),
+        [command] if command == "native-author" => python_task(manifest_dir, &workspace, "native_author.py", &[]),
+        [command] if command == "inventory" => python_task(manifest_dir, &workspace, "inventory.py", &[]),
+        [command, flag] if command == "inventory" && flag == "--check" => {
+            python_task(manifest_dir, &workspace, "inventory.py", &["--check"])
+        }
+        _ => Err("usage: cargo xtask <workspace-baseline | header [--check] | abi-layout | architecture | inventory [--check] | native-author>".into()),
     }
 }
 
-fn workspace_baseline(manifest: &Path, workspace: &Path) -> Result<(), String> {
+fn python_task(
+    manifest: &Path,
+    workspace: &Path,
+    script: &str,
+    args: &[&str],
+) -> Result<(), String> {
     let python = env::var_os("PYTHON").unwrap_or_else(|| "python".into());
     let cargo = cargo_path();
     successful(
         Command::new(python)
             .current_dir(workspace)
-            .arg(manifest.join("src/workspace/baseline.py"))
-            .arg(cargo),
-        "workspace baseline",
+            .arg(manifest.join("src/workspace").join(script))
+            .arg(cargo)
+            .args(args),
+        script,
     )
 }
 
@@ -67,7 +78,13 @@ fn header(workspace: &Path, check: bool) -> Result<(), String> {
 }
 
 fn neutral_graph(cargo: &mut Command) -> Result<(), String> {
-    let leaves = ["sco-contracts", "sco-abi", "sco-provider-api", "sco-kernel"];
+    let leaves = [
+        "sco-contracts",
+        "sco-abi",
+        "sco-provider-api",
+        "sco-kernel",
+        "sco-sdk",
+    ];
     let mut args = vec![
         "tree",
         "--locked",

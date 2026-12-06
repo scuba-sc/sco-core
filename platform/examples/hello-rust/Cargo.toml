@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: GPL-3.0-only
+
+[package]
+name = "hello-rust"
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.99"
+license = "GPL-3.0-only"
+publish = false
+
+[lib]
+name = "hello_rust"
+crate-type = ["cdylib"]
+
+[dependencies]
+sco-sdk = { path = "../../crates/sco-sdk", version = "=3.0.0" }
+
+[profile.release]
+panic = "unwind"
+
+[workspace]
+resolver = "2"

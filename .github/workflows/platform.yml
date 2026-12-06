@@ -35,6 +35,7 @@ jobs:
         run: |
           cargo xtask header --check
           cargo xtask architecture
+          cargo xtask inventory --check
       - name: Format
         run: cargo fmt --all --check
       - name: Clippy
@@ -51,6 +52,8 @@ jobs:
           set CC=cl
           set CXX=cl
           cargo test --workspace --locked
+          if errorlevel 1 exit /b 1
+          cargo xtask native-author
       - name: Install dependency policy checker
         run: cargo +stable install cargo-deny --version 0.21.0 --locked
       - name: Dependency policy

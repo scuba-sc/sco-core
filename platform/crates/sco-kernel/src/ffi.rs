@@ -100,20 +100,18 @@ unsafe extern "C" fn report(owner: Handle, kind: u32, b: *const abi::Bytes) -> R
             return Err(BAD_ARGUMENT.into());
         }
         let text = unsafe { text(&*b, 4096) }?;
-        let status_index = if kind == abi::REPORT_STATUS {
-            o.status_index
-        } else {
-            None
-        };
+        let is_status = matches!(kind, abi::REPORT_STATUS | abi::REPORT_DEGRADED);
+        let status_index = if is_status { o.status_index } else { None };
         if kind == abi::REPORT_FAILURE_TEXT {
             context::detail(owner, text.into())?;
         } else if let Some(i) = status_index {
-            let current = &mut s.reports[i].text;
-            current.clear();
-            current.push_str(text);
+            let current = &mut s.reports[i];
+            current.kind = kind;
+            current.text.clear();
+            current.text.push_str(text);
         } else {
             let id = o.id.clone();
-            if kind == abi::REPORT_STATUS {
+            if is_status {
                 let index = s.reports.len();
                 s.owner_mut(owner)?.status_index = Some(index);
             }

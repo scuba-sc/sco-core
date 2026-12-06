@@ -10,13 +10,19 @@ yanked = "deny"
 [licenses]
 version = 2
 confidence-threshold = 0.93
-# No registry dependencies yet. Review each dependency's resolved licence before adding it.
+allow = ["Apache-2.0", "ISC", "MIT", "Unicode-3.0"]
 exceptions = [
     { allow = ["GPL-3.0-only"], crate = "sco-abi" },
+    { allow = ["GPL-3.0-only"], crate = "sco-cli" },
     { allow = ["GPL-3.0-only"], crate = "sco-contracts" },
+    { allow = ["GPL-3.0-only"], crate = "sco-host-headless" },
     { allow = ["GPL-3.0-only"], crate = "sco-kernel" },
+    { allow = ["GPL-3.0-only"], crate = "sco-package" },
+    { allow = ["GPL-3.0-only"], crate = "sco-plugin-native" },
+    { allow = ["GPL-3.0-only"], crate = "sco-project" },
     { allow = ["GPL-3.0-only"], crate = "sco-provider-api" },
     { allow = ["GPL-3.0-only"], crate = "sco-runtime" },
+    { allow = ["GPL-3.0-only"], crate = "sco-sdk" },
     { allow = ["GPL-3.0-only"], crate = "xtask" },
 ]
 

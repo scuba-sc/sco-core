@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: GPL-3.0-only
+use sco_sdk::{{{ERROR_IMPORT}}Host, Plugin, Report, Result, export_plugin};
+{{INVENTORY_IMPORT}}
+#[derive(Default)]
+struct Starter;
+
+impl Plugin for Starter {
+    fn activate(&mut self, host: &Host<'_>) -> Result<()> {
+{{SERVICE_BODY}}        host.report(Report::Status, "{{STATUS}}")
+    }
+}
+
+export_plugin!(id = "{{ID}}", plugin = Starter);
