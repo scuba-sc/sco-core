@@ -99,7 +99,9 @@ def main():
         with staged.open("rb") as artifact:
             expected_digest = hashlib.file_digest(artifact, "sha256").hexdigest()
         sdk, = [package for package in metadata["packages"] if package["name"] == "sco-sdk"]
-        require(Path(sdk["manifest_path"]).resolve().is_relative_to(relocated), "relocated author borrowed the source SDK")
+        actual_sdk = Path(sdk["manifest_path"]).resolve(strict=True)
+        relocated_sdk = (relocated / "sco-sdk-source/sco-sdk/Cargo.toml").resolve(strict=True)
+        require(actual_sdk == relocated_sdk, "Cargo resolved an SDK outside the relocated source kit")
         action(bins["sco"], "check", relocated, sdk_env, "static-checked", "--built")
         report = scratch / "host-report.json"
         action(bins["sco"], "test", relocated, sdk_env, "synthetic-observed", "--host", bins["sco-host"], "--report", report)
