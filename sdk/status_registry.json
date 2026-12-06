@@ -131,6 +131,17 @@
       ]
     },
     {
+      "id": "game.entities.lifecycle",
+      "kind": "service",
+      "service": "game.entities.lifecycle",
+      "header": "include/sc_entities_lifecycle.h",
+      "version": "1.0",
+      "stability": "experimental",
+      "capabilities": [
+        {"name": null, "display": "no capability of its own: query the service and check each result", "methods": ["observe_owned", "request_remove", "status", "release_receipt"], "default": "none", "evidence_level": "synthetic_only", "evidence": "Synthetic lifecycle and ABI fixtures. Native uses the existing game.entities ownership, reads and removal, with no affirmative deletion witness; CONFIRMED is synthetic only. Not run in game.", "evidence_source": "docs/game-services.md"}
+      ]
+    },
+    {
       "id": "game.events",
       "kind": "event_bus",
       "service": "game.*",
@@ -402,10 +413,10 @@
       "kind": "service",
       "service": "game.spatial",
       "header": "include/sc_game_spatial.h",
-      "version": "1.0",
+      "version": "1.1",
       "stability": "experimental",
       "capabilities": [
-        {"name": null, "display": "no capability of its own: full-pose conversion and copied observed zones", "methods": [], "default": "none", "evidence_level": "synthetic_only", "evidence": "Synthetic fixtures only; not verified on Windows. Not run in game.", "evidence_source": "docs/game-services.md"}
+        {"name": null, "display": "no capability of its own: frame conversion, copied zones and coherent pose reads", "methods": ["pose_to_zone", "zone_record", "find_zone", "list_zones", "read_local_actor_pose", "read_entity_pose"], "default": "none", "evidence_level": "synthetic_only", "evidence": "Synthetic spatial and ABI fixtures. The native 1.1 tail supplies no coherent pose: the existing separate engine reads cannot prove one. Not run in game.", "evidence_source": "docs/game-services.md"}
       ]
     },
     {

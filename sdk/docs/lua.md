@@ -3,7 +3,7 @@
 A Lua plugin is a folder with `plugin.ini` (`kind = lua`, `entry = main.lua`) and its scripts. sc-offline's bundled `sco-lua` runtime runs the entry script once at load, in a sandbox. The script registers commands and subscribes to events; those callbacks run on the game thread.
 
 <!-- release-block:current-release-brief -->
-SDK **2.5.0** (candidate 1 designated for testing) uses Star Citizen game pack **0.8.1** (checked against Star Citizen
+SDK **2.5.0** (candidate 1 designated for testing) uses Star Citizen game pack **0.9.0** (checked against Star Citizen
 Alpha 4.10.3, build 4.10.200.58746; see [game builds](../../docs/game/builds.md)) and plugin ABI **1.1**.
 If published, the [`sdk-v2.5.0-rc.1` release page](https://github.com/scuba-sc/sco-core/releases/tag/sdk-v2.5.0-rc.1) has the archives and their digests.
 The [release notes](../../docs/releases/sdk-v2.5.0.md) list what changed.

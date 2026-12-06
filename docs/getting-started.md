@@ -4,7 +4,7 @@ This page takes you from a published SDK archive to a checked, renamed C plugin
 and a Windows deployment. You do not need a sco-core checkout.
 
 <!-- release-block:current-release-brief -->
-SDK **2.5.0** (candidate 1 designated for testing) uses Star Citizen game pack **0.8.1** (checked against Star Citizen
+SDK **2.5.0** (candidate 1 designated for testing) uses Star Citizen game pack **0.9.0** (checked against Star Citizen
 Alpha 4.10.3, build 4.10.200.58746; see [game builds](../docs/game/builds.md)) and plugin ABI **1.1**.
 If published, the [`sdk-v2.5.0-rc.1` release page](https://github.com/scuba-sc/sco-core/releases/tag/sdk-v2.5.0-rc.1) has the archives and their digests.
 The [release notes](../docs/releases/sdk-v2.5.0.md) list what changed.
@@ -46,7 +46,7 @@ catalogue.
 | --- | --- |
 | `sco-sdk-core-2.5.0.zip` | You need the neutral ABI, host services, native template and generic examples. |
 | `sco-sdk-2.5.0.zip` | You also need Star Citizen service headers, DataCore or game data-pack examples: core plus the game extension in one archive, with the MCP discovery catalogue. |
-| `sco-sdk-game-sc-0.8.1.zip` | Optional extension over its **exact matching** core archive (`sco-sdk-core-2.5.0.zip`), not a standalone SDK. Check `COMPATIBILITY.json.game-sc` and the required base digest before composing; equal version strings are insufficient. See [archive composition](../sdk/README.md#zips). |
+| `sco-sdk-game-sc-0.9.0.zip` | Optional extension over its **exact matching** core archive (`sco-sdk-core-2.5.0.zip`), not a standalone SDK. Check `COMPATIBILITY.json.game-sc` and the required base digest before composing; equal version strings are insufficient. See [archive composition](../sdk/README.md#zips). |
 | `sco-sdk-core-source-2.5.0.zip` | You are embedding or building the host kernel, not following the plugin template path. See [source-kit instructions](../sdk/README.md#build-the-kernel-source-kit). Do not overlay it with a plugin SDK. |
 | `sco-sdk-host-source-sc-2.5.0.zip` | You are building the Star Citizen host source standalone, not a plugin. See the [host-source guide](../docs/host-source-sc.md). Do not overlay it with a plugin SDK. |
 <!-- /release-block:archives -->

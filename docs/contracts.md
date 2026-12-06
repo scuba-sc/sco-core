@@ -14,8 +14,8 @@ no service tables and are excluded. Callback contracts are included with the met
 that registers or invokes them. This scope is not a claim to cover every exported
 symbol in a built binary.
 
-The mechanically enumerated inventory is **232 table methods across 49 C table
-representations, plus 3 plugin entrypoints: 235 method rows**. Multiple minor-version
+The mechanically enumerated inventory is **238 table methods across 50 C table
+representations, plus 3 plugin entrypoints: 241 method rows**. Multiple minor-version
 representations can describe one service. The inventory below is the checklist;
 each method has exactly one row in its table's section, in header field order.
 
@@ -133,7 +133,7 @@ specified in the [lifetime audit](design/service-table-lifetime.md).
 | `sc_relocation_v1` | 3 | 32 | 1.1 |
 | `sc_relocation_v1_1` | 4 | 40 | 1.1 |
 | `sc_spatial_v1` | 6 | 56 | 1.0 |
-| `sc_game_spatial_v1` | 4 | 40 | 1.0 |
+| `sc_game_spatial_v1` | 6 | 56 | 1.1 |
 | `sc_spawn_service_v1` | 7 | 64 | 1.2 |
 | `sc_actors_v1` | 6 | 56 | 1.1 |
 | `sc_vehicles_v1` | 7 | 64 | 1.0 |
@@ -162,6 +162,7 @@ specified in the [lifetime audit](design/service-table-lifetime.md).
 | `sc_world_control_v1` | 5 | 48 | 1.1 |
 | `sc_audio_v1` | 4 | 40 | 1.1 |
 | `sc_entities_v1` | 15 | 128 | 1.2 |
+| `sc_entities_lifecycle_v1` | 4 | 40 | 1.0 |
 | `sc_prefabs_v1` | 1 | 16 | 1.0 |
 | `sc_owned_v1` | 6 | 56 | 1.0 |
 | Native plugin entrypoints | 3 | `sco_plugin_info`: 32 | API 1.1 |
@@ -737,6 +738,32 @@ Failure-output guarantees differ per method; do not assume all outputs unchanged
 | `sc_entities_v1.find_by_name` | `size >= 120`; 1.2 | `sco_result (*find_by_name)(const char* name, uint64_t* out_entity_id);`<br>Debug-grade ASCII case-insensitive entity name lookup; ambiguous matches FAILED, missing NOT_FOUND, output zero on failure. | Caller-owned copied outputs; host session identities only, no native pointers or allocation across ABI. | Game thread only. | OK copied observation; BAD_ARG invalid name/kind/output/capacity; WRONG_THREAD; NOT_FOUND stale epoch or absent item; FAILED malformed/ambiguous provider; UNAVAILABLE unbound/stopped. Known output prefix zeroed on failure, size/tail preserved. | No retained plugin resource. Stop invalidates admission and epochs; requery session/streaming observations before use. |
 | `sc_entities_v1.component` | `size >= 128`; 1.2 | `sco_result (*component)(uint64_t entity_id, uint32_t kind, sc_entity_component_record* out);`<br>Copy validated ACTOR or INVENTORY component presence for a streamed entity with generation; no arbitrary payload, address or persistent component token. | Caller-owned copied outputs; host session identities only, no native pointers or allocation across ABI. | Game thread only. | OK copied observation; BAD_ARG invalid name/kind/output/capacity; WRONG_THREAD; NOT_FOUND stale epoch or absent item; FAILED malformed/ambiguous provider; UNAVAILABLE unbound/stopped. Known output prefix zeroed on failure, size/tail preserved. | No retained plugin resource. Stop invalidates admission and epochs; requery session/streaming observations before use. |
 
+## game.entities.lifecycle: `sc_entities_lifecycle_v1`
+
+Source: [`sc_entities_lifecycle.h`](../include/sc_entities_lifecycle.h),
+[C ABI pin](../tests/abi_entity_lifecycle.c), [synthetic fixture](../tests/test_entity_lifecycle.cpp).
+This separate 40-byte table has no capability of its own. Query it and check each
+call's result. Only the caller's eligible `game.entities.spawn` ledger entries
+are covered, not `spawn_as`, game.owned retained placements, prefabs, NPCs or
+player vehicles. Native C and the C++ [`EntitiesLifecycle`](../include/scosdk/game/entities_lifecycle.hpp)
+wrapper are supported; C# and Lua are not.
+
+The 24-byte observation contains `size`, 32-bit `state`, `entity_id` and `generation`.
+`PENDING` (1) means not yet observed streaming in, `STREAMED` (2) means present at
+the read, `RETIRED` (3) means cleanup was accepted and is still pending,
+`CONFIRMED` (4) requires positive proof of removal of the same generation,
+and `UNKNOWN` (5) means the read or outcome is inconclusive. The native provider
+has no positive deletion witness. Do not infer deletion from liveness, stream-out,
+or acceptance. Affirmative removal is covered only by the synthetic fixture.
+Not run in game.
+
+| Method | Size / since | Inputs, outputs and buffer contract | Ownership / allocation | Thread / reentrancy | Errors / absent capability | Cancellation / cleanup |
+|---|---|---|---|---|---|---|
+| `sc_entities_lifecycle_v1.observe_owned` | `size >= 16`; 1.0 | `sco_result (*observe_owned)(sco_plugin* self, uint64_t entity_id, sc_entity_lifecycle_observation* out);`<br>Observe an eligible owned spawn and copy its state, ID and opaque nonzero generation. Repeat observation keeps the generation while its receipt lives. Caller sets the record size to at least 24; size and unknown tail are preserved. No output writes on failure. | Only caller-owned game.entities spawns and receipts. Limits: 1024 receipts total, 128 per owner. Caller owns copied buffers; no retained buffers or engine pointers. | Game thread only with live self; non-reentrant; no callbacks. | SCO_OK copies the record; SCO_BAD_ARG invalid self, ID or output; SCO_WRONG_THREAD; SCO_NOT_FOUND no matching ownership; SCO_UNAVAILABLE provider unavailable; SCO_TOO_MANY receipt budget exhausted. | Release an unneeded receipt; unload drops observer receipts. Neither action cancels accepted cleanup. |
+| `sc_entities_lifecycle_v1.request_remove` | `size >= 24`; 1.0 | `sco_result (*request_remove)(sco_plugin* self, uint64_t entity_id, uint64_t generation);`<br>Admit host cleanup for the matching owned generation and revoke the caller's mutation authority. Duplicate accepted requests are idempotent while the receipt exists. Admission is not completion. | Only caller-owned game.entities spawns and receipts. Limits: 1024 receipts total, 128 per owner. Caller owns copied buffers; no retained buffers or engine pointers. | Game thread only with live self; non-reentrant; no callbacks. | SCO_OK accepted or already accepted; SCO_BAD_ARG invalid self, ID or generation; SCO_WRONG_THREAD; SCO_NOT_FOUND no matching ownership or receipt; SCO_UNAVAILABLE provider unavailable; SCO_TOO_MANY queue full without changing ownership. | Accepted work survives receipt drop or ordinary plugin unload while the host runs. Shutdown does not promise more ticks. No cancellation. |
+| `sc_entities_lifecycle_v1.status` | `size >= 32`; 1.0 | `sco_result (*status)(sco_plugin* self, uint64_t entity_id, uint64_t generation, sc_entity_lifecycle_observation* out);`<br>Copy only the caller's matching receipt. Keep, prune or removal through another entry point makes the state UNKNOWN, not CONFIRMED. Caller sets the record size to at least 24; size and unknown tail are preserved. No output writes on failure. | Only caller-owned game.entities spawns and receipts. Limits: 1024 receipts total, 128 per owner. Caller owns copied buffers; no retained buffers or engine pointers. | Game thread only with live self; non-reentrant; no callbacks. | SCO_OK copies the state: PENDING, STREAMED, RETIRED, CONFIRMED or UNKNOWN. Native never returns CONFIRMED. SCO_BAD_ARG invalid self, ID, generation or output; SCO_WRONG_THREAD; SCO_NOT_FOUND no matching receipt; SCO_UNAVAILABLE provider unavailable. | Polling does not restart or cancel cleanup. Drop an unneeded receipt with release_receipt. |
+| `sc_entities_lifecycle_v1.release_receipt` | `size >= 40`; 1.0 | `sco_result (*release_receipt)(sco_plugin* self, uint64_t entity_id, uint64_t generation);`<br>Drop only the caller's matching receipt, without changing ownership or cancelling accepted work. Later observations cannot reuse that generation within the host process. | Only caller-owned game.entities spawns and receipts. Limits: 1024 receipts total, 128 per owner. Caller owns copied buffers; no retained buffers or engine pointers. | Game thread only with live self; non-reentrant; no callbacks. | SCO_OK receipt dropped; SCO_BAD_ARG invalid self, ID or generation; SCO_WRONG_THREAD; SCO_NOT_FOUND no matching receipt; SCO_UNAVAILABLE provider unavailable. | Frees observation capacity only. Ordinary unload drops the owner's receipts; accepted cleanup stays with the host while it runs. |
+
 ## game.prefabs: `sc_prefabs_v1`
 
 Independent table over the existing entity spawner, mover and delayed despawn.
@@ -817,8 +844,9 @@ Source: [`sc_game_spatial.h`](../include/sc_game_spatial.h),
 [layout/C route](../tests/abi_game_spatial.c),
 [synthetic fixture](../tests/test_game_spatial.cpp).
 
-Separate 1.0 table; `teleport.spatial` remains frozen. Native C and raw C++ only;
-C# and Lua unsupported. This is bounded **observation**, not a global memory dump,
+Separate 1.1 table with a frozen 40-byte 1.0 prefix; `teleport.spatial` remains
+frozen. Native C and the C++ [`Spatial`](../include/scosdk/game/spatial.hpp) wrapper
+are supported; C# and Lua are not. This is bounded **observation**, not a global memory dump,
 exhaustive streamed-zone scanner or unloaded-destination catalogue. Player ancestry
 is copied each tick; explicit ID observations and full-pose queries can add complete
 readable chains. The strict provider refuses skipped, mirrored, truncated, cyclic
@@ -837,12 +865,23 @@ paging after refusal and never persist epoch validity across sessions. Synchrono
 no callbacks, no ownership mutation or inputs retained. Native service-table fault
 containment is not certified. Not verified on Windows. Not run in game.
 
+The two 1.1 reads return a fixed `uint32_t` result, not the prefix's Boolean
+success flag: `SC_GAME_SPATIAL_OK` = 0, `ABSENT` = 1, `REFUSED` = 2, `EXPIRED` = 3
+(all with the same prefix). A successful 88-byte `sc_game_pose_observation` copies
+the epoch, zone and root IDs, and position in metres and quaternion x/y/z/w in
+that zone's frame. The host preserves the caller's `size` and zeroes `_pad`. Epoch
+0 selects the current observation epoch, not a cached pose; an epoch never freezes
+a pose. The native 1.1 tail rejects coherent pose reads: independent engine
+getters cannot prove one coherent sample. Coherent success is synthetic only.
+
 | Method | Size / since | Inputs, outputs and buffer contract | Ownership / allocation | Thread / reentrancy | Errors / absent capability | Cancellation / cleanup |
 |---|---|---|---|---|---|---|
 | `sc_game_spatial_v1.pose_to_zone` | `size >= 16`; 1.0 | `int (*pose_to_zone)(uint64_t from, uint64_t to, const double pos[3], const double rot_xyzw[4], double out_pos[3], double out_rot_xyzw[4]);`<br>Convert finite position (metres) and nonzero quaternion x/y/z/w between complete readable rigid zone frames, normalizing rotation; world frame is 0. Position conversion stops at the common ancestor. Outputs may alias corresponding inputs; output arrays must not overlap. Null/nonfinite input or norm below 1e-12 refuses. Outputs unchanged on 0. | Caller-owned copied records/buffers; opaque session IDs and epoch tokens, never pointers. Fixed 256-record storage; bounded temporary trees may allocate. No retained caller inputs or allocation transfer. | Game thread only; non-reentrant; no callbacks. | 1 success; 0 invalid input, wrong thread, missing readiness, unreadable/unstreamed/incomplete ancestry, expired epoch, ambiguous name or quota refusal. All outputs unchanged on 0. | Synchronous read; no cancellation. Stop clears observations and expires epochs. Table lives until plugins unload; no calls after shutdown admission. |
 | `sc_game_spatial_v1.zone_record` | `size >= 24`; 1.0 | `int (*zone_record)(uint64_t zone_id, sc_game_zone* out);`<br>Observe one nonzero streamed zone ID and its complete ancestry, then copy a size-prefixed 144-byte record. out->size must be at least sizeof(sc_game_zone); preserve size and unknown caller tail. parent_id is direct parent; root_id is the observed outermost zone, not a certified system. system_id remains 0 with SYSTEM_UNKNOWN. Full 95-byte copied names conservatively set NAME_TRUNCATED. Outputs unchanged on 0. | Caller-owned copied records/buffers; opaque session IDs and epoch tokens, never pointers. Fixed 256-record storage; bounded temporary trees may allocate. No retained caller inputs or allocation transfer. | Game thread only; non-reentrant; no callbacks. | 1 success; 0 invalid input, wrong thread, missing readiness, unreadable/unstreamed/incomplete ancestry, expired epoch, ambiguous name or quota refusal. All outputs unchanged on 0. | Synchronous read; no cancellation. Stop clears observations and expires epochs. Table lives until plugins unload; no calls after shutdown admission. |
 | `sc_game_spatial_v1.find_zone` | `size >= 32`; 1.0 | `int (*find_zone)(const char* name, sc_game_zone* out);`<br>Exact case-sensitive nonempty name of at most 95 bytes; copy the unique observed match only. Ambiguous, absent or possibly truncated names refuse. Does not discover unseen zones. out->size must be at least sizeof(sc_game_zone); preserve size and unknown caller tail. Outputs unchanged on 0. | Caller-owned copied records/buffers; opaque session IDs and epoch tokens, never pointers. Fixed 256-record storage; bounded temporary trees may allocate. No retained caller inputs or allocation transfer. | Game thread only; non-reentrant; no callbacks. | 1 success; 0 invalid input, wrong thread, missing readiness, unreadable/unstreamed/incomplete ancestry, expired epoch, ambiguous name or quota refusal. All outputs unchanged on 0. | Synchronous read; no cancellation. Stop clears observations and expires epochs. Table lives until plugins unload; no calls after shutdown admission. |
 | `sc_game_spatial_v1.list_zones` | `size >= 40`; 1.0 | `int (*list_zones)(uint64_t epoch, uint32_t offset, sc_game_zone* out, uint32_t stride, uint32_t cap, uint32_t* out_count, uint32_t* out_more, uint64_t* out_epoch);`<br>Copied page sorted by zone ID from at most 256 explicitly observed zones, never exhaustive world discovery. epoch=0 selects current set; nonzero epoch must match. Tick refresh, additions/changes, invalidation and stop expire epochs. cap at most 64; stride is aligned to 8 bytes and in [144,4096]; every offered slot has size at least 144. cap=0 allows NULL out and counts remaining entries. offset may equal total. out_count is copied elements; out_more is remaining after this page; out_epoch pins later pages. Validate all slots before writing; preserve caller size and unknown tails. Outputs unchanged on 0. | Caller-owned copied records/buffers; opaque session IDs and epoch tokens, never pointers. Fixed 256-record storage; bounded temporary trees may allocate. No retained caller inputs or allocation transfer. | Game thread only; non-reentrant; no callbacks. | 1 success; 0 invalid input, wrong thread, missing readiness, unreadable/unstreamed/incomplete ancestry, expired epoch, ambiguous name or quota refusal. All outputs unchanged on 0. | Synchronous read; no cancellation. Stop clears observations and expires epochs. Table lives until plugins unload; no calls after shutdown admission. |
+| `sc_game_spatial_v1.read_local_actor_pose` | `size >= 48`; 1.1 | `sc_game_spatial_result (*read_local_actor_pose)(uint64_t epoch, sc_game_pose_observation* out);`<br>Read one fresh coherent local-actor pose and its complete zone ancestry. Epoch 0 selects the current epoch; nonzero must match. The caller sets record size to at least 88; success zeroes _pad and preserves size and unknown tail. No bytes change on failure. | Caller-owned copy; opaque session IDs and epochs, no engine pointers or retained caller storage. | Game thread only; non-reentrant; no callbacks. | SC_GAME_SPATIAL_OK copied; ABSENT local actor not spawned; REFUSED invalid input, wrong thread or no trustworthy coherent observation; EXPIRED stale nonzero epoch. The native tail refuses coherent pose reads. | Synchronous read; no cancellation. An epoch does not freeze poses and expires on tick refresh, set change, invalidation or stop. |
+| `sc_game_spatial_v1.read_entity_pose` | `size >= 56`; 1.1 | `sc_game_spatial_result (*read_entity_pose)(uint64_t entity_id, uint64_t epoch, sc_game_pose_observation* out);`<br>Read one fresh coherent pose and complete zone ancestry for a nonzero streamed entity ID. Epoch 0 selects the current epoch; nonzero must match. The caller sets record size to at least 88; success zeroes _pad and preserves size and unknown tail. No bytes change on failure. | Caller-owned copy; opaque session IDs and epochs, no engine pointers or retained caller storage. | Game thread only; non-reentrant; no callbacks. | SC_GAME_SPATIAL_OK copied; ABSENT entity not streamed; REFUSED invalid input, wrong thread or no trustworthy coherent observation; EXPIRED stale nonzero epoch. The native tail refuses coherent pose reads. | Synchronous read; no cancellation. An epoch does not freeze poses and expires on tick refresh, set change, invalidation or stop. |
 
 ## game.loadout: `sc_loadout_v1`
 

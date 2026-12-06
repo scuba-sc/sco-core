@@ -3,7 +3,7 @@
 You ask an AI agent to scaffold a plugin, validate its manifest and widgets, and check it, with the SDK's local MCP server supplying the contract facts. The tutorial works from the downloaded SDK kit and needs no other repository. It ends with a plugin folder that passes the SDK's checker.
 
 <!-- release-block:current-release-brief -->
-SDK **2.5.0** (candidate 1 designated for testing) uses Star Citizen game pack **0.8.1** (checked against Star Citizen
+SDK **2.5.0** (candidate 1 designated for testing) uses Star Citizen game pack **0.9.0** (checked against Star Citizen
 Alpha 4.10.3, build 4.10.200.58746; see [game builds](../docs/game/builds.md)) and plugin ABI **1.1**.
 If published, the [`sdk-v2.5.0-rc.1` release page](https://github.com/scuba-sc/sco-core/releases/tag/sdk-v2.5.0-rc.1) has the archives and their digests.
 The [release notes](../docs/releases/sdk-v2.5.0.md) list what changed.

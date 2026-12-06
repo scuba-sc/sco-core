@@ -20,6 +20,7 @@ Plugins are native DLLs and run with the game's full rights. Only install plugin
 - [Services (1.1)](#services-11)
 - [Host-owned services](#host-owned-services), including [`sco.settings` 1.0](#scosettings-10) and [Host commands](#host-commands)
 - [Game pack services](#game-pack-services): [`teleport.spatial`](#teleportspatial-10-game-pack), [`spawn.entities`](#spawnentities-12-game-pack), [`game.actors`](#gameactors-11-game-pack), [`game.vehicles`](#gamevehicles-10-game-pack), [`game.creative`](#gamecreative-10-game-pack), [`game.world`](#gameworld-11-game-pack), [spatial and relocation](#spatial-and-relocation-tables-game-pack), [`game.*` events](#game-events-game-pack), [prefabs, world control and owned removal](#prefabs-world-control-and-owned-removal), [`game.entities`](#gameentities-12-game-pack), [`game.gamerules`](#gamegamerules-10-game-pack), [`game.build`](#gamebuild-10-game-pack), [`game.inventory`](#gameinventory-10-game-pack), [`game.loadout`](#gameloadout-13-game-pack)
+  - [Owned entity lifecycle](#gameentitieslifecycle-10-game-pack)
 - [Raw handlers (1.1)](#raw-handlers-11)
 - [Threading](#threading)
 - [Compatibility](#compatibility)
@@ -355,11 +356,12 @@ These are contracts for services the Star Citizen game pack may publish under th
 
 **Current HOLD:** production native game-service startup is unavailable. `app::Start` with `Platform::gameServices` and public `game::services::Start()` refuse before mutation, so the contracts below are not published in production.
 
-Not run in game. [Game capability status](game/status.md) lists every `game.*` table and, per capability, what is on by default and how far it has been checked. On a host without the game pack, or a game build whose rows don't resolve, `query_service` answers `SCO_NOT_FOUND` or a function answers `SCO_UNAVAILABLE`.
+Not run in game. [Game capability status](game/status.md) lists every `game.*` table and its evidence. If a table is not published, `query_service` answers `SCO_NOT_FOUND`. A published method can still refuse independently; check its contract for the result it returns.
 
 | Service | Version | Header | Pin | Capabilities |
 |---|---|---|---|---|
 | `teleport.spatial` | 1.0 | [`sc_spatial.h`](../include/sc_spatial.h) | `abi_spatial.c` | the product's `teleport` |
+| `game.spatial` | 1.1 | [`sc_game_spatial.h`](../include/sc_game_spatial.h) | `abi_game_spatial.c` | no independent capability; native 1.1 pose reads refuse |
 | `spawn.entities` | 1.2 | [`sc_spawn.h`](../include/sc_spawn.h) | `abi_spawn.c` | the product's `spawn.ship` |
 | `game.actors` | 1.1 | [`sc_actors.h`](../include/sc_actors.h) | `abi_game_actors.c` | `game.actors.local_player`, `.spawn_npc`, `.despawn`, `.health`, `.state` (off) |
 | `game.vehicles` | 1.0 | [`sc_vehicles.h`](../include/sc_vehicles.h) | `abi_game_vehicles.c` | `game.vehicles.seats`, `.seat`, `.flight_ready` |
@@ -368,6 +370,7 @@ Not run in game. [Game capability status](game/status.md) lists every `game.*` t
 | `game.owned` | 1.0 | [`sc_owned.h`](../include/sc_owned.h) | `abi_game_owned.c` | existing entity/actor removal and seat reads |
 | `game.world` | 1.1 | [`sc_world.h`](../include/sc_world.h) | `abi_game_world.c` | `game.world.raycast`, `.camera`, `.free_camera_flag` (off) |
 | `game.entities` | 1.2 | [`sc_entities.h`](../include/sc_entities.h) | `abi_game_entities.c` | `game.entities.transform`, `.spawn`, `.class_of`, `.query_radius` (off), `.watch` (off), `.lookup` (off) |
+| `game.entities.lifecycle` | 1.0 | [`sc_entities_lifecycle.h`](../include/sc_entities_lifecycle.h) | `abi_entity_lifecycle.c` | no independent capability; query the table and check each result |
 | `game.loadout` | 1.3 | [`sc_loadout.h`](../include/sc_loadout.h) | `abi_game_loadout.c` | `game.loadout.apply`, `.weapons`, `.async`, `.outfit` (all off); no production table under the current HOLD |
 | `game.*` events | bus | [`sc_game_events.h`](../include/sc_game_events.h) | `abi_game_events.c` | `game.events.player_spawned`, `.player_died`, `.actor_died`, `.zone_changed`, `.mission_changed`, `.vehicle_seat` (off), `.loadout_respawn_completed` (off) |
 
@@ -543,11 +546,30 @@ On the first cast the game pack compares a live entity's vtable slots `0x208` an
 
 ### Spatial and relocation tables (game pack)
 
-[`game.spatial` 1.0](../include/sc_game_spatial.h) converts full positions and quaternions between zones. It also copies bounded observed-zone metadata, finds a zone by exact unique observed name and pages through zones pinned to an epoch ([contract](contracts.md)). System identity is unknown: the observed root is not a system.
+[`game.spatial` 1.1](../include/sc_game_spatial.h) keeps its 40-byte 1.0 prefix
+for full position/quaternion conversion, bounded observed-zone metadata, exact
+unique name lookup and epoch-pinned pages. Root is not a star system.
+
+The 56-byte 1.1 table appends `read_local_actor_pose(epoch, out)` and
+`read_entity_pose(entity_id, epoch, out)`. Query `SC_GAME_SPATIAL_VERSION_1_1`
+when both new methods are required, and check each full member extent and pointer.
+The C++ [`Spatial`](../include/scosdk/game/spatial.hpp) wrapper opens the 1.0
+minimum and refuses missing tail calls. C# and Lua are unsupported.
+
+Set `sc_game_pose_observation.size` before calling. A successful 88-byte record
+contains the epoch, zone ID, observed root ID, zone-local metres and a quaternion
+in x/y/z/w order. Epoch 0 asks for a fresh sample in the current epoch; an exact
+nonzero epoch does not freeze pose values. The fixed 32-bit results are
+`SC_GAME_SPATIAL_OK` (0), `SC_GAME_SPATIAL_ABSENT` (1, target not present),
+`SC_GAME_SPATIAL_REFUSED` (2, bad input or no trustworthy sample) and
+`SC_GAME_SPATIAL_EXPIRED` (3, stale epoch). Non-OK leaves the output untouched.
+The native tail refuses to combine independent game reads into a supposed
+coherent pose; success is synthetic only. See the [contract](contracts.md#gamespatial-sc_game_spatial_v1).
 
 [`game.relocation`](../include/sc_relocation.h) takes owner-scoped request, cancel and status calls and completes them with streaming in mind. The game pack's provider is fail-closed: the capability is on only while the host certifies offline admission and the engine rows resolve ([details](game-services.md#relocation-gamerelocation-10)). Version 1.1 adds position requests under the capability `game.relocation.position` (off by default).
 
-Both are game-pack tables for native C and raw C++ callers; check the size, the full member extent and null pointers. The frozen base ABI and `teleport.spatial` 1.0 are unchanged.
+Relocation is available to native C and raw C++ callers. The frozen base ABI
+and `teleport.spatial` 1.0 are unchanged by either service.
 
 ### `game.*` events (game pack)
 
@@ -630,6 +652,33 @@ if (api->size >= offsetof(sco_api, query_service) + sizeof(api->query_service) &
 ```
 
 Rows are in [entities rows](game/entities.md). Wrappers: C++ [`scosdk/game/entities.hpp`](../include/scosdk/game/entities.hpp), C# `Sco.Sdk.Game.Entities`, Lua `sco.game.entities` (read-only: `alive`, `class_of`, `get_transform`).
+
+### `game.entities.lifecycle` 1.0 (game pack)
+
+Query the service from [`sc_entities_lifecycle.h`](../include/sc_entities_lifecycle.h)
+with `SC_ENTITIES_LIFECYCLE_NAME` and `SC_ENTITIES_LIFECYCLE_VERSION_1_0`. The
+table is 40 bytes ([ABI pin](../tests/abi_entity_lifecycle.c)); check the extent
+and non-null pointer of each member. There is no independent `has()` bit.
+The C++ [`EntitiesLifecycle`](../include/scosdk/game/entities_lifecycle.hpp)
+wrapper guards the slots. No C# or Lua bindings.
+
+On the game thread, pass your live `self` and an ID from your own
+`game.entities.spawn` to `observe_owned`. Set the 24-byte
+`sc_entity_lifecycle_observation.size` before either copied read. Use the returned
+opaque nonzero generation with `request_remove`, `status` or `release_receipt`.
+The service does not cover `spawn_as`, game.owned retained placements, prefabs,
+NPCs or player vehicles.
+
+`SCO_OK` from `request_remove` means the host accepted cleanup and your mutation
+authority ended. Duplicate accepted requests do not enqueue another removal
+while the receipt exists. A full queue leaves ownership unchanged. `status` is
+owner-only and distinguishes a spawn not yet seen (`PENDING`), a currently
+streamed entity (`STREAMED`), cleanup in progress (`RETIRED`), positive deletion
+proof (`CONFIRMED`) and inconclusive observations (`UNKNOWN`). Native does not
+report `CONFIRMED`; neither stream-out nor legacy liveness proves deletion.
+Dropping the receipt or unloading the observer does not cancel accepted cleanup.
+Host shutdown does not promise further ticks. No in-game run.
+See the [contract](contracts.md#gameentitieslifecycle-sc_entities_lifecycle_v1).
 
 ### `game.gamerules` 1.0 (game pack)
 

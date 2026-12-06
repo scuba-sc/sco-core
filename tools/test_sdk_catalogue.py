@@ -367,6 +367,10 @@ class CatalogueTests(unittest.TestCase):
             catalogue.status_registry_sha256(self.root)
 
     def test_two_builds_byte_identical(self):
+        header = self.root / 'include/sc_game_pack.h'
+        source = header.read_text(encoding='utf-8')
+        header.write_text(re.sub(r'(#define SCO_GAME_PACK_VERSION )"[^"]+"', r'\g<1>"8.79.2"', source),
+                          encoding='utf-8')
         outputs = [self.root / 'first.json', self.root / 'second.json']
         for output in outputs:
             result = subprocess.run([sys.executable, str(ROOT / 'tools/sdk_catalogue.py'),
@@ -377,7 +381,7 @@ class CatalogueTests(unittest.TestCase):
         result = json.loads(outputs[0].read_bytes())
         self.assertEqual(result['source_sha'], SHA)
         self.assertEqual(result['sdk_version'], (self.root / 'sdk/VERSION').read_text(encoding='utf-8').strip())
-        self.assertEqual(result['game_pack_version'], '0.8.1')
+        self.assertEqual(result['game_pack_version'], '8.79.2')
         self.assertEqual(result['schema_version'], catalogue.CATALOGUE_SCHEMA_VERSION)
         self.assertEqual(result['status_registry_sha256'], catalogue.status_registry_sha256(self.root))
         self.assertRegex(result['status_registry_sha256'], r'^[0-9a-f]{64}$')

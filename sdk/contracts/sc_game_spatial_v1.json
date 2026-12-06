@@ -7,11 +7,11 @@
       "symbol": "sc_game_spatial_v1.pose_to_zone",
       "table": "sc_game_spatial_v1",
       "service": "game.spatial",
-      "version_macro": "SC_GAME_SPATIAL_VERSION",
+      "version_macro": "SC_GAME_SPATIAL_VERSION_1_1",
       "source_header": "include/sc_game_spatial.h",
       "signature": "int (*)(uint64_t, uint64_t, const double *, const double *, double *, double *)",
       "member_extent": 16,
-      "table_size": 40,
+      "table_size": 56,
       "since": "`size >= 16`; 1.0",
       "purpose": "Convert finite position (metres) and nonzero quaternion x/y/z/w between complete readable rigid zone frames, normalizing rotation; world frame is 0. Position conversion stops at the common ancestor. Outputs may alias corresponding inputs; output arrays must not overlap. Null/nonfinite input or norm below 1e-12 refuses. Outputs unchanged on 0.",
       "buffer_contract": "`int (*pose_to_zone)(uint64_t from, uint64_t to, const double pos[3], const double rot_xyzw[4], double out_pos[3], double out_rot_xyzw[4]);`<br>Convert finite position (metres) and nonzero quaternion x/y/z/w between complete readable rigid zone frames, normalizing rotation; world frame is 0. Position conversion stops at the common ancestor. Outputs may alias corresponding inputs; output arrays must not overlap. Null/nonfinite input or norm below 1e-12 refuses. Outputs unchanged on 0.",
@@ -36,11 +36,11 @@
           ]
         },
         "cpp": {
-          "status": "direct",
+          "status": "typed-wrapper",
           "evidence": [
             {
-              "path": "include/sc_game_spatial.h",
-              "token": "(*pose_to_zone)"
+              "path": "include/scosdk/game/spatial.hpp",
+              "token": "t_->pose_to_zone("
             }
           ],
           "tests": [
@@ -87,11 +87,11 @@
       "symbol": "sc_game_spatial_v1.zone_record",
       "table": "sc_game_spatial_v1",
       "service": "game.spatial",
-      "version_macro": "SC_GAME_SPATIAL_VERSION",
+      "version_macro": "SC_GAME_SPATIAL_VERSION_1_1",
       "source_header": "include/sc_game_spatial.h",
       "signature": "int (*)(uint64_t, sc_game_zone *)",
       "member_extent": 24,
-      "table_size": 40,
+      "table_size": 56,
       "since": "`size >= 24`; 1.0",
       "purpose": "Observe one nonzero streamed zone ID and its complete ancestry, then copy a size-prefixed 144-byte record. out->size must be at least sizeof(sc_game_zone); preserve size and unknown caller tail. parent_id is direct parent; root_id is the observed outermost zone, not a certified system. system_id remains 0 with SYSTEM_UNKNOWN. Full 95-byte copied names conservatively set NAME_TRUNCATED. Outputs unchanged on 0.",
       "buffer_contract": "`int (*zone_record)(uint64_t zone_id, sc_game_zone* out);`<br>Observe one nonzero streamed zone ID and its complete ancestry, then copy a size-prefixed 144-byte record. out->size must be at least sizeof(sc_game_zone); preserve size and unknown caller tail. parent_id is direct parent; root_id is the observed outermost zone, not a certified system. system_id remains 0 with SYSTEM_UNKNOWN. Full 95-byte copied names conservatively set NAME_TRUNCATED. Outputs unchanged on 0.",
@@ -116,11 +116,11 @@
           ]
         },
         "cpp": {
-          "status": "direct",
+          "status": "typed-wrapper",
           "evidence": [
             {
-              "path": "include/sc_game_spatial.h",
-              "token": "(*zone_record)"
+              "path": "include/scosdk/game/spatial.hpp",
+              "token": "t_->zone_record("
             }
           ],
           "tests": [
@@ -167,11 +167,11 @@
       "symbol": "sc_game_spatial_v1.find_zone",
       "table": "sc_game_spatial_v1",
       "service": "game.spatial",
-      "version_macro": "SC_GAME_SPATIAL_VERSION",
+      "version_macro": "SC_GAME_SPATIAL_VERSION_1_1",
       "source_header": "include/sc_game_spatial.h",
       "signature": "int (*)(const char *, sc_game_zone *)",
       "member_extent": 32,
-      "table_size": 40,
+      "table_size": 56,
       "since": "`size >= 32`; 1.0",
       "purpose": "Exact case-sensitive nonempty name of at most 95 bytes; copy the unique observed match only. Ambiguous, absent or possibly truncated names refuse. Does not discover unseen zones. out->size must be at least sizeof(sc_game_zone); preserve size and unknown caller tail. Outputs unchanged on 0.",
       "buffer_contract": "`int (*find_zone)(const char* name, sc_game_zone* out);`<br>Exact case-sensitive nonempty name of at most 95 bytes; copy the unique observed match only. Ambiguous, absent or possibly truncated names refuse. Does not discover unseen zones. out->size must be at least sizeof(sc_game_zone); preserve size and unknown caller tail. Outputs unchanged on 0.",
@@ -196,11 +196,11 @@
           ]
         },
         "cpp": {
-          "status": "direct",
+          "status": "typed-wrapper",
           "evidence": [
             {
-              "path": "include/sc_game_spatial.h",
-              "token": "(*find_zone)"
+              "path": "include/scosdk/game/spatial.hpp",
+              "token": "t_->find_zone("
             }
           ],
           "tests": [
@@ -247,11 +247,11 @@
       "symbol": "sc_game_spatial_v1.list_zones",
       "table": "sc_game_spatial_v1",
       "service": "game.spatial",
-      "version_macro": "SC_GAME_SPATIAL_VERSION",
+      "version_macro": "SC_GAME_SPATIAL_VERSION_1_1",
       "source_header": "include/sc_game_spatial.h",
       "signature": "int (*)(uint64_t, uint32_t, sc_game_zone *, uint32_t, uint32_t, uint32_t *, uint32_t *, uint64_t *)",
       "member_extent": 40,
-      "table_size": 40,
+      "table_size": 56,
       "since": "`size >= 40`; 1.0",
       "purpose": "Copied page sorted by zone ID from at most 256 explicitly observed zones, never exhaustive world discovery. epoch=0 selects current set; nonzero epoch must match. Tick refresh, additions/changes, invalidation and stop expire epochs. cap at most 64; stride is aligned to 8 bytes and in [144,4096]; every offered slot has size at least 144. cap=0 allows NULL out and counts remaining entries. offset may equal total. out_count is copied elements; out_more is remaining after this page; out_epoch pins later pages. Validate all slots before writing; preserve caller size and unknown tails. Outputs unchanged on 0.",
       "buffer_contract": "`int (*list_zones)(uint64_t epoch, uint32_t offset, sc_game_zone* out, uint32_t stride, uint32_t cap, uint32_t* out_count, uint32_t* out_more, uint64_t* out_epoch);`<br>Copied page sorted by zone ID from at most 256 explicitly observed zones, never exhaustive world discovery. epoch=0 selects current set; nonzero epoch must match. Tick refresh, additions/changes, invalidation and stop expire epochs. cap at most 64; stride is aligned to 8 bytes and in [144,4096]; every offered slot has size at least 144. cap=0 allows NULL out and counts remaining entries. offset may equal total. out_count is copied elements; out_more is remaining after this page; out_epoch pins later pages. Validate all slots before writing; preserve caller size and unknown tails. Outputs unchanged on 0.",
@@ -276,11 +276,11 @@
           ]
         },
         "cpp": {
-          "status": "direct",
+          "status": "typed-wrapper",
           "evidence": [
             {
-              "path": "include/sc_game_spatial.h",
-              "token": "(*list_zones)"
+              "path": "include/scosdk/game/spatial.hpp",
+              "token": "t_->list_zones("
             }
           ],
           "tests": [
@@ -320,6 +320,68 @@
         "System classification ungrounded: system_id is always unknown (0).",
         "Raw native calls do not promise process recovery after arbitrary pointer misuse or allocation failure."
       ]
+    },
+    {
+      "id": "sc-game-spatial-v1-read-local-actor-pose",
+      "kind": "table-method",
+      "symbol": "sc_game_spatial_v1.read_local_actor_pose",
+      "table": "sc_game_spatial_v1",
+      "service": "game.spatial",
+      "version_macro": "SC_GAME_SPATIAL_VERSION_1_1",
+      "source_header": "include/sc_game_spatial.h",
+      "signature": "sc_game_spatial_result (*)(uint64_t, sc_game_pose_observation *)",
+      "member_extent": 48,
+      "table_size": 56,
+      "since": "`size >= 48`; 1.1",
+      "purpose": "Read one fresh coherent local-actor pose and its complete zone ancestry. Epoch 0 selects the current epoch; nonzero must match. The caller sets record size to at least 88; success zeroes _pad and preserves size and unknown tail. No bytes change on failure.",
+      "buffer_contract": "`sc_game_spatial_result (*read_local_actor_pose)(uint64_t epoch, sc_game_pose_observation* out);`<br>Read one fresh coherent local-actor pose and its complete zone ancestry. Epoch 0 selects the current epoch; nonzero must match. The caller sets record size to at least 88; success zeroes _pad and preserves size and unknown tail. No bytes change on failure.",
+      "ownership": "Caller-owned copy; opaque session IDs and epochs, no engine pointers or retained caller storage.",
+      "thread_affinity": "Game thread only; non-reentrant; no callbacks.",
+      "callback_context": "No callbacks.",
+      "reentrancy": "Recursive calls unsupported.",
+      "results": "SC_GAME_SPATIAL_OK copied; ABSENT local actor not spawned; REFUSED invalid input, wrong thread or no trustworthy coherent observation; EXPIRED stale nonzero epoch. The native tail refuses coherent pose reads.",
+      "absent_capability": "No independent capability bit. A missing 1.1 table is reported by query_service; the C++ wrapper returns SC_GAME_SPATIAL_REFUSED for a missing tail member.",
+      "cleanup": "Synchronous read; no cancellation. An epoch does not freeze poses and expires on tick refresh, set change, invalidation or stop.",
+      "language_mappings": {
+        "c": {"status": "direct", "evidence": [{"path": "include/sc_game_spatial.h", "token": "(*read_local_actor_pose)"}], "tests": ["tests/abi_game_spatial.c"]},
+        "cpp": {"status": "typed-wrapper", "evidence": [{"path": "include/scosdk/game/spatial.hpp", "token": "t_->read_local_actor_pose("}], "tests": ["tests/test_game_spatial.cpp"]},
+        "csharp": {"status": "unsupported", "evidence": [{"path": "include/sc_game_spatial.h", "token": "C# and Lua unsupported"}], "tests": []},
+        "lua": {"status": "unsupported", "evidence": [{"path": "include/sc_game_spatial.h", "token": "C# and Lua unsupported"}], "tests": []}
+      },
+      "examples": [],
+      "tests": ["tests/abi_game_spatial.c", "tests/test_game_spatial.cpp"],
+      "limitations": ["Coherent pose success is synthetic only. Native has no attested coherent provider; existing separate getters are not combined. Not run in game.", "Root is the outermost observed zone, not a star-system identity."]
+    },
+    {
+      "id": "sc-game-spatial-v1-read-entity-pose",
+      "kind": "table-method",
+      "symbol": "sc_game_spatial_v1.read_entity_pose",
+      "table": "sc_game_spatial_v1",
+      "service": "game.spatial",
+      "version_macro": "SC_GAME_SPATIAL_VERSION_1_1",
+      "source_header": "include/sc_game_spatial.h",
+      "signature": "sc_game_spatial_result (*)(uint64_t, uint64_t, sc_game_pose_observation *)",
+      "member_extent": 56,
+      "table_size": 56,
+      "since": "`size >= 56`; 1.1",
+      "purpose": "Read one fresh coherent pose and complete zone ancestry for a nonzero streamed entity ID. Epoch 0 selects the current epoch; nonzero must match. The caller sets record size to at least 88; success zeroes _pad and preserves size and unknown tail. No bytes change on failure.",
+      "buffer_contract": "`sc_game_spatial_result (*read_entity_pose)(uint64_t entity_id, uint64_t epoch, sc_game_pose_observation* out);`<br>Read one fresh coherent pose and complete zone ancestry for a nonzero streamed entity ID. Epoch 0 selects the current epoch; nonzero must match. The caller sets record size to at least 88; success zeroes _pad and preserves size and unknown tail. No bytes change on failure.",
+      "ownership": "Caller-owned copy; opaque session IDs and epochs, no engine pointers or retained caller storage.",
+      "thread_affinity": "Game thread only; non-reentrant; no callbacks.",
+      "callback_context": "No callbacks.",
+      "reentrancy": "Recursive calls unsupported.",
+      "results": "SC_GAME_SPATIAL_OK copied; ABSENT entity not streamed; REFUSED invalid input, wrong thread or no trustworthy coherent observation; EXPIRED stale nonzero epoch. The native tail refuses coherent pose reads.",
+      "absent_capability": "No independent capability bit. A missing 1.1 table is reported by query_service; the C++ wrapper returns SC_GAME_SPATIAL_REFUSED for a missing tail member.",
+      "cleanup": "Synchronous read; no cancellation. An epoch does not freeze poses and expires on tick refresh, set change, invalidation or stop.",
+      "language_mappings": {
+        "c": {"status": "direct", "evidence": [{"path": "include/sc_game_spatial.h", "token": "(*read_entity_pose)"}], "tests": ["tests/abi_game_spatial.c"]},
+        "cpp": {"status": "typed-wrapper", "evidence": [{"path": "include/scosdk/game/spatial.hpp", "token": "t_->read_entity_pose("}], "tests": ["tests/test_game_spatial.cpp"]},
+        "csharp": {"status": "unsupported", "evidence": [{"path": "include/sc_game_spatial.h", "token": "C# and Lua unsupported"}], "tests": []},
+        "lua": {"status": "unsupported", "evidence": [{"path": "include/sc_game_spatial.h", "token": "C# and Lua unsupported"}], "tests": []}
+      },
+      "examples": [],
+      "tests": ["tests/abi_game_spatial.c", "tests/test_game_spatial.cpp"],
+      "limitations": ["Coherent pose success is synthetic only. Native has no attested coherent provider; existing separate getters are not combined. Not run in game.", "Root is the outermost observed zone, not a star-system identity."]
     }
   ]
 }

@@ -9,6 +9,17 @@ What each change means for plugin authors and products built on sco-core. Consum
 - ABI 1.x plugins can target an older host minor when built with a newer SDK, without changing
   the ABI layout. Opt in with `SCO_PLUGIN_TARGET_API_MINOR`, the C# `PluginExports.Query` overload,
   or `sco-new-plugin --target-api 1.N`. Lua declares its target in `plugin.ini`.
+- **Owned entity lifecycle (`game.entities.lifecycle` 1.0):** native C and C++ plugins can
+  observe their `game.entities` spawns and track removal requests by generation. The engine
+  adapter does not confirm deletion; an accepted request or a missing entity is not proof
+  of removal. See the [lifecycle API](docs/api-v1.md#gameentitieslifecycle-10-game-pack).
+- **`game.spatial` 1.1:** adds epoch-bound local-actor and entity pose observations in C and
+  C++, leaving the 1.0 prefix, `teleport.spatial` and plugin ABI 1.1 unchanged. Coherent pose
+  success is synthetic only; the native tail refuses rather than combining independent reads.
+  See the [spatial API](docs/api-v1.md#spatial-and-relocation-tables-game-pack). Neither
+  service change has run in game.
+- The 2.5.0 development line now uses **game pack 0.9.0**. The verified game
+  build (4.10.200.58746) and all 347 signature rows are unchanged.
 
 ## sdk-v2.5.0
 

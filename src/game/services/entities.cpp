@@ -21,6 +21,7 @@
 // diag: ..." lines in mod.log); it changes nothing else.
 #include "entities.h"
 #include "entity_lookup.h"
+#include "entity_lifecycle.h"
 #include "prefabs.h"
 #include "owned.h"
 #include "actors.h"
@@ -38,6 +39,7 @@
 #include "sco/signatures.h"
 #include "sco/signature_registry.h"
 #include <sc_entities.h>
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdarg>
@@ -85,6 +87,7 @@ Game g_game;
 bool g_started = false;
 bool g_prefabsPublished = false;
 bool g_prefabFaulted = false; // process-lifetime latch; service reopen cannot clear an engine fault
+bool g_lifecyclePublished = false;
 bool g_canTransform = false, g_canSpawn = false, g_canClass = false, g_canQuery = false, g_canWatch = false;
 char g_whyTransform[256] = "", g_whySpawn[256] = "", g_whyClass[256] = "", g_whyQuery[256] = "", g_whyWatch[256] = "";
 bool g_diag = false;
@@ -94,8 +97,15 @@ std::atomic<bool> g_hooksActive{false};
 uint64_t g_startedAt = 0;
 
 // Game thread only. Reserved at start (SC_ENTITIES_MAX_OWNED), so nothing here allocates later.
-struct Owned { const void* owner; uint64_t id; uint64_t at; bool prefab = false; };
+struct Owned {
+    const void* owner;
+    uint64_t id;
+    uint64_t at;
+    bool prefab = false;
+    uint64_t lifecycleGeneration = 0;
+};
 std::vector<Owned> g_owned;
+entity_lifecycle::Receipts g_lifecycle;
 
 // Any thread (last_error, and the wrong-thread refusals). One entry per plugin handle plus the
 // no-handle slot (owner nullptr), reserved at start.
@@ -308,6 +318,16 @@ uintptr_t EntityPtr(uint64_t id) {
 }
 
 bool EntityAlive(uint64_t id) { return EntityPtr(id) != 0; }
+
+entity_lifecycle::Presence LifecyclePresence(uint64_t id) {
+    using entity_lifecycle::Presence;
+    __try {
+        if (!reads::Ready() || !g_game.entitySystem || !*g_game.entitySystem) return Presence::Unavailable;
+        return reads::EntityFromId(id) ? Presence::Streamed : Presence::Waiting;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return Presence::Unavailable;
+    }
+}
 
 // A candidate of the entity walk: its id, its zone's id and its position in that zone's frame.
 bool ReadCandidate(uintptr_t entity, uint64_t& id, uint64_t& zoneId, double local[3]) {
@@ -888,6 +908,7 @@ sco_result SvcSpawn(sco_plugin* self, const char* cls, uint64_t zoneId, const do
     uint64_t id = 0;
     if (const char* err = SpawnEntityInZone(cls, zoneId, pos, id, q))
         return Fail(self, strcmp(err, "unknown entity class") == 0 ? Result::NotFound : Result::Failed, "spawn(%.64s): %s", cls, err);
+    InvalidateTrackedEntityRemoval(id);
     g_owned.push_back({ self, id, Now() });   // within the reservation: checked above
     *outId = id;
     Log("[game] game.entities: %s spawned %.64s as %llu", host::PluginId(self), cls, static_cast<unsigned long long>(id));
@@ -1086,7 +1107,10 @@ sco_result PrefabSpawn(const char* path, uint64_t zone, const double* pos, const
     caps::Set("game.entities.prefabs", false, "prefab provider failed; restart required");
     return SCO_FAILED;
 }
-void PrefabRemember(sco_plugin* owner, uint64_t id) { g_owned.push_back({owner, id, Now(), true}); }
+void PrefabRemember(sco_plugin* owner, uint64_t id) {
+    InvalidateTrackedEntityRemoval(id);
+    g_owned.push_back({owner, id, Now(), true});
+}
 sco_result SvcPrefabSpawn(sco_plugin* self, const char* path, uint64_t zone,
                           const double* pos, const double* q, uint64_t* id) {
     const PrefabProvider provider{OnGameThread, LivePlugin, PrefabReady, PrefabReserve, PrefabZone, PrefabSpawn, PrefabRemember};
@@ -1117,6 +1141,63 @@ const sc_entities_v1 kEntities = {
     sizeof(sc_entities_v1), 0,        SvcAlive, SvcClassOf, SvcGetTransform, SvcSetTransform,
     SvcSpawn,               SvcDespawn, SvcWatch, SvcUnwatch, SvcQueryRadius,  SvcLastError,
     SvcKeep, LookupClasses, LookupClass, LookupName, LookupComponent,
+};
+
+auto LifecycleOwned(const void* owner, uint64_t id) {
+    return std::find_if(g_owned.begin(), g_owned.end(), [=](const Owned& o) {
+        return o.owner == owner && o.id == id && !o.prefab && !BuildRetainedBy(owner, id);
+    });
+}
+
+sco_result AdmitLifecycle(sco_plugin* self) {
+    if (!OnGameThread()) return SCO_WRONG_THREAD;
+    if (!LivePlugin(self)) return SCO_BAD_ARG;
+    return g_started && g_lifecyclePublished && g_canSpawn && !sco::detail::RuntimeStopping()
+        ? SCO_OK : SCO_UNAVAILABLE;
+}
+
+sco_result ObserveOwned(sco_plugin* self, uint64_t id, sc_entity_lifecycle_observation* out) {
+    if (const auto r = AdmitLifecycle(self); r != SCO_OK) return r;
+    if (!id || !out || out->size < sizeof(*out)) return SCO_BAD_ARG;
+    const auto owned = LifecycleOwned(self, id);
+    if (owned == g_owned.end()) return SCO_NOT_FOUND;
+    return g_lifecycle.Observe(self, id, owned->lifecycleGeneration, LifecyclePresence, out);
+}
+
+sco_result RequestRemove(sco_plugin* self, uint64_t id, uint64_t generation) {
+    if (const auto r = AdmitLifecycle(self); r != SCO_OK) return r;
+    const auto owned = LifecycleOwned(self, id);
+    return g_lifecycle.Request(self, id, generation,
+        owned == g_owned.end() ? 0 : owned->lifecycleGeneration,
+        [owned](uint64_t entity, uint64_t token) {
+            const auto r = QueueTrackedEntityRemoval(entity, token);
+            if (r == Result::Ok) {
+                *owned = g_owned.back();
+                g_owned.pop_back();
+            }
+            return static_cast<sco_result>(r);
+        });
+}
+
+entity_lifecycle::Removal LifecycleOutcome(uint64_t generation) {
+    using entity_lifecycle::Removal;
+    return TrackedEntityRemovalPending(generation) ? Removal::InProgress : Removal::Unproven;
+}
+
+sco_result LifecycleStatus(sco_plugin* self, uint64_t id, uint64_t generation, sc_entity_lifecycle_observation* out) {
+    if (const auto r = AdmitLifecycle(self); r != SCO_OK) return r;
+    const auto owned = LifecycleOwned(self, id);
+    return g_lifecycle.Status(self, id, generation, owned == g_owned.end() ? 0 : owned->lifecycleGeneration,
+                              LifecyclePresence, LifecycleOutcome, out);
+}
+
+sco_result ReleaseReceipt(sco_plugin* self, uint64_t id, uint64_t generation) {
+    if (const auto r = AdmitLifecycle(self); r != SCO_OK) return r;
+    return g_lifecycle.Release(self, id, generation);
+}
+
+const sc_entities_lifecycle_v1 kLifecycle{
+    sizeof(sc_entities_lifecycle_v1), ObserveOwned, RequestRemove, LifecycleStatus, ReleaseReceipt
 };
 
 void LogCap(const char* cap, bool ready, const char* why) {
@@ -1195,6 +1276,9 @@ Result StartEntities() {
                                                                        : "spawn.prefabs rows did not resolve on this build");
     const Result owned = StartOwned();
     if (owned != Result::Ok) { StopEntities(); return owned; }
+    g_lifecyclePublished = host::ProvideGameService(SC_ENTITIES_LIFECYCLE_NAME,
+                                                    SC_ENTITIES_LIFECYCLE_VERSION_1_0, &kLifecycle) == Result::Ok;
+    if (!g_lifecyclePublished) Log("[game] game.entities.lifecycle not published");
     return Result::Ok;
 }
 
@@ -1202,6 +1286,9 @@ Result StopEntities() {
     const bool removed = RemoveHooks();
     if (!g_started) return removed ? Result::Ok : Result::Failed;
     g_lookup.Stop();
+    if (g_lifecyclePublished) host::WithdrawGameService(SC_ENTITIES_LIFECYCLE_NAME);
+    g_lifecyclePublished = false;
+    g_lifecycle.Clear();
     caps::Set("game.entities.lookup",false,"stopped");
     StopOwned();
     if (g_prefabsPublished) host::WithdrawGameService(SC_PREFABS_NAME);
@@ -1247,6 +1334,7 @@ Result StopEntities() {
 
 void ReleaseEntitiesOwner(const void* owner) {
     if (!g_started) return;
+    g_lifecycle.DropOwner(owner); // admitted removals are owned by the host queue
     size_t n = 0;
     for (size_t i = 0; i < g_owned.size();) {
         if (g_owned[i].owner != owner) { ++i; continue; }

@@ -6,13 +6,13 @@ The designation does not publish a release. Once published, archive digests are 
 
 <!-- release-scope:start -->
 ```json
-{"tag":"sdk-v2.5.0","sdk_version":"2.5.0","game_pack_version":"0.8.1","plugin_abi":"1.1","profiles":["core","game-sc","legacy","core-source","host-source-sc"]}
+{"tag":"sdk-v2.5.0","sdk_version":"2.5.0","game_pack_version":"0.9.0","plugin_abi":"1.1","profiles":["core","game-sc","legacy","core-source","host-source-sc"]}
 ```
 <!-- release-scope:end -->
 
 ## Compatibility
 
-Plugin ABI 1.1; game pack 0.8.1 for Star Citizen build 4.10.200.58746.
+Plugin ABI 1.1; game pack 0.9.0 for Star Citizen build 4.10.200.58746.
 The ABI 1.x layout and host admission rules are unchanged. A plugin built with this kit can
 declare an older compatible minor; it must guard optional calls from newer hosts and services.
 See [plugin compatibility](../api-v1.md#compatibility).
@@ -24,12 +24,15 @@ See [plugin compatibility](../api-v1.md#compatibility).
   [development model](../development-model.md).
 - Native C, C++ and C# authors can set a minimum plugin API minor. The scaffolder sets it
   consistently across native exports and manifests; Lua uses its manifest.
+- The game pack adds optional entity lifecycle receipts and a `game.spatial` 1.1 pose-read
+  interface. The retained cleanup and coherent pose contracts were exercised in synthetic tests.
 
 The complete list is the [`## sdk-v2.5.0` section of the changelog](../../CHANGELOG.md).
 
 ## Evidence
 
-The game-pack and its last checked build are unchanged. This SDK change was not run in game.
+The game build pin and signature rows are unchanged. Native removal confirmation and native
+coherent pose reads are unavailable. Not run in game.
 
 ## Previous line
 
