@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: GPL-3.0-only
+
+schema = 1
+
+[plugin]
+id = "hello-rust"
+name = "Hello Rust"
+version = "1.0.0"
+kind = "native"
+license = "GPL-3.0-only"
+entry = "payload/hello_rust.dll"
+
+[platform]
+sdk = ">=3.0, <4.0"
+target = "windows-x86_64"
+abi = "2.0"
+
+[requires]
+"sco.kv" = "1.0"
+"game.inventory.read" = "2.0"
+
+[permissions]
+capabilities = ["game.inventory.read", "sco.kv"]

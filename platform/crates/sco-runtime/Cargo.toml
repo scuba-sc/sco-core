@@ -8,8 +8,14 @@ license.workspace = true
 publish.workspace = true
 description = "Provider-free SCO host lifecycle orchestration"
 
+[features]
+native = ["dep:sco-plugin-native"]
+
 [dependencies]
 sco-abi.workspace = true
 sco-contracts.workspace = true
 sco-provider-api.workspace = true
 sco-kernel.workspace = true
+sco-package.workspace = true
+sco-plugin-native = { workspace = true, optional = true }
+serde.workspace = true

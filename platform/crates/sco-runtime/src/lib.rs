@@ -1,15 +1,105 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Runtime-side owner lifecycle orchestration. Loader and provider selection are outside this
-//! boundary; retiring an owner does not imply that its native module is safe to unload.
+//! Game-neutral owner lifecycle and finite host composition. The embedding host supplies
+//! selected providers, contracts, the exact package graph, and native trust decisions.
 
+mod plan;
+mod report;
 mod retirement;
+mod session;
 
+pub use plan::PLATFORM as PLATFORM_VERSION;
+pub use report::{ExtensionReport, ExtensionStatus, ProviderReport, RunReport, StatusKind};
 pub use retirement::{retire_owner, PrivateState};
+pub use sco_abi::{ABI_MAJOR, ABI_MINOR};
+#[cfg(feature = "native")]
+pub use sco_plugin_native::TARGET as NATIVE_TARGET;
+pub use sco_provider_api::{BuiltinProvider, ProviderHost, PROVIDER_API_REVISION};
 
-use sco_contracts::{Handle, VERSION_INCOMPATIBLE};
+use sco_contracts::{Contract, Handle, VERSION_INCOMPATIBLE};
 use sco_kernel::{CallbackOutcome, KResult, Kernel};
-use sco_provider_api::{BuiltinProvider, ProviderHost, PROVIDER_API_REVISION};
+use sco_package::{Lock, Manifest, Store};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::TryLockError;
+
+#[cfg(feature = "native")]
+const LAB_TARGET: &str = NATIVE_TARGET;
+#[cfg(not(feature = "native"))]
+const LAB_TARGET: &str = "any";
+
+/// The embedding host supplies a boxed implementation and observed input identity. The box
+/// retains a stable address from publication until confirmed retirement.
+pub struct SelectedBuiltin {
+    pub provider: Box<dyn BuiltinProvider>,
+    pub version: &'static str,
+    pub configuration: BTreeMap<String, String>,
+}
+
+/// A strict host supplies the graph it replayed against this exact profile, store and target.
+/// An explicitly requested lab selection may instead derive a diagnostic activation order.
+pub enum Selection<'a> {
+    Replayed {
+        lock: &'a Lock,
+        objects: &'a BTreeMap<String, String>,
+    },
+    Lab(&'a BTreeMap<String, String>),
+}
+
+/// Explicit host decisions. Neither a profile nor a package pin authorizes native execution.
+#[derive(Default)]
+pub struct RunOptions {
+    pub trusted_native: BTreeSet<String>,
+    pub denied_capabilities: BTreeMap<String, BTreeSet<String>>,
+    pub retire_after_ready: Vec<String>,
+}
+
+// Keep two runs from sharing native module state, and refuse all later runs after a retention.
+static RUN_RETAINED: Mutex<bool> = Mutex::new(false);
+
+/// Run one finite composition on the calling thread. `stopped` means teardown completed,
+/// not that every extension activated. A retained run requires a fresh process.
+///
+/// # Safety
+/// The host must supply a successfully replayed graph for `Selection::Replayed`, control
+/// the store from verification through use, and deliberately authorize only quiescent,
+/// ABI-conforming native packages in `trusted_native`. Native code has the process's
+/// privileges. An OS crash, invalid pointer, or foreign unwind is not a managed outcome.
+pub unsafe fn run(
+    profile: &Manifest,
+    host_id: &str,
+    store: &Store,
+    selection: Selection<'_>,
+    builtins: Vec<SelectedBuiltin>,
+    contracts: &[&'static Contract],
+    options: &RunOptions,
+) -> RunReport {
+    let mut report = RunReport::preparing(&profile.plugin.id);
+    let mut retained = match RUN_RETAINED.try_lock() {
+        Ok(guard) if !*guard => guard,
+        Ok(_) | Err(TryLockError::Poisoned(_)) => {
+            report.abort("earlier run retained or lost backing; process restart required".into());
+            return report;
+        }
+        Err(TryLockError::WouldBlock) => {
+            report.abort("another runtime run is active".into());
+            return report;
+        }
+    };
+    let plan = match plan::prepare(
+        profile, host_id, store, selection, builtins, contracts, options,
+    ) {
+        Ok(plan) => plan,
+        Err(error) => {
+            report.abort(error);
+            return report;
+        }
+    };
+    // SAFETY: mapping is gated separately by exact-digest native admission at the use site.
+    let report = unsafe { session::execute(plan, store, contracts, options, report) };
+    *retained = report.state == "retained";
+    report
+}
 
 /// Stage a selected provider through the same checked publication call as a native extension.
 /// The embedding host controls grants, activation, commit and eventual retirement.

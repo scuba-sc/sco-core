@@ -15,5 +15,16 @@ publish = false
 sco-abi = { path = "platform/crates/sco-abi" }
 sco-contracts = { path = "platform/crates/sco-contracts" }
 sco-kernel = { path = "platform/crates/sco-kernel" }
+sco-package = { path = "platform/crates/sco-package" }
+sco-plugin-native = { path = "platform/crates/sco-plugin-native" }
+sco-project = { path = "platform/crates/sco-project" }
 sco-provider-api = { path = "platform/crates/sco-provider-api" }
 sco-runtime = { path = "platform/crates/sco-runtime" }
+sco-sdk = { path = "platform/crates/sco-sdk" }
+
+libloading = "0.8.9"
+semver = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+toml = "0.9"
