@@ -11,6 +11,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Sco.Sdk.Interop;
 
 namespace Sco.Sdk.Tests
 {
@@ -19,6 +20,7 @@ namespace Sco.Sdk.Tests
         private static int Main(string[] args)
         {
             if (args.Length == 1 && args[0] == "--widgets") return WidgetsTests.Run() == 0 ? 0 : 1;
+            if (args.Length == 1 && args[0] == "--plugin-query-target") return CheckPluginQuery(explicitTarget: true);
             int failures = 0;
             foreach ((string file, string line) in Pins.Lines)
             {
@@ -56,8 +58,40 @@ namespace Sco.Sdk.Tests
             failures += StorageSchemaTests.Run();
             failures += StorageMetadataTests.Run();
             failures += WidgetsTests.Run();
+            failures += CheckPluginQuery(explicitTarget: false);
             Console.WriteLine(failures == 0 ? "Sco.Sdk.Tests: OK" : $"Sco.Sdk.Tests: FAILED ({failures})");
             return failures == 0 ? 0 : 1;
+        }
+
+        private static unsafe int CheckPluginQuery(bool explicitTarget)
+        {
+            const string name = "query_test", version = "1.0.0", author = "tests";
+            int minor = explicitTarget ? 0 : Abi.ApiMinor;
+            if (PluginExports.Query(name, version, author, -1) != null ||
+                PluginExports.Query(name, version, author, Abi.ApiMinor + 1) != null)
+            {
+                Console.WriteLine("FAIL plugin query accepted an unsupported API minor");
+                return 1;
+            }
+
+            ScoPluginInfo* info = explicitTarget
+                ? PluginExports.Query(name, version, author, targetApiMinor: minor)
+                : PluginExports.Query(name, version, author);
+            if (info == null || info->size != sizeof(ScoPluginInfo) ||
+                info->api_major != Abi.ApiMajor || info->api_minor != minor)
+            {
+                Console.WriteLine($"FAIL plugin query did not report API {Abi.ApiMajor}.{minor}");
+                return 1;
+            }
+
+            if (PluginExports.Query(name, version, author, minor) != info ||
+                PluginExports.Query(name, version, author, Abi.ApiMinor + 1) != null ||
+                (Abi.ApiMinor > 0 && PluginExports.Query(name, version, author, explicitTarget ? Abi.ApiMinor : 0) != null))
+            {
+                Console.WriteLine("FAIL plugin query did not retain a single info block for its target");
+                return 1;
+            }
+            return 0;
         }
     }
 }

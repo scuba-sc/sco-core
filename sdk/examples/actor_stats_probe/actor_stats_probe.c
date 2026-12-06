@@ -35,7 +35,7 @@ static const sco_api* api;
 static sco_plugin*    me;
 
 static const sco_plugin_info info = {
-    sizeof(sco_plugin_info), SCO_API_MAJOR, SCO_API_MINOR, "actor_stats_probe", "0.1.0", "sco-core example",
+    sizeof(sco_plugin_info), SCO_API_MAJOR, SCO_PLUGIN_TARGET_API_MINOR, "actor_stats_probe", "0.1.0", "sco-core example",
 };
 
 #define STAT_COUNT 9u

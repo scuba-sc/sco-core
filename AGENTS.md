@@ -4,6 +4,7 @@ For **SDK consumers** building extensions, start with [the packaged workflow sui
 
 Guidance for AI coding agents working in this repository or a fork.
 Build and test: see [docs/building.md](docs/building.md).
+SDK source pins, development kits and compatibility: see [docs/development-model.md](docs/development-model.md).
 
 ## Overview
 - **`sco-core`** is the plain-C ABI (`include/sco_api.h`), C++20 SDK wrapper layer
@@ -11,7 +12,7 @@ Build and test: see [docs/building.md](docs/building.md).
   (`sco.storage`, `sco.ui`, `sco.datacore`, `sco.ipc`, `sco.net`, and Star Citizen `game.*` services).
 - **Offline only:** Strictly local/offline game interoperability (no live server, account,
   telemetry, or anti-cheat circumvention). Full policy in `IP_POLICY.md` and `CONTRIBUTING.md`.
-- **The plugin ABI only grows:** `include/sco_api.h` is frozen and backwards-compatible.
+- **The 1.x plugin ABI only grows:** `include/sco_api.h` retains the released layouts.
 - **Clean-room hygiene ([IP policy](IP_POLICY.md)):** No raw game binaries, dumps, encryption keys,
   player DNA, or bulk GUID dumps in git or PR text.
 

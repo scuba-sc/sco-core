@@ -42,7 +42,7 @@ Inspect negotiated schemas for other kits/profiles; this is not runtime availabi
 | --- | --- |
 | `build_plugin_project` | `project`* |
 | `check_compatibility` | `sdk_version`, `game_pack_version`, `tag`, `source_sha`, `service`, `min_version`, `member_extent` |
-| `generate_plugin_scaffold` | `id`*, `lang`*, `with_menu`, `services` |
+| `generate_plugin_scaffold` | `id`*, `lang`*, `with_menu`, `services`, `target_api` |
 | `get_capability_status` | `symbol_or_id`* |
 | `get_example` | `symbol_or_id`*, `language` |
 | `get_guide_section` | `doc`*, `anchor`* |

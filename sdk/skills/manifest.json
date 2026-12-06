@@ -11,7 +11,7 @@
     "tools": {
       "build_plugin_project": "19356c0ef0d1839410038629f7fbcc48e35354429892dc49ec61c7797188199f",
       "check_compatibility": "3ce67bdc3ba1255fca2d280d804a58f95b02253c219ae7fb366c454b46b7627a",
-      "generate_plugin_scaffold": "79ce5bef65b0ab26951134047d3f9a0b4a7a8e41510fac0c9b83f54bdd8da385",
+      "generate_plugin_scaffold": "0769de8f150943bda6c108d7b550fb38b52849c5cf4828aa61651ed1a074b6b7",
       "get_capability_status": "aafc47e98ce3ba9505321ef0293390bd695d723c8553b0d9ecf4d6b9c017b52f",
       "get_example": "bf63251b786a84d9834ba41c055b622898eb8cb191b03679b12a362e07b9082e",
       "get_guide_section": "d03e24b9379e643bb40ce72ed41e8acbd059b8cb22d53541bbddc234fa3d59b7",

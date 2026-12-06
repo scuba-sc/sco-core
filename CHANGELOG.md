@@ -1,8 +1,19 @@
 # Changelog
 
-What each change means for plugin authors and for products built on sco-core (sc-offline). SDK releases are tagged `sdk-v<version>` and published with `sco-sdk-<version>.zip`; between releases, sc-offline pins a commit.
+What each change means for plugin authors and products built on sco-core. Consumers pin Core by commit; SDK releases, when published, are tagged `sdk-v<version>`.
 
 ## Unreleased
+
+- SDK 2.5.0 is the new development line. Consumers build unpublished kits from their Core source
+  pin instead of waiting for a release. See the [development model](docs/development-model.md).
+- ABI 1.x plugins can target an older host minor when built with a newer SDK, without changing
+  the ABI layout. Opt in with `SCO_PLUGIN_TARGET_API_MINOR`, the C# `PluginExports.Query` overload,
+  or `sco-new-plugin --target-api 1.N`. Lua declares its target in `plugin.ini`.
+
+## sdk-v2.5.0
+
+Development line notes: [SDK 2.5.0](docs/releases/sdk-v2.5.0.md).
+ABI 1.x plugins may declare their minimum host minor; existing plugins retain their default.
 
 ## sdk-v2.4.1
 

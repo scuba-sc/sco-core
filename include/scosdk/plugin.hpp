@@ -705,8 +705,8 @@ inline void UnloadPlugin(Plugin& plugin) noexcept {
 
 }  // namespace sco::sdk
 
-// Exports PluginClass as this DLL's plugin: sco_plugin_query returns its info (api = the
-// SCO_API_MAJOR/MINOR of this header), sco_plugin_load constructs it and runs OnLoad,
+// Exports PluginClass as this DLL's plugin: sco_plugin_query reports SCO_API_MAJOR and
+// SCO_PLUGIN_TARGET_API_MINOR; sco_plugin_load constructs it and runs OnLoad, and
 // sco_plugin_unload runs OnUnload, releases the SDK's state and destroys it. id, version and
 // author are string literals; id must equal plugin.ini's id. Use once per DLL, at namespace scope:
 //   SCO_PLUGIN(Hello, "hello", "1.0.0", "you");
@@ -715,8 +715,8 @@ inline void UnloadPlugin(Plugin& plugin) noexcept {
     ::sco::sdk::detail::Slot<PluginClass> sco_sdk_slot_;                                              \
     }                                                                                                 \
     extern "C" SCO_EXPORT const sco_plugin_info* sco_plugin_query(void) {                             \
-        static const sco_plugin_info info = { sizeof(sco_plugin_info), SCO_API_MAJOR, SCO_API_MINOR, \
-                                              id, version, author };                                  \
+        static const sco_plugin_info info = { sizeof(sco_plugin_info), SCO_API_MAJOR,                 \
+                                              SCO_PLUGIN_TARGET_API_MINOR, id, version, author };    \
         return &info;                                                                                 \
     }                                                                                                 \
     extern "C" SCO_EXPORT sco_result sco_plugin_load(const sco_api* api, sco_plugin* self) {          \

@@ -10,19 +10,21 @@ The sco SDK, part of sco-core, builds plugins for [sc-offline](https://github.co
 
 Consumer agents: use the [workflow bundle](../docs/agent-workflows.md), starting with [roadmap and SDK planning](skills/sco-plan-sdk-work/SKILL.md). Read the bundle directly or follow your client's installation instructions; shipping the files does not activate them. The guide explains which profiles support MCP discovery and the content-hashed index.
 
+Building from a Core checkout? See the [shared development model](../docs/development-model.md) for source pins and development kits.
+
 <!-- release-block:current-release -->
-SDK **2.4.1** (release candidate 1, a pre-release for testing; the final release follows) uses Star Citizen game pack **0.8.1** (checked against Star Citizen
-Alpha 4.10.3, build 4.10.200.58746; see [game builds](../docs/game/builds.md)) and plugin ABI **1.1**. Download it from the
-[`sdk-v2.4.1-rc.1` release page](https://github.com/scuba-sc/sco-core/releases/tag/sdk-v2.4.1-rc.1) and verify each archive against that release's
-`SHA256SUMS`; the [release notes](https://github.com/scuba-sc/sco-core/blob/sdk-v2.4.1-rc.1/docs/releases/sdk-v2.4.1.md) list what changed. The previous release is
-[SDK 2.4.0](https://github.com/scuba-sc/sco-core/blob/sdk-v2.4.0/docs/releases/sdk-v2.4.0.md).
+SDK **2.5.0** (candidate 1 designated for testing) uses Star Citizen game pack **0.8.1** (checked against Star Citizen
+Alpha 4.10.3, build 4.10.200.58746; see [game builds](../docs/game/builds.md)) and plugin ABI **1.1**.
+If published, download from the [`sdk-v2.5.0-rc.1` release page](https://github.com/scuba-sc/sco-core/releases/tag/sdk-v2.5.0-rc.1) and verify the archives
+against its `SHA256SUMS`. See the [release notes](../docs/releases/sdk-v2.5.0.md) and the
+[SDK 2.4.1 notes](../docs/releases/sdk-v2.4.1.md) for the preceding line.
 <!-- /release-block:current-release -->
 
 To identify the kit you have, read `COMPATIBILITY.json` (versions, profile and source revisions; `COMPATIBILITY.json.game-sc` for the game overlay) and `VERSION` (`sdk/VERSION` in source-layout kits).
 
-The release has five profile archives, `SHA256SUMS` and `release.json`. The ABI only grows, but plugins still check service versions, sized extents, capabilities and manifest requirements. In sc-offline, plugin loading is on by default (`plugins = on` in `sc-offline.ini`) and optional folders can ship disabled; that default is a product choice, not kernel policy. See the [SDK/MCP tutorial](../docs/sdk-mcp-tutorial.md).
+The SDK has five profiles. A published release supplies their archives, `SHA256SUMS` and `release.json`. The ABI only grows, but plugins still check service versions, sized extents, capabilities and manifest requirements. In sc-offline, plugin loading is on by default (`plugins = on` in `sc-offline.ini`) and optional folders can ship disabled; that default is a product choice, not kernel policy. See the [SDK/MCP tutorial](../docs/sdk-mcp-tutorial.md).
 
-In a source checkout `sdk/VERSION` is <!--rv:sdk_version-->2.4.1<!--/rv-->, `sdk/DEVELOPMENT_VERSION` is the next development coordinate and `include/sc_game_pack.h` is game pack <!--rv:game_pack_version-->0.8.1<!--/rv-->. [`sco.storage.metadata` 2.0](../docs/storage-metadata.md) and the `sco.widgets` 1.4 [tagged events](../docs/design/widgets.md#tagged-events-and-old-provider-refusal-14) are new in 2.4.1 and absent from SDK 2.4.0. For an extracted kit, use its own `COMPATIBILITY.json`, `VERSION` or `VERSIONS.txt`, and checksums.
+In a source checkout `sdk/VERSION` names the development line (<!--rv:sdk_version-->2.5.0<!--/rv-->), `sdk/DEVELOPMENT_VERSION` names the unpublished kit and `include/sc_game_pack.h` is game pack <!--rv:game_pack_version-->0.8.1<!--/rv-->. For an extracted kit, use its own `COMPATIBILITY.json`, `VERSION` or `VERSIONS.txt`, and checksums.
 
 **Native plugins run with the game's full rights.** Install only plugins you trust; sc-offline does not review them. Plugins never connect to Cloud Imperium Games' servers. The only connections allowed are local IPC (`sco.ipc`) and private LAN/VPN co-presence through `sco.net`, both host services: see [Plugin rules](docs/plugin-rules.md).
 
@@ -168,6 +170,7 @@ cmake --build ../my_radar/build --target check
 - Every generated plugin registers `<id>.ping`. Native, C++ and C# manifests declare API 1.1, matching the version the plugin exports as built-against. Size guards and short-table checks exercise defensive prefix access; they are not API 1.0 loader admission. Lua declares its script-runtime minimum.
 - `--with-menu` adds a `sco.widgets` panel (`<id>.main`). C++ builds it with `scosdk::PanelBuilder` ([UI cookbook](../docs/ui.md)); C writes the `sco_widget_node` array itself. Without the service the plugin runs with no panel.
 - `--services NAME[@MAJOR.MINOR],...` (default version 1.0) looks each service up on `game.ready` and logs the ones that are missing; the plugin keeps working. `plugin.ini` lists them on a commented `requires` line. Uncomment it if the plugin cannot run without them. Include a service's header to call its table.
+- `--target-api 1.N` declares the oldest plugin API the extension needs, for example `--target-api 1.0`. It sets `api` in the manifest and the native export where applicable. Check newer optional calls before using them; see [ABI compatibility](../docs/api-v1.md#compatibility).
 - `--lang csharp` writes `plugin.ini`, `<id>.csproj` (a NativeAOT class library that references `csharp/Sco.Sdk`, like [`cs_hello`](examples/cs_hello)), `<Name>Plugin.cs` (`Sco.Sdk` with the three exports; `--with-menu` uses `PanelBuilder`, `--services` uses `Query`) and a `README.md`. Publish and check it with the [.NET 8 SDK and NativeAOT toolchain](../docs/sdk-csharp.md#setup). `ScoSdk` (or the `SCO_SDK` environment variable) is this folder, and the publish copies `plugin.ini` next to the DLL. `out/bin/sco-plugin-check` comes from [Build the examples](#build-the-examples):
 
   ```sh

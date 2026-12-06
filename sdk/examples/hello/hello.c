@@ -20,7 +20,7 @@ static uint32_t       ticks;
 static uint32_t       first_ms, last_report_ms;
 
 static const sco_plugin_info info = {
-    sizeof(sco_plugin_info), SCO_API_MAJOR, SCO_API_MINOR,
+    sizeof(sco_plugin_info), SCO_API_MAJOR, SCO_PLUGIN_TARGET_API_MINOR,
     "hello",   /* must equal `id` in plugin.ini; also the command prefix */
     "1.0.0",
     "sco SDK example",

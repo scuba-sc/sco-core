@@ -2239,6 +2239,7 @@ if(SCO_BUILD_TESTS)
   list(APPEND _fakes "m11:0")   # a second clean plugin
   # Service blame and pin tests: four providers (mode 11) and a caller (mode 12).
   list(APPEND _fakes "svc_provider:11" "svc_prov_b:11" "svc_prov_c:11" "svc_prov_d:11" "svc_caller:12")
+  list(APPEND _fakes "abi_v10:14" "abi_future:13")
   set(_fake_targets)
   foreach(fake IN LISTS _fakes)
     string(REPLACE ":" ";" fake "${fake}")
@@ -2294,7 +2295,7 @@ if(SCO_BUILD_TESTS)
                     "test_plugins' frozen-plugin test will report it missing")
   endif()
 
-  add_executable(test_plugins tests/test_plugins.cpp)
+  add_executable(test_plugins tests/test_plugins.cpp tests/fixtures/plugins/native/abi_v10_plugin.cpp)
   target_link_libraries(test_plugins PRIVATE sco_plugins)
   add_dependencies(test_plugins ${_fake_targets})
   if(TARGET sco_frozen_v11)

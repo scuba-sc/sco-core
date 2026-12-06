@@ -42,6 +42,17 @@ extern "C" {
 #define SCO_API_MAJOR 1
 #define SCO_API_MINOR 1
 
+/* Minimum ABI minor the plugin requires. Override before including this
+ * header (typically with a compiler definition); use the same target in
+ * plugin.ini and sco_plugin_info. This does not change the table layout:
+ * use only ABI the target provides, or guard newer calls at runtime. */
+#ifndef SCO_PLUGIN_TARGET_API_MINOR
+#define SCO_PLUGIN_TARGET_API_MINOR SCO_API_MINOR
+#endif
+#if (SCO_PLUGIN_TARGET_API_MINOR) < 0 || (SCO_PLUGIN_TARGET_API_MINOR) > SCO_API_MINOR
+#error "SCO_PLUGIN_TARGET_API_MINOR must be between 0 and SCO_API_MINOR"
+#endif
+
 #if defined(_WIN32)
 #define SCO_EXPORT __declspec(dllexport)
 #elif defined(__GNUC__)
@@ -228,7 +239,7 @@ typedef struct sco_api {
 typedef struct sco_plugin_info {
     uint32_t    size;      /* sizeof(sco_plugin_info) as the plugin built it */
     uint16_t    api_major; /* SCO_API_MAJOR the plugin was built against */
-    uint16_t    api_minor; /* SCO_API_MINOR the plugin was built against */
+    uint16_t    api_minor; /* SCO_PLUGIN_TARGET_API_MINOR the plugin requires */
     const char* name;      /* "hello"; also the command-name prefix */
     const char* version;   /* "1.0.0" */
     const char* author;

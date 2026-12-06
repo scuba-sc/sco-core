@@ -868,11 +868,27 @@ static void TestNative() {
     P::ContainCallouts(&list);   // the real crash containment path: runtime -> CallPlugin
     const sco_api api = MakeApi();
     auto get = [&](const char* id) -> P::Plugin& { return *const_cast<P::Plugin*>(Find(list, id)); };
-    CHECK(list.size() == 18);   // m0..m11, svc_provider, svc_prov_b/c/d, svc_caller, text
+    CHECK(list.size() == 20);   // m0..m11, five service fixtures, abi_v10, abi_future, text
     for (const auto& p : list) CHECK(p.state == State::Ready);
 
     g_log.clear();
     const size_t subs0 = sco::SubscriptionCount();
+
+    // Check the real C++ macro's export independently: a newer host could load a plugin that
+    // accidentally stamped the SDK minor rather than the selected lower target.
+    const auto* macroInfo = sco_plugin_query();
+    CHECK(macroInfo && macroInfo->api_major == SCO_API_MAJOR && macroInfo->api_minor == 0);
+
+    // The C fixture uses the same target option with ordinary hand-written native exports.
+    P::Plugin& lower = get("abi_v10");
+    CHECK(lower.manifest.apiMajor == SCO_API_MAJOR && lower.manifest.apiMinor == 0);
+    CHECK(P::LoadNative(lower, &api, NewOwner(), on));
+    CHECK(lower.state == State::Loaded && lower.module);
+    const auto* lowerInfo = lower.exports.query ? lower.exports.query() : nullptr;
+    CHECK(lowerInfo && lowerInfo->api_major == SCO_API_MAJOR && lowerInfo->api_minor == 0);
+    CHECK(Logged("[abi_v10] hello from abi_v10"));
+    P::UnloadNative(lower);
+    CHECK(lower.state == State::Unloaded && !lower.module);
 
     // m0: clean load, its tick runs through the trampoline.
     P::Plugin& ok = get("m0");
@@ -890,6 +906,7 @@ static void TestNative() {
         { "m1",  "sco_plugin_load returned UNAVAILABLE" },
         { "m2",  "sco_plugin_query returned NULL" },
         { "m3",  "DLL built for api 2." },   // the fake reports SCO_API_MINOR
+        { "abi_future", "DLL built for api 1." },
         { "m4",  "DLL name 'someone_else' does not match id 'm4'" },
         { "m7",  "missing export sco_plugin_unload" },
         { "m9",  "sco_plugin_info.size too small" },
@@ -907,6 +924,11 @@ static void TestNative() {
     }
     CHECK(sco::SubscriptionCount() == subs0 + 1);   // m1 subscribed, then was released
     CHECK(Logged(("[plugin] refused m3: DLL built for api 2." + std::to_string(SCO_API_MINOR) + "").c_str()));
+    // Its manifest is admissible; it is the newer minor in the DLL's export that was refused.
+    const P::Plugin& future = get("abi_future");
+    CHECK(future.manifest.apiMajor == SCO_API_MAJOR && future.manifest.apiMinor == 0);
+    CHECK(future.reason == "DLL built for api 1." + std::to_string(SCO_API_MINOR + 1));
+    CHECK(!Logged("[abi_future] hello from abi_future"));
 
     // Null api / owner are refused before any plugin code runs.
     P::Plugin& m10 = get("m10");

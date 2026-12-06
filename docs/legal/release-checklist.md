@@ -41,8 +41,9 @@ authorize a release.
 
 ## Releasing
 
-1. Prepare the version and release notes on `main`, then wait for all nine required jobs on that exact
-   commit. Run `release-candidate.yml` with the prospective tag, such as `sdk-v2.4.0-rc.2`.
+1. Prepare the development line with `python tools/set_version.py X.Y.Z` and fill in its release
+   notes and changelog. After merge, wait for the nine required jobs on the exact `main` commit.
+   Run `release-candidate.yml` with the prospective tag, such as `sdk-v2.4.0-rc.2`.
 2. Check the successful candidate's source SHA, run ID, artifact ID, file inventory and hashes.
    Candidate generation does not publish a release or create a tag.
 3. Create the intended tag at the exact candidate source commit and push it. Dispatch `release.yml`
@@ -57,9 +58,9 @@ authorize a release.
    prereleases. A final `sdk-v<version>` is a separate release.
 
 A release candidate (`sdk-v<version>-rc.<n>`) goes through these same steps before the final release.
-Set `sdk/CANDIDATE_TAG` to the candidate tag first and run `python3 tools/release_docs.py --write`, so the
-generated text calls the SDK a release candidate and points at the candidate's release page. The final
-release needs its own candidate run on a later `main` commit, with the tag set back to `sdk-v<version>`.
+`python tools/set_version.py` designates the first candidate. For a later candidate or the final
+release, update `sdk/CANDIDATE_TAG` and run `python tools/release_docs.py --write`. The designation is
+prospective; it does not create a tag. Each designation needs its own candidate run on `main`.
 
 If the source changes or the candidate expires, build a fresh candidate. For `sdk-v2.4.0-rc.2` only,
 the owner deferred in-game validation: report **not run in game**, not a pass or native-behavior

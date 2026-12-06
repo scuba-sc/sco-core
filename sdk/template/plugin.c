@@ -13,13 +13,17 @@
 #include <stdio.h>
 #include <string.h>
 
+/* This template needs only ABI 1.0. Keep plugin.ini's api in step with the target. */
+#ifndef SCO_PLUGIN_TARGET_API_MINOR
+#define SCO_PLUGIN_TARGET_API_MINOR 0
+#endif
 #include "sco_api.h"
 
 static const sco_api* api;  /* valid from sco_plugin_load until sco_plugin_unload */
 static sco_plugin*    me;   /* pass back to every call that takes `self` */
 
 static const sco_plugin_info info = {
-    sizeof(sco_plugin_info), SCO_API_MAJOR, SCO_API_MINOR,
+    sizeof(sco_plugin_info), SCO_API_MAJOR, SCO_PLUGIN_TARGET_API_MINOR,
     "my_plugin",  /* = id in plugin.ini */
     "0.1.0",
     "you",

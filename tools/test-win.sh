@@ -33,6 +33,8 @@ for m in 0 1 2 3 4 5 6 7 8 9 10; do plugin "m$m" "$m"; done
 plugin m11 0
 for p in svc_provider svc_prov_b svc_prov_c svc_prov_d; do plugin "$p" 11; done
 plugin svc_caller 12
+plugin abi_v10 14
+plugin abi_future 13
 mkdir -p "$PLUG/text"
 printf 'id = text\nname = Not a library\nversion = 1\napi = 1.0\nkind = native\nentry = text.dll\n' > "$PLUG/text/plugin.ini"
 echo "not a DLL" > "$PLUG/text/text.dll"
@@ -48,6 +50,7 @@ printf 'id = v11\nname = Frozen 1.1\nversion = 1.1.0\napi = 1.1\nkind = native\n
 
 "$GXX" -std=c++20 -O1 -g -Wall -Wextra -Werror -I "$ROOT/include" -static \
   "$ROOT/tests/test_plugins.cpp" \
+  "$ROOT/tests/fixtures/plugins/native/abi_v10_plugin.cpp" \
   "$ROOT/src/plugins/manifest.cpp" "$ROOT/src/plugins/settings_ini.cpp" "$ROOT/src/plugins/discover.cpp" "$ROOT/src/plugins/loader.cpp" \
   "$ROOT/src/plugins/content.cpp" "$OUT/guard_win.o" "$ROOT/src/sco_log_status.cpp" \
   "$ROOT/src/api/sco_tasks.cpp" "$ROOT/src/api/sco_events.cpp" "$ROOT/src/api/sco_commands.cpp" \

@@ -85,8 +85,8 @@ class Inputs(unittest.TestCase):
     def test_handwritten_argument_reference_drift(self):
         path = self.root / 'sdk/skills/sco-build-check-package/references/build.md'
         original = path.read_text()
-        self.assertIn('generate_plugin_scaffold(id, lang, with_menu, services)', original)
-        path.write_text(original.replace('with_menu, services)', 'renamed_menu, services)'))
+        self.assertIn('generate_plugin_scaffold(id, lang, with_menu, services, target_api)', original)
+        path.write_text(original.replace('services, target_api)', 'services, renamed_target)'))
         with self.assertRaisesRegex(ValueError, 'Unknown MCP argument'):
             workflows.build(self.root, SHA)
 

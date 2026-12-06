@@ -38,6 +38,10 @@ speed = int default 5 min 1 max 10 label "Walk speed"
 | `entry` | native, lua | A bare file name in the plugin folder: no `/`, `\` or `:`. Not allowed for `data` |
 | `requires` | no | Up to 16 names, comma-separated, no repeats (lowercase dotted, at most 63 bytes each): a capability (`teleport`), a service (`<plugin id>.<name>`, or a host or game service such as `sco.storage` or `game.vehicles`) or a plugin id. See [Load order](#load-order) |
 
+Set `api` to the oldest host ABI your plugin needs. For Lua this is the API declaration.
+For native plugins also stamp the same target in `sco_plugin_info`; the host checks the manifest
+and the export separately. See [ABI compatibility](../../docs/api-v1.md#compatibility) for the native target options and table guards.
+
 ## Settings
 
 A native or Lua plugin can let the player change values in the game menu without writing any UI. Declare them in a `[settings]` section, one per line:

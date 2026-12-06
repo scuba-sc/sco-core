@@ -2,13 +2,17 @@
 
 sco-core is the game-facing core of [sc-offline](https://github.com/scuba-sc/sc-offline) and the home of its plugin platform (the `sco_api` ABI, the host, the loader, sco-lua and the SDK). Most changes start in sc-offline: a feature moving its addresses here, a game patch breaking a row, or a feature exposing a command to plugins. Read sc-offline's [CONTRIBUTING.md](https://github.com/scuba-sc/sc-offline/blob/main/CONTRIBUTING.md) first; its rules apply here too.
 
+Use the [shared development model](docs/development-model.md) for source pins, build overrides and version changes.
+Before opening a PR, identify the layer, state what changed, report the checks you ran and say what
+you did not verify, including **not run in game** where applicable.
+
 ## What fits
 
 - **Offline, never CIG's servers.** Two kinds of connection are allowed: local IPC with other processes on the same PC (bridges such as Titanfall 2/Northstar or Minecraft), and private co-presence between sc-offline players over a LAN or VPN through `sco.net`. Never: connecting to Star Citizen's servers or online services, public or official online play, getting around anti-cheat or skipping its steps, signature-check bypass, account or entitlement tampering, forcing the game's host type or network context, unauthenticated remote commands between peers, telemetry, or anything that helps cheating in the official game. Full list: [Plugin rules](sdk/docs/plugin-rules.md). PRs like that are closed.
 - **No game files.** Byte patterns and the names of strings the game references are fine. Don't commit pieces of `StarCitizen.exe`, dumps or anything extracted from the game.
 - **No secrets or personal data** in code, tests or logs you paste.
 - **Portable core.** Windows headers belong only in Windows-only files (the `*_win.cpp` files such as `src/sco_image_win.cpp`, `src/ipc/shm_win.cpp`, `src/net/udp_win.cpp` and `src/plugins/guard_win.cpp`, plus the native engine adapters under `src/game/`) or in `_WIN32` blocks. Everything else must build with clang or gcc on macOS and Linux, so the tests and `sco-sigcheck` keep running without Windows, and with MSVC x64, the real target.
-- **The plugin ABI only grows.** `include/sco_api.h` follows the rules in [Plugin API v1 § Compatibility](docs/api-v1.md#compatibility), and it is frozen at 1.1 by the checks in [Plugin API v1 § ABI freeze](docs/api-v1.md#abi-freeze): `tools/abi_snapshot.py` compares the compiled surface with `tests/abi/sco_api-v1.1.golden` (and the sha256 of the header as released at `sdk-v1.1.0`), and a plugin built against that released header is loaded by `test_plugins`. Any change to the header updates `tests/abi_v1.c`, `docs/api-v1.md` and — by hand, in the same PR, with the reason in the PR body — the golden.
+- **The plugin ABI only grows.** Keep the released 1.1 layout and follow [Plugin API v1 § Compatibility](docs/api-v1.md#compatibility). The [ABI freeze checks](docs/api-v1.md#abi-freeze) compare the compiled surface to `tests/abi/sco_api-v1.1.golden` and load a plugin built against the released header. For a deliberate additive ABI change, update `tests/abi_v1.c`, `docs/api-v1.md` and the golden by hand, with the reason in the PR body.
 - **No new dependencies** without discussing it in an issue first.
 
 ## Making a change
@@ -20,9 +24,9 @@ sco-core is the game-facing core of [sc-offline](https://github.com/scuba-sc/sc-
 5. Update the docs your change affects (`README.md`, `docs/`, header comments) and add a line to [CHANGELOG.md](CHANGELOG.md).
 6. Open the PR against `main`. CI (`test`, `cmake` and `sdk`) must pass.
 
-## Reaching sc-offline
+## Reaching consumers
 
-sc-offline pins sco-core as a submodule at `external/sco-core`. After a sco-core change merges, a sc-offline PR moves the pin (`git -C external/sco-core checkout <sha>` then commit `external/sco-core`) along with any code that uses the change. That PR is where the Windows build and in-game testing happen.
+After a Core change merges, move the consumer pin with `python tools/update_core.py` in the consumer checkout. Review the gitlink and regenerated files together with any code that uses the change. The consumer PR verifies the pinned build; synthetic checks are not in-game acceptance.
 
 ## Lessons flow back
 
