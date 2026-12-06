@@ -52,9 +52,13 @@ extern "C" {
 #ifdef __cplusplus
 static_assert((SCO_PLUGIN_TARGET_API_MINOR) >= 0 && (SCO_PLUGIN_TARGET_API_MINOR) <= SCO_API_MINOR,
               "SCO_PLUGIN_TARGET_API_MINOR must be between 0 and SCO_API_MINOR");
-#else
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
 _Static_assert((SCO_PLUGIN_TARGET_API_MINOR) >= 0 && (SCO_PLUGIN_TARGET_API_MINOR) <= SCO_API_MINOR,
                "SCO_PLUGIN_TARGET_API_MINOR must be between 0 and SCO_API_MINOR");
+#else
+/* C99 and MSVC's default C mode still need to validate the language constant. */
+typedef char sco_plugin_target_api_minor_in_range[
+    ((SCO_PLUGIN_TARGET_API_MINOR) >= 0 && (SCO_PLUGIN_TARGET_API_MINOR) <= SCO_API_MINOR) ? 1 : -1];
 #endif
 
 #if defined(_WIN32)
