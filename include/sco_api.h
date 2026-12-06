@@ -49,8 +49,12 @@ extern "C" {
 #ifndef SCO_PLUGIN_TARGET_API_MINOR
 #define SCO_PLUGIN_TARGET_API_MINOR SCO_API_MINOR
 #endif
-#if (SCO_PLUGIN_TARGET_API_MINOR) < 0 || (SCO_PLUGIN_TARGET_API_MINOR) > SCO_API_MINOR
-#error "SCO_PLUGIN_TARGET_API_MINOR must be between 0 and SCO_API_MINOR"
+#ifdef __cplusplus
+static_assert((SCO_PLUGIN_TARGET_API_MINOR) >= 0 && (SCO_PLUGIN_TARGET_API_MINOR) <= SCO_API_MINOR,
+              "SCO_PLUGIN_TARGET_API_MINOR must be between 0 and SCO_API_MINOR");
+#else
+_Static_assert((SCO_PLUGIN_TARGET_API_MINOR) >= 0 && (SCO_PLUGIN_TARGET_API_MINOR) <= SCO_API_MINOR,
+               "SCO_PLUGIN_TARGET_API_MINOR must be between 0 and SCO_API_MINOR");
 #endif
 
 #if defined(_WIN32)
