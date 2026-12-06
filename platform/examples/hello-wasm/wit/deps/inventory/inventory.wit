@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package game:inventory@2.0.0;
+
+interface read {
+  record failure {
+    code: u32,
+    message: string,
+  }
+
+  resource container {
+    count: func() -> result<u32, failure>;
+    read: func(index: u32) -> result<string, failure>;
+    close: func() -> result<_, failure>;
+  }
+
+  open: func(key: string) -> result<own<container>, failure>;
+}
+
+world inventory-consumer {
+  import read;
+}

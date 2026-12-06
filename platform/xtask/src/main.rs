@@ -8,6 +8,8 @@ mod receipt;
 mod scenarios;
 #[cfg(all(windows, target_arch = "x86_64"))]
 mod support;
+#[cfg(all(feature = "wasm-qualification", windows, target_arch = "x86_64"))]
+mod wasm_qualification;
 
 use std::env;
 use std::fs;
@@ -47,6 +49,9 @@ fn run() -> Result<(), String> {
         [command, flag] if command == "inventory" && flag == "--check" => {
             python_task(manifest_dir, &workspace, "inventory.py", &["--check"])
         }
+        [command, flag] if command == "inventory" && flag == "--guest" => {
+            python_task(manifest_dir, &workspace, "inventory.py", &["--guest"])
+        }
         #[cfg(all(windows, target_arch = "x86_64"))]
         [command] if command == "pilot" => pilot::run(None, false),
         #[cfg(all(windows, target_arch = "x86_64"))]
@@ -56,7 +61,15 @@ fn run() -> Result<(), String> {
         #[cfg(not(all(windows, target_arch = "x86_64")))]
         [command, ..] if command == "pilot" => Err("installed native pilot requires Windows x64".into()),
         [command, options @ ..] if command == "bench" => native_bench::cli(options),
-        _ => Err("usage: cargo xtask <workspace-baseline [--move-original] | header [--check] | abi-layout | architecture | inventory [--check] | native-author | pilot [--json PATH | --public-json PATH] | bench [--calls N] [--json PATH]>".into()),
+        #[cfg(all(feature = "wasm-qualification", windows, target_arch = "x86_64"))]
+        [command] if command == "wasm-qualify" => wasm_qualification::run(None),
+        #[cfg(all(feature = "wasm-qualification", windows, target_arch = "x86_64"))]
+        [command, flag, path] if command == "wasm-qualify" && flag == "--json" => {
+            wasm_qualification::run(Some(Path::new(path)))
+        }
+        #[cfg(not(all(feature = "wasm-qualification", windows, target_arch = "x86_64")))]
+        [command, ..] if command == "wasm-qualify" => Err("experimental Wasm qualification requires Windows x64 and `cargo run -p xtask --features wasm-qualification -- wasm-qualify`".into()),
+        _ => Err("usage: cargo xtask <workspace-baseline [--move-original] | header [--check] | abi-layout | architecture | inventory [--check | --guest] | native-author | pilot [--json PATH | --public-json PATH] | bench [--calls N] [--json PATH] | wasm-qualify [--json PATH]>".into()),
     }
 }
 

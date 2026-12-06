@@ -18,6 +18,7 @@ sco-contracts = { path = "platform/crates/sco-contracts" }
 sco-kernel = { path = "platform/crates/sco-kernel" }
 sco-package = { path = "platform/crates/sco-package" }
 sco-plugin-native = { path = "platform/crates/sco-plugin-native" }
+sco-plugin-wasm = { path = "platform/crates/sco-plugin-wasm" }
 sco-project = { path = "platform/crates/sco-project" }
 sco-provider-api = { path = "platform/crates/sco-provider-api" }
 sco-runtime = { path = "platform/crates/sco-runtime" }

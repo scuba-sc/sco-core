@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: GPL-3.0-only
+
+[package]
+name = "hello-wasm"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.99"
+license = "GPL-3.0-only"
+publish = false
+
+[lib]
+name = "hello_wasm"
+crate-type = ["cdylib"]
+
+[dependencies]
+dlmalloc = { version = "=0.2.14", features = ["global"] }
+wit-bindgen = { version = "=0.63.0", default-features = false, features = ["macros"] }
+
+[profile.release]
+panic = "abort"
+
+[workspace]
+resolver = "3"

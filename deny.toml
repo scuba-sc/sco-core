@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Platform 3 root workspace only. Independent tools and examples own separate policies.
+# Platform 3 root workspace and separately locked experimental Wasm guest.
 [graph]
 all-features = true
 
@@ -10,8 +10,17 @@ yanked = "deny"
 [licenses]
 version = 2
 confidence-threshold = 0.93
-allow = ["Apache-2.0", "ISC", "MIT", "Unicode-3.0"]
+allow = [
+    "Apache-2.0", "ISC", "MIT", "Unicode-3.0",
+    # ADR-017 / ADR-026, owner 2026-12-06: locked experimental Wasmtime/Cranelift development and CI.
+    "Apache-2.0 WITH LLVM-exception",
+    # ADR-017 / ADR-026, owner 2026-12-06: encoding_rs in the locked experimental engine graph.
+    "BSD-3-Clause",
+    # ADR-017 / ADR-026, owner 2026-12-06: foldhash in the locked experimental engine and guest graphs.
+    "Zlib",
+]
 exceptions = [
+    { allow = ["GPL-3.0-only"], crate = "hello-wasm" },
     { allow = ["GPL-3.0-only"], crate = "sco-abi" },
     { allow = ["GPL-3.0-only"], crate = "sco-cli" },
     { allow = ["GPL-3.0-only"], crate = "sco-conformance" },
@@ -20,6 +29,7 @@ exceptions = [
     { allow = ["GPL-3.0-only"], crate = "sco-kernel" },
     { allow = ["GPL-3.0-only"], crate = "sco-package" },
     { allow = ["GPL-3.0-only"], crate = "sco-plugin-native" },
+    { allow = ["GPL-3.0-only"], crate = "sco-plugin-wasm" },
     { allow = ["GPL-3.0-only"], crate = "sco-project" },
     { allow = ["GPL-3.0-only"], crate = "sco-provider-api" },
     { allow = ["GPL-3.0-only"], crate = "sco-runtime" },

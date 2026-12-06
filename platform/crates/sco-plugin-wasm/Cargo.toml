@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: GPL-3.0-only
+[package]
+name = "sco-plugin-wasm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Experimental Wasmtime component adapter for SCO Platform 3"
+
+[features]
+default = []
+component = ["dep:sco-abi", "dep:sco-contracts", "dep:sco-kernel", "dep:wasmtime"]
+qualification = ["component"]
+
+[dependencies]
+sco-abi = { workspace = true, optional = true }
+sco-contracts = { workspace = true, optional = true }
+sco-kernel = { workspace = true, optional = true }
+wasmtime = { version = "=51.0.1", optional = true, default-features = false, features = ["anyhow", "component-model", "cranelift", "runtime", "std"] }

@@ -16,7 +16,7 @@ pub(crate) fn stage_built(stage: &Path, example: &Path, library: &Path) -> Resul
         .plugin
         .entry
         .as_deref()
-        .ok_or_else(|| Failure::new("native example has no entry"))?;
+        .ok_or_else(|| Failure::new("example has no entry"))?;
     let entry = Path::new(entry);
     require(
         entry.file_name() == library.file_name(),
@@ -36,7 +36,7 @@ pub(crate) fn stage_built(stage: &Path, example: &Path, library: &Path) -> Resul
     .explain("creating package payload directory")?;
     fs::copy(&manifest_path, stage.join("sco-extension.toml"))
         .explain("staging authored manifest")?;
-    fs::copy(library, &destination).explain("staging built DLL")?;
+    fs::copy(library, &destination).explain("staging built extension payload")?;
     Ok(manifest)
 }
 
@@ -66,7 +66,7 @@ pub(crate) fn install(
             .plugin
             .entry
             .as_deref()
-            .ok_or_else(|| Failure::new("native example has no entry"))?,
+            .ok_or_else(|| Failure::new("example has no entry"))?,
     );
     let installed_path = verified
         .entry
