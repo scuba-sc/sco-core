@@ -22,6 +22,9 @@ fn run() -> Result<(), String> {
     cargo.current_dir(&workspace);
     match args.as_slice() {
         [command] if command == "workspace-baseline" => python_task(manifest_dir, &workspace, "baseline.py", &[]),
+        [command, flag] if command == "workspace-baseline" && flag == "--move-original" => {
+            python_task(manifest_dir, &workspace, "baseline.py", &["--move-original"])
+        }
         [command] if command == "header" => header(&workspace, false),
         [command, flag] if command == "header" && flag == "--check" => header(&workspace, true),
         [command] if command == "abi-layout" => successful(
@@ -34,7 +37,7 @@ fn run() -> Result<(), String> {
         [command, flag] if command == "inventory" && flag == "--check" => {
             python_task(manifest_dir, &workspace, "inventory.py", &["--check"])
         }
-        _ => Err("usage: cargo xtask <workspace-baseline | header [--check] | abi-layout | architecture | inventory [--check] | native-author>".into()),
+        _ => Err("usage: cargo xtask <workspace-baseline [--move-original] | header [--check] | abi-layout | architecture | inventory [--check] | native-author>".into()),
     }
 }
 
