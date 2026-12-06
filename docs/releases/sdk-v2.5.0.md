@@ -1,8 +1,8 @@
 # sco-core SDK 2.5.0 release notes
 
-Candidate designation [`sdk-v2.5.0-rc.1`](https://github.com/scuba-sc/sco-core/releases/tag/sdk-v2.5.0-rc.1), combined archive `sco-sdk-2.5.0.zip`.
-The designation does not publish a release. Once published, archive digests are in the release's
-`SHA256SUMS`. The release workflow promotes the archives built on `main` without rebuilding them.
+The combined archive is `sco-sdk-2.5.0.zip`. Once published, verify the archives against
+the selected release's `SHA256SUMS`. The release workflow promotes the archives built on
+`main` without rebuilding them.
 
 <!-- release-scope:start -->
 ```json

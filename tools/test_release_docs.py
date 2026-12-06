@@ -378,6 +378,16 @@ class BumpTests(Fixture):
                          "SDK <!--rv:sdk_version-->2.4.2<!--/rv-->, previous <!--rv:previous_version-->2.4.1<!--/rv-->\n")
         self.assertEqual(self.run_main("--check")[0], 0)
 
+    def test_release_notes_keep_no_stale_candidate_on_rollover(self):
+        code, _, err = self.set_version("2.4.2")
+        self.assertEqual(code, 0, err)
+        self.write("sdk/CANDIDATE_TAG", "sdk-v2.4.2-rc.2\n")
+        self.assertEqual(self.run_main("--write")[0], 0)
+        self.assertIn("/releases/tag/sdk-v2.4.2-rc.2", self.read("README.md"))
+        notes = self.read("docs/releases/sdk-v2.4.2.md")
+        self.assertNotIn("sdk-v2.4.2-rc.1", notes)
+        self.assertIn("sco-sdk-2.4.2.zip", notes)
+
     def test_bump_is_repeatable_without_duplicating_entries(self):
         self.set_version("2.4.2")
         # Reapply the move with the old coordinates and the proposed docs already in place.

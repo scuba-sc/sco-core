@@ -19,6 +19,7 @@
 """
 import importlib.util
 import os
+from pathlib import Path
 import platform
 import re
 import shutil
@@ -439,7 +440,7 @@ class Build(unittest.TestCase):
     def tearDownClass(cls):
         shutil.rmtree(cls.tmp)
 
-    def build_and_check(self, pid, lang, with_menu, services=(), target_api=None):
+    def build_and_check(self, pid, lang, with_menu, services=(), target_api=None, *, c_minor_override=None):
         out = os.path.join(self.tmp, pid)
         args = [sys.executable, TOOL, "--id", pid, "--lang", lang, "--out", out]
         if with_menu:
@@ -450,9 +451,19 @@ class Build(unittest.TestCase):
             args += ["--target-api", target_api]
         r = run(args)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        expected_api = target_api or "1.1"
+        flags = []
+        if c_minor_override is not None:
+            # Use the generated default C source unchanged, as a plugin author would.
+            ini = Path(out) / "plugin.ini"
+            compatible = f"1.{c_minor_override}"
+            ini.write_text(ini.read_text(encoding="utf-8").replace(f"api = {expected_api}\n", f"api = {compatible}\n"),
+                           encoding="utf-8")
+            expected_api = compatible
+            flags.append(f"-DCMAKE_C_FLAGS=-DSCO_PLUGIN_TARGET_API_MINOR={c_minor_override}")
         build = os.path.join(out, "build")
         steps = [
-            [CMAKE, "-S", out, "-B", build, "-DSCO_SDK=" + HERE, "-DCMAKE_BUILD_TYPE=Release"],
+            [CMAKE, "-S", out, "-B", build, "-DSCO_SDK=" + HERE, "-DCMAKE_BUILD_TYPE=Release", *flags],
             [CMAKE, "--build", build, "--config", "Release"],
             [CMAKE, "--build", build, "--config", "Release", "--target", "check"],
         ]
@@ -473,7 +484,7 @@ class Build(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             self.assertIn("OK: 0 failure(s)", r.stdout)
             self.assertIn(f"invoke  {pid}.ping -> ok \"pong", r.stdout)
-            assert_native_manifest_export(self, stage, r.stdout, target_api or "1.1")
+            assert_native_manifest_export(self, stage, r.stdout, expected_api)
             outputs[bool(extra)] = r.stdout
         self.assertIn("1.0 table", outputs[True])
         if with_menu:
@@ -483,11 +494,45 @@ class Build(unittest.TestCase):
         for name in (s.partition("@")[0] for s in services):
             if not (with_menu and name == "sco.widgets"):
                 self.assertIn(f"service {name}", outputs[False])
-        assert_host_admission(self, self.admission, stage, pid, services, with_menu, target_api or "1.1")
+        assert_host_admission(self, self.admission, stage, pid, services, with_menu, expected_api)
         return outputs
 
     def test_c(self):
         self.build_and_check("scaf_c", "c", False)
+
+    def test_default_c_respects_target_macro(self):
+        self.build_and_check("scaf_c_override", "c", False, c_minor_override=0)
+
+    def test_named_target_constant_range(self):
+        source = Path(self.tmp) / "target-range"
+        source.mkdir()
+        (source / "CMakeLists.txt").write_text("""\
+cmake_minimum_required(VERSION 3.20)
+project(sco_target_range LANGUAGES C CXX)
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+set(CMAKE_REQUIRED_INCLUDES "${SCO_INCLUDE}")
+include(CheckSourceCompiles)
+set(valid [=[
+enum { api_target = 0 };
+#define SCO_PLUGIN_TARGET_API_MINOR api_target
+#include "sco_api.h"
+]=])
+string(REPLACE "api_target = 0" "api_target = 65536" invalid "${valid}")
+foreach(language IN ITEMS C CXX)
+  check_source_compiles(${language} "${valid}" "${language}_SCO_TARGET_VALID")
+  check_source_compiles(${language} "${invalid}" "${language}_SCO_TARGET_TOO_HIGH")
+  if(NOT ${language}_SCO_TARGET_VALID OR ${language}_SCO_TARGET_TOO_HIGH)
+    message(FATAL_ERROR "${language} accepted the wrong plugin target constants")
+  endif()
+endforeach()
+""", encoding="utf-8")
+        include = Path(HERE).parent / "include"
+        r = run([CMAKE, "-S", str(source), "-B", str(source / "build"), "-DSCO_INCLUDE=" + str(include)])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_c_menu(self):
         self.build_and_check("scaf_c_menu", "c", True, ("game.actors", "sco.widgets"), target_api="1.0")
