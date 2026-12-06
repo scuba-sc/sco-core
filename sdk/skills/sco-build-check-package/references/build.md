@@ -21,9 +21,11 @@ The first command performs a folder-level static preflight without loading or ex
 
 ## Target an older ABI 1.x host
 
-When the selected Core provides plugin target API support, add `--target-api 1.N` to `sco-new-plugin` (the Python generator command above). For example, `--target-api 1.0` requests admission on ABI 1.0. It sets `api` in `plugin.ini` and the native export where present. Pick the oldest minor the plugin can actually run on; if the selected generator lacks the flag, advance Core instead of treating a short-table check as proof.
+When the selected Core provides plugin target API support, add `--target-api 1.N` to the Python generator command above. For example, `--target-api 1.0` declares ABI 1.0 in `plugin.ini` and in the native export where present. Pick the oldest minor the plugin can actually run on. If an older generator lacks the flag, advance Core instead of treating a short-table check as proof.
 
-For handwritten C/C++ set `SCO_PLUGIN_TARGET_API_MINOR` before including the SDK headers (for example `-DSCO_PLUGIN_TARGET_API_MINOR=0` as a compiler definition, `/D` on MSVC). Use it in handmade native exports; C++ `SCO_PLUGIN` stamps it automatically. For C# set the target in `PluginExports.Query`; Lua uses the manifest alone. Keep `plugin.ini` and the native export aligned where both exist. Targeting an older minor does not hide newer declarations, add a provider or make newer calls safe. Check version, the whole member extent and a non-NULL pointer before each optional call, and verify fallback and admission for the intended host.
+Generated C and C++ exports always use `SCO_PLUGIN_TARGET_API_MINOR`, even without `--target-api`. The macro defaults to `SCO_API_MINOR` unless set before including the SDK headers. For an existing C/C++ plugin, set it with a definition such as `-DSCO_PLUGIN_TARGET_API_MINOR=0` (`/D` on MSVC), use it in handwritten exports, and update `plugin.ini` to match. The header rejects target minors outside `0` through `SCO_API_MINOR`. For existing C# code set the native target in `PluginExports.Query`; Lua uses the manifest alone.
+
+Targeting an older minor does not hide newer declarations, add a provider or make newer calls safe. Check version, the whole member extent and a non-NULL pointer before each optional call, and verify fallback and admission for the intended host.
 
 ## Language-specific routes
 
