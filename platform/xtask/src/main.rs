@@ -5,8 +5,8 @@ use std::process::{Command, ExitCode};
 
 fn main() -> ExitCode {
     let args = env::args().skip(1).collect::<Vec<_>>();
-    if args != ["workspace-baseline"] {
-        eprintln!("usage: cargo xtask workspace-baseline");
+    if args != ["workspace-baseline"] && args != ["workspace-baseline", "--move-original"] {
+        eprintln!("usage: cargo xtask workspace-baseline [--move-original]");
         return ExitCode::FAILURE;
     }
     let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -17,6 +17,7 @@ fn main() -> ExitCode {
         .current_dir(workspace)
         .arg(manifest_dir.join("src/workspace/baseline.py"))
         .arg(cargo)
+        .args(&args[1..])
         .status()
     {
         Ok(status) if status.success() => ExitCode::SUCCESS,
