@@ -28,6 +28,7 @@ from collections import Counter, deque
 import hashlib
 import importlib.machinery
 import importlib.util
+import inspect
 import json
 import math
 import os
@@ -1973,6 +1974,16 @@ class Server:
         render, spec_error = loaded
         kwargs = {}
         if "target_api" in args:
+            # --repo-root can point to a kit that predates explicit API targets.
+            try:
+                header_parameter = inspect.signature(render).parameters.get("api_header")
+            except (TypeError, ValueError):
+                header_parameter = None
+            if header_parameter is None or header_parameter.kind not in (
+                    inspect.Parameter.KEYWORD_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD):
+                return result | {"state": "unavailable", "files": {},
+                                 "reason": "The --repo-root scaffolder does not support target_api; "
+                                           "use an SDK kit that supports it or omit target_api"}
             try:
                 kwargs["api_header"] = read_example(self.repo_root, ("include", "sco_api.h"))
             except (OSError, UnicodeError, ToolError):

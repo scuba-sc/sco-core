@@ -476,6 +476,10 @@ these arguments:
 | `with_menu` | no | `true` adds a `sco.widgets` panel. Default `false`. |
 | `services` | no | Up to 16 `NAME` or `NAME@MAJOR.MINOR` strings, looked up as optional services on `game.ready`. Refused for `lua` (the sandbox has no service lookup), except `sco.widgets` with `with_menu`. |
 
+If `--repo-root` selects an older generator without `target_api` support, an explicit
+target returns `state: unavailable`. Omit `target_api` to use that generator's defaults,
+or point `--repo-root` at an SDK kit that supports explicit targets.
+
 The SDK <!--rv:sdk_version-->2.5.0<!--/rv--> core and combined plugin kits include an experimental
 raw Rust example; the standalone source kits and game overlay do not. Neither
 this scaffold tool nor the CLI generator creates Rust plugins. MCP
