@@ -319,10 +319,12 @@ impl Kernel {
             publication: l.publication,
             consumer: owner,
         };
-        let (raw, frame) =
-            context::scoped(self, provider, context::Callout::Provider(route), || unsafe {
-                (target.invoke)(provider, target.ctx, owner, ordinal, request, response)
-            });
+        let (raw, frame) = context::scoped(
+            self,
+            provider,
+            context::Callout::Provider(route),
+            || unsafe { (target.invoke)(provider, target.ctx, owner, ordinal, request, response) },
+        );
         let code = if method.results.contains(&raw) {
             raw
         } else {

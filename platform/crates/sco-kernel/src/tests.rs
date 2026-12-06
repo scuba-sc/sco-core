@@ -679,11 +679,23 @@ unsafe extern "C" fn final_calls(
             ("open", open_inventory(owner, inv, &mut new_container)),
             (
                 "set",
-                call(owner, kv_lease, kv::SET, (&raw const entry).cast(), null_mut()),
+                call(
+                    owner,
+                    kv_lease,
+                    kv::SET,
+                    (&raw const entry).cast(),
+                    null_mut(),
+                ),
             ),
             (
                 "delete",
-                call(owner, kv_lease, kv::DELETE, (&raw const key).cast(), null_mut()),
+                call(
+                    owner,
+                    kv_lease,
+                    kv::DELETE,
+                    (&raw const key).cast(),
+                    null_mut(),
+                ),
             ),
             ("worker get", worker),
             (
@@ -696,7 +708,10 @@ unsafe extern "C" fn final_calls(
                     null_mut(),
                 ),
             ),
-            ("closed resource", count_inventory(owner, inv, &calls.container).0),
+            (
+                "closed resource",
+                count_inventory(owner, inv, &calls.container).0,
+            ),
         ]
     });
     OK

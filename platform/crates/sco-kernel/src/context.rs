@@ -65,10 +65,16 @@ pub(super) fn caller_matches(owner: Handle) -> bool {
     STACK.with_borrow(|s| s.last().is_none_or(|f| f.owner == owner))
 }
 pub(super) fn provider_frame() -> bool {
-    STACK.with_borrow(|s| s.last().is_some_and(|f| matches!(f.callout, Callout::Provider(_))))
+    STACK.with_borrow(|s| {
+        s.last()
+            .is_some_and(|f| matches!(f.callout, Callout::Provider(_)))
+    })
 }
 pub(super) fn disposing() -> bool {
-    STACK.with_borrow(|s| s.last().is_some_and(|f| matches!(f.callout, Callout::Disposer)))
+    STACK.with_borrow(|s| {
+        s.last()
+            .is_some_and(|f| matches!(f.callout, Callout::Disposer))
+    })
 }
 pub(super) fn in_stopping_notification(kernel: &Kernel, owner: Handle) -> bool {
     on_host(kernel)
