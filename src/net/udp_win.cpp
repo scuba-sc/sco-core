@@ -56,12 +56,14 @@ std::unique_ptr<Socket> Socket::OpenBound(uint16_t port, const Endpoint& bindEnd
         if (why) *why = "WSAStartup failed";
         return nullptr;
     }
-    const SOCKET fd = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    const SOCKET fd = ::WSASocketW(AF_INET, SOCK_DGRAM, IPPROTO_UDP, nullptr, 0,
+                                   WSA_FLAG_OVERLAPPED | WSA_FLAG_NO_HANDLE_INHERIT);
     if (fd == INVALID_SOCKET) {
         if (why) *why = WsaText("socket");
         WSACleanup();
         return nullptr;
     }
+    s->fd_ = static_cast<uintptr_t>(fd);
     u_long nonBlocking = 1;
     BOOL noReset = FALSE;
     DWORD bytes = 0;
@@ -79,14 +81,11 @@ std::unique_ptr<Socket> Socket::OpenBound(uint16_t port, const Endpoint& bindEnd
         ::bind(fd, reinterpret_cast<const sockaddr*>(&sa), static_cast<int>(sizeof sa)) != 0 ||
         ::getsockname(fd, reinterpret_cast<sockaddr*>(&sa), &n) != 0) {
         if (why) *why = WsaText("bind");
-        ::closesocket(fd);
-        WSACleanup();
         return nullptr;
     }
     // Same overflow as the POSIX socket: 8 peers burst between pumps.
     const int rcvbuf = 1 << 21;
     ::setsockopt(fd, SOL_SOCKET, SO_RCVBUF, reinterpret_cast<const char*>(&rcvbuf), sizeof rcvbuf);
-    s->fd_ = static_cast<uintptr_t>(fd);
     s->port_ = ntohs(sa.sin_port);
     return s;
 }

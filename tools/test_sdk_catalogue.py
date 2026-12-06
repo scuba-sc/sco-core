@@ -164,12 +164,13 @@ class CatalogueTests(unittest.TestCase):
         with self.assertRaisesRegex(catalogue.CatalogueError, 'leading size'):
             catalogue.header_inventory(self.root)
 
-    def test_baseline_matches_header_count(self):
+    def test_baseline_matches_header_inventory(self):
         records, extracted = catalogue.validate(self.root)
-        self.assertEqual(len(records), len(extracted['methods']))
-        self.assertEqual(len(records), 235)
-        self.assertEqual(len(extracted['tables']), 49)
-        self.assertEqual(sum(len(t['members']) for t in extracted['tables'].values()), 232)
+        record_symbols = {r['symbol'] for r in records}
+        self.assertEqual(record_symbols, {m['symbol'] for m in extracted['methods']})
+        member_symbols = {f'{table}.{member}' for table, info in extracted['tables'].items()
+                          for member in info['members']}
+        self.assertEqual(record_symbols, member_symbols | catalogue.ENTRYPOINTS)
         self.assertEqual(extracted['tables']['sc_relocation_v1']['size'], 32)
         self.assertEqual(extracted['tables']['sc_relocation_v1_1']['size'], 40)
         self.assertEqual(extracted['tables']['sc_relocation_v1_1']['members'],

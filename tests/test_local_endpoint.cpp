@@ -3,13 +3,20 @@
 #include "sco/app.h"
 #include "sco/host.h"
 #include "sco/local_endpoint.h"
+#include "sco/log.h"
 #include "sco/net/udp.h"
 #include "scosdk/local_endpoint.hpp"
 #include <array>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <iterator>
 #include <span>
+#ifndef _WIN32
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 namespace {
 namespace app = sco::app;
@@ -200,7 +207,38 @@ bool TestRelease(Socket& peer, const sco_local_endpoint_v1& table) {
     return true;
 }
 
-bool TestEnabled() {
+#ifndef _WIN32
+bool TestCloseOnExec(const char* exe, Socket& peer, sco_plugin* self, LocalEndpoint& endpoint) {
+    uint64_t id = 0;
+    Endpoint source;
+    CHECK(local::Grant(self, peer.Port()) == Result::Ok && endpoint.Attach(peer.Port(), id) == SCO_OK);
+    CHECK(QueueForRetirement(peer, endpoint, id, source));
+    char port[6];
+    std::snprintf(port, sizeof(port), "%u", static_cast<unsigned>(source.port));
+    int gate[2];
+    CHECK(::pipe(gate) == 0);
+    const pid_t child = ::fork();
+    if (child == 0) {
+        ::close(gate[1]);
+        if (gate[0] != STDIN_FILENO) {
+            if (::dup2(gate[0], STDIN_FILENO) < 0) ::_exit(126);
+            ::close(gate[0]);
+        }
+        ::execl(exe, exe, "--bind-after-exec", port, static_cast<char*>(nullptr));
+        ::_exit(127);
+    }
+    ::close(gate[0]);
+    const Result revoked = local::Revoke(self);
+    ::close(gate[1]); // child tries rebind only after the host closes its copy
+    CHECK(child > 0);
+    int status = 0;
+    CHECK(::waitpid(child, &status, 0) == child);
+    CHECK(revoked == Result::Ok && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    return true;
+}
+#endif
+
+bool TestEnabled([[maybe_unused]] const char* exe) {
     auto pf = Platform();
     pf.localEndpoint = true;
     CHECK(app::Start(pf));
@@ -261,12 +299,22 @@ bool TestEnabled() {
     uint64_t fresh = 0;
     CHECK(endpoint.Attach(port, fresh) == SCO_OK && fresh != 0 && fresh != id);
     CHECK(endpoint.Poll(id, r) == SCO_NOT_FOUND);
+    uint32_t unchanged = 99;
+    std::array<std::byte, 1> empty{};
+    CHECK(endpoint.Receive(fresh, empty, unchanged) == SCO_NOT_FOUND && unchanged == 99);
+    const sco_local_endpoint_receipt sentinel{4, 9, 10, 11, 12, 13};
+    auto refused = sentinel;
+    CHECK(endpoint.Poll(id, refused) == SCO_NOT_FOUND && std::memcmp(&refused, &sentinel, sizeof(refused)) == 0);
+    CHECK(endpoint.Close(id, refused) == SCO_NOT_FOUND && std::memcmp(&refused, &sentinel, sizeof(refused)) == 0);
     CHECK(QueueForRetirement(*peer, endpoint, fresh, source));
     CHECK(local::Revoke(self) == Result::Ok && endpoint.Poll(fresh, r) == SCO_NOT_FOUND);
     CHECK(Socket::Open(source.port, true, nullptr));
     Tick();
     CHECK(!peer->Wait(0));
     CHECK(TestRelease(*peer, table));
+#ifndef _WIN32
+    CHECK(TestCloseOnExec(exe, *peer, self, endpoint));
+#endif
 
     CHECK(local::Grant(self, port) == Result::Ok && endpoint.Attach(port, fresh) == SCO_OK);
     CHECK(QueueForRetirement(*peer, endpoint, fresh, source));
@@ -279,12 +327,69 @@ bool TestEnabled() {
     CHECK(table.send(self, fresh, &byte, 1) == SCO_UNAVAILABLE);
     CHECK(table.receive(self, fresh, &byte, &bytes) == SCO_UNAVAILABLE && bytes == 1);
     CHECK(endpoint.Poll(fresh, r) == SCO_UNAVAILABLE && endpoint.Close(fresh, r) == SCO_UNAVAILABLE);
+    CHECK(endpoint.Receive(fresh, empty, unchanged) == SCO_UNAVAILABLE && unchanged == 99);
+    CHECK(endpoint.Poll(fresh, refused) == SCO_UNAVAILABLE && std::memcmp(&refused, &sentinel, sizeof(refused)) == 0);
+    CHECK(endpoint.Close(fresh, refused) == SCO_UNAVAILABLE && std::memcmp(&refused, &sentinel, sizeof(refused)) == 0);
+    return true;
+}
+
+Socket* g_startupPeer;
+Endpoint g_startupSource;
+uint64_t g_startupEndpoint;
+sco_plugin* g_startupOwner;
+LocalEndpoint g_startupClient;
+
+sco_result AttachDuringStartup(const sco_api* api, sco_plugin* self) {
+    g_startupOwner = self;
+    const auto port = g_startupPeer->Port();
+    const std::array marker{uint8_t{0x5a}};
+    if (g_startupClient.Open(api, self) != SCO_OK || local::Grant(self, port) != Result::Ok ||
+        g_startupClient.Attach(port, g_startupEndpoint) != SCO_OK ||
+        g_startupClient.Send(g_startupEndpoint, std::as_bytes(std::span{marker})) != SCO_OK) return SCO_FAILED;
+    local::Tick(); // only the transport, not application callbacks, during plugin load
+    uint8_t got = 0;
+    size_t len = 0;
+    if (!g_startupPeer->Wait(500) || !g_startupPeer->Receive(&g_startupSource, &got, 1, &len) ||
+        len != 1 || got != marker.front()) return SCO_FAILED;
+    return SCO_OK;
+}
+
+void FailStartupSummary(const char* line) {
+    if (std::strstr(line, " found, 1 loaded (plugins = off)") && g_startupSource.port != 0)
+        throw Result::Failed;
+}
+
+bool TestFailedStartup() {
+    auto peer = Socket::Open(0, true, nullptr);
+    CHECK(peer);
+    g_startupPeer = peer.get();
+    const P::Builtin builtin{"endpoint_owner", Query<0>, AttachDuringStartup, Unload};
+    auto pf = Platform();
+    pf.localEndpoint = true;
+    pf.builtins = &builtin;
+    pf.nBuiltins = 1;
+    sco::SetLogSink(FailStartupSummary);
+    const auto started = app::StartDetailed(pf);
+    sco::SetLogSink(nullptr);
+    CHECK(started == app::StartResult::RetainDependencies && g_startupSource.port != 0);
+    CHECK(app::Stop() == Result::Failed); // retained startup never reaches ordinary teardown
+    CHECK(Socket::Open(g_startupSource.port, true, nullptr)); // the failed start itself released the port
+    sco_local_endpoint_receipt receipt{};
+    CHECK(g_startupClient.Poll(g_startupEndpoint, receipt) == SCO_UNAVAILABLE);
+    CHECK(local::Grant(g_startupOwner, peer->Port()) == Result::Unavailable);
     return true;
 }
 }  // namespace
 
-int main() {
-    if (TestDefaultAbsent() && TestEnabled()) return 0;
+int main([[maybe_unused]] int argc, char** argv) {
+#ifndef _WIN32
+    if (argc == 3 && std::strcmp(argv[1], "--bind-after-exec") == 0) {
+        char c;
+        if (::read(STDIN_FILENO, &c, 1) != 0) return 1;
+        return Socket::Open(static_cast<uint16_t>(std::strtoul(argv[2], nullptr, 10)), true, nullptr) ? 0 : 1;
+    }
+#endif
+    if (TestDefaultAbsent() && TestEnabled(argv[0]) && TestFailedStartup()) return 0;
     (void)app::Stop();
     return 1;
 }

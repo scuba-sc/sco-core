@@ -32,18 +32,24 @@ public:
     sco_result Receive(uint64_t endpoint, std::span<std::byte> out, uint32_t& bytes) const noexcept {
         if (!detail::CanCall(service_.Get(), &sco_local_endpoint_v1::receive)) return SCO_UNAVAILABLE;
         constexpr size_t max = SCO_LOCAL_ENDPOINT_MAX_DATAGRAM;
-        bytes = static_cast<uint32_t>(out.size() > max ? max : out.size());
-        return service_->receive(self_, endpoint, out.data(), &bytes);
+        auto used = static_cast<uint32_t>(out.size() > max ? max : out.size());
+        const auto result = service_->receive(self_, endpoint, out.data(), &used);
+        if (result == SCO_OK || result == SCO_TOO_MANY) bytes = used;
+        return result;
     }
     sco_result Poll(uint64_t endpoint, sco_local_endpoint_receipt& out) const noexcept {
         if (!detail::CanCall(service_.Get(), &sco_local_endpoint_v1::poll)) return SCO_UNAVAILABLE;
-        out.size = sizeof(out);
-        return service_->poll(self_, endpoint, &out);
+        sco_local_endpoint_receipt receipt{sizeof(receipt), 0, 0, 0, 0, 0};
+        const auto result = service_->poll(self_, endpoint, &receipt);
+        if (result == SCO_OK) out = receipt;
+        return result;
     }
     sco_result Close(uint64_t endpoint, sco_local_endpoint_receipt& out) const noexcept {
         if (!detail::CanCall(service_.Get(), &sco_local_endpoint_v1::close)) return SCO_UNAVAILABLE;
-        out.size = sizeof(out);
-        return service_->close(self_, endpoint, &out);
+        sco_local_endpoint_receipt receipt{sizeof(receipt), 0, 0, 0, 0, 0};
+        const auto result = service_->close(self_, endpoint, &receipt);
+        if (result == SCO_OK) out = receipt;
+        return result;
     }
 
 private:
