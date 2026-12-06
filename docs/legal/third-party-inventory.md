@@ -35,10 +35,21 @@ None of these registry dependencies are in the normal ABI, contracts, SDK, or ke
 The optional `sco-plugin-wasm` component feature uses Wasmtime and Cranelift for its
 experimental route. The native host does not select or link this feature.
 
+On 2026-12-06 the owner authorized these additional licence expressions for the locked
+experimental development and CI route in #358, under ADR-017, ADR-026 and the repository
+IP policy. The authorization does not apply to distribution or unrelated dependencies.
+
+| Expression | Locked dependency requiring it |
+|---|---|
+| `Apache-2.0 WITH LLVM-exception` | Wasmtime and Cranelift, including their related runtime and compiler crates |
+| `BSD-3-Clause` | `encoding_rs`, whose licence requires BSD-3-Clause together with an Apache-2.0 or MIT choice |
+| `Zlib` | `foldhash` in the experimental engine and independent guest |
+
 Regenerate the root table with `cargo xtask inventory` and the guest table with
 `cargo xtask inventory --guest`. `cargo xtask inventory --check` compares both to the locked
-graphs. The root `cargo deny check` evaluates advisories, registry sources and allowed SPDX
-choices for the root graph, not redistribution clearance.
+graphs. `cargo deny check` evaluates the root graph; the Wasm qualification separately applies
+the same advisory, licence, source and ban policy to the locked `wasm32-wasip2` guest graph.
+Neither gate is redistribution clearance or approval of the contribution rights.
 
 <!-- platform-cargo-inventory:begin -->
 | Crate | Version | Registry source | SHA-256 | Declared SPDX expression |

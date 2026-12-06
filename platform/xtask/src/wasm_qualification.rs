@@ -5,7 +5,8 @@ use std::path::Path;
 use std::process::Command;
 
 use sco_contracts::{
-    inventory, Handle, ResultCode, CAPABILITY_MISSING, INVENTORY, OK, PERMISSION_DENIED, RETIRED,
+    inventory, Handle, ResultCode, CAPABILITY_MISSING, EXTENSION_FAILED, INVENTORY, OK,
+    PERMISSION_DENIED, RETIRED,
 };
 use sco_kernel::{Kernel, Usage};
 use sco_package::{sha256_file, Kind};
@@ -31,8 +32,14 @@ struct ProviderCase {
     method_denial: ResultCode,
     retired_call: ResultCode,
     retained_resources: usize,
-    swept_after_fuel_trap: usize,
-    swept_after_epoch_trap: usize,
+    fuel_trap: TrapProof,
+    epoch_trap: TrapProof,
+}
+
+#[derive(Serialize)]
+struct TrapProof {
+    abi_result: ResultCode,
+    swept_resources: usize,
 }
 
 #[derive(Serialize)]
@@ -43,6 +50,7 @@ struct Report {
     source_tree: String,
     source_state: &'static str,
     target: &'static str,
+    guest_lock_sha256: String,
     component_sha256: String,
     package_sha256: String,
     world_sha256: String,
@@ -53,6 +61,28 @@ struct Report {
 
 pub(crate) fn run(path: Option<&Path>) -> std::result::Result<(), String> {
     qualify(path).map_err(|error| error.to_string())
+}
+
+fn audit_guest(example: &Path) -> Result<()> {
+    let output = Command::new(crate::cargo_path())
+        .current_dir(support::workspace_root())
+        .args(["deny", "--manifest-path"])
+        .arg(example.join("Cargo.toml"))
+        .args([
+            "--config",
+            "deny.toml",
+            "--target",
+            TARGET,
+            "--locked",
+            "check",
+        ])
+        .output()
+        .explain("checking the standalone guest's locked dependency policy")?;
+    successful(
+        output,
+        "checking the standalone guest's locked dependency policy",
+    )?;
+    Ok(())
 }
 
 fn build_guest(example: &Path, target: &Path) -> Result<()> {
@@ -77,6 +107,7 @@ fn qualify(path: Option<&Path>) -> Result<()> {
     let suite = Suite::new()?;
     let before = crate::pilot::source()?;
     let example = support::workspace_root().join("platform/examples/hello-wasm");
+    audit_guest(&example)?;
     let mut scenario = suite.scenario("wasm-qualification")?;
     let target_a = scenario.directory().join("guest-a");
     let target_b = scenario.directory().join("guest-b");
@@ -131,6 +162,8 @@ fn qualify(path: Option<&Path>) -> Result<()> {
         source_tree: before.tree,
         source_state,
         target: TARGET,
+        guest_lock_sha256: sha256_file(&example.join("Cargo.lock"))
+            .explain("hashing the audited guest lock")?,
         component_sha256: digest,
         package_sha256: object.digest.clone(),
         world_sha256: sha256_file(&example.join("wit/benchmark.wit"))
@@ -162,17 +195,53 @@ fn owner(kernel: &Kernel, label: &str, grants: &[&str]) -> Result<Handle> {
 }
 
 // Use the host's scoped checked dispatch even though this fixture has no native module.
-fn callback<T>(kernel: &Kernel, owner: Handle, call: impl FnOnce() -> T) -> Result<T> {
+fn scoped<T>(
+    kernel: &Kernel,
+    owner: Handle,
+    call: impl FnOnce() -> (ResultCode, T),
+) -> Result<(ResultCode, T)> {
     let mut observed = None;
     let result = kernel.invoke_callback(owner, || {
-        observed = Some(call());
-        OK
+        let (code, value) = call();
+        observed = Some(value);
+        code
     });
-    require(
-        result.code == OK,
-        format_args!("HOST callback was refused: {}", result.code),
-    )?;
-    observed.ok_or_else(|| Failure::new("HOST callback did not enter the guest route"))
+    observed.map(|value| (result.code, value)).ok_or_else(|| {
+        Failure::new(format_args!(
+            "HOST callback did not return from the guest route: {}",
+            result.code
+        ))
+    })
+}
+
+fn acquire_callback<T>(kernel: &Kernel, owner: Handle, call: impl FnOnce() -> T) -> Result<T> {
+    scoped(kernel, owner, || (OK, call())).map(|(_, observed)| observed)
+}
+
+fn guest_callback<T, E>(
+    kernel: &Kernel,
+    owner: Handle,
+    call: impl FnOnce() -> std::result::Result<T, E>,
+) -> Result<(ResultCode, std::result::Result<T, E>)> {
+    scoped(kernel, owner, || {
+        let observed = call();
+        let code = if observed.is_err() {
+            EXTENSION_FAILED
+        } else {
+            OK
+        };
+        (code, observed)
+    })
+}
+
+fn guest_call<T, E: std::fmt::Display>(
+    kernel: &Kernel,
+    owner: Handle,
+    call: impl FnOnce() -> std::result::Result<T, E>,
+    stage: &str,
+) -> Result<T> {
+    let (abi_result, observed) = guest_callback(kernel, owner, call)?;
+    observed.explain(format_args!("{stage} (ABI result {abi_result})"))
 }
 
 fn refuse(
@@ -183,7 +252,7 @@ fn refuse(
     expected: ResultCode,
 ) -> Result<ResultCode> {
     let denied = owner(kernel, label, grants)?;
-    let result = callback(kernel, denied, || prepared.instantiate(kernel, denied))?;
+    let result = acquire_callback(kernel, denied, || prepared.instantiate(kernel, denied))?;
     let code = match result {
         Ok(_) => {
             return Err(Failure::new(format_args!(
@@ -213,11 +282,15 @@ fn start<'a>(
     label: &str,
 ) -> Result<(Handle, WasmPlugin<'a>)> {
     let handle = owner(kernel, label, &[INVENTORY.id])?;
-    let mut guest = callback(kernel, handle, || prepared.instantiate(kernel, handle))?
+    let mut guest = acquire_callback(kernel, handle, || prepared.instantiate(kernel, handle))?
         .explain("instantiating the metered inventory world")?;
-    callback(kernel, handle, || guest.activate())?
-        .explain("calling component activate")?
-        .explain("inventory WIT value and lifetime oracle")?;
+    guest_call(
+        kernel,
+        handle,
+        || guest.activate(),
+        "calling component activate",
+    )?
+    .explain("inventory WIT value and lifetime oracle")?;
     kernel
         .commit(handle)
         .explain("committing component owner")?;
@@ -240,13 +313,13 @@ fn retire(kernel: &Kernel, owner: Handle) -> Result<()> {
     )
 }
 
-fn fault(kernel: &Kernel, prepared: &Prepared<'_>, epoch: bool) -> Result<usize> {
+fn fault(kernel: &Kernel, prepared: &Prepared<'_>, epoch: bool) -> Result<TrapProof> {
     let (owner, mut guest) = start(
         kernel,
         prepared,
         if epoch { "epoch-guest" } else { "fuel-guest" },
     )?;
-    let result = callback(kernel, owner, || {
+    let (abi_result, result) = guest_callback(kernel, owner, || {
         if epoch {
             guest.probe_epoch()
         } else {
@@ -262,6 +335,10 @@ fn fault(kernel: &Kernel, prepared: &Prepared<'_>, epoch: bool) -> Result<usize>
         .err()
         .ok_or_else(|| Failure::new("bounded guest loop did not trap"))?;
     require(
+        abi_result == EXTENSION_FAILED,
+        format_args!("guest trap returned ABI result {abi_result}"),
+    )?;
+    require(
         error.downcast_ref::<Trap>() == Some(&expected),
         format_args!("expected {expected:?}, got {error}"),
     )?;
@@ -274,7 +351,10 @@ fn fault(kernel: &Kernel, prepared: &Prepared<'_>, epoch: bool) -> Result<usize>
         swept == 2,
         format_args!("guest trap swept {swept} resources, expected two"),
     )?;
-    Ok(swept)
+    Ok(TrapProof {
+        abi_result,
+        swept_resources: swept,
+    })
 }
 
 fn provider_case(prepared: &Prepared<'_>, provider: Inventory) -> Result<ProviderCase> {
@@ -309,11 +389,15 @@ fn provider_case(prepared: &Prepared<'_>, provider: Inventory) -> Result<Provide
                 .explain("committing the provider owner")?;
             let owner_denial = refuse(&kernel, prepared, "denied", &[], PERMISSION_DENIED)?;
             let (peer, mut guest) = start(&kernel, prepared, "peer-guest")?;
-            let swept_after_fuel_trap = fault(&kernel, prepared, false)?;
-            let swept_after_epoch_trap = fault(&kernel, prepared, true)?;
-            let ready_counts = callback(&kernel, peer, || guest.batch(CALLS, true))?
-                .explain("running the healthy peer after two trapped stores")?
-                .explain("reading the peer's checked COUNT result")?;
+            let fuel_trap = fault(&kernel, prepared, false)?;
+            let epoch_trap = fault(&kernel, prepared, true)?;
+            let ready_counts = guest_call(
+                &kernel,
+                peer,
+                || guest.batch(CALLS, true),
+                "running the healthy peer after two trapped stores",
+            )?
+            .explain("reading the peer's checked COUNT result")?;
             require(
                 ready_counts == 2 * CALLS,
                 "the surviving guest did not reach the real provider",
@@ -322,10 +406,14 @@ fn provider_case(prepared: &Prepared<'_>, provider: Inventory) -> Result<Provide
             kernel
                 .set_method_grant(peer, INVENTORY.id, inventory::COUNT, false)
                 .explain("denying COUNT on the existing owner lease")?;
-            let method_denial = callback(&kernel, peer, || guest.batch(1, true))?
-                .explain("running the method denial control")?
-                .err()
-                .ok_or_else(|| Failure::new("denied method still returned a value"))?;
+            let method_denial = guest_call(
+                &kernel,
+                peer,
+                || guest.batch(1, true),
+                "running the method denial control",
+            )?
+            .err()
+            .ok_or_else(|| Failure::new("denied method still returned a value"))?;
             require(
                 method_denial == PERMISSION_DENIED
                     && kernel.usage(peer).resources == retained_resources,
@@ -335,10 +423,14 @@ fn provider_case(prepared: &Prepared<'_>, provider: Inventory) -> Result<Provide
                 .set_method_grant(peer, INVENTORY.id, inventory::COUNT, true)
                 .explain("restoring the selected COUNT grant")?;
             retire(&kernel, publisher)?;
-            let retired_call = callback(&kernel, peer, || guest.batch(1, true))?
-                .explain("running the stale WIT resource control")?
-                .err()
-                .ok_or_else(|| Failure::new("retired provider still returned a value"))?;
+            let retired_call = guest_call(
+                &kernel,
+                peer,
+                || guest.batch(1, true),
+                "running the stale WIT resource control",
+            )?
+            .err()
+            .ok_or_else(|| Failure::new("retired provider still returned a value"))?;
             require(
                 retired_call == RETIRED,
                 format_args!("retired provider returned {retired_call}"),
@@ -354,8 +446,8 @@ fn provider_case(prepared: &Prepared<'_>, provider: Inventory) -> Result<Provide
                 method_denial,
                 retired_call,
                 retained_resources,
-                swept_after_fuel_trap,
-                swept_after_epoch_trap,
+                fuel_trap,
+                epoch_trap,
             })
         })
         .explain("entering the synthetic HOST turn")?

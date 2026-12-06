@@ -81,6 +81,7 @@ jobs:
         run: |
           export CARGO_TARGET_DIR="$RUNNER_TEMP/sco-wasm-target"
           rustup target add wasm32-wasip2
+          cargo +stable install cargo-deny --version 0.21.0 --locked
           cargo test --locked -p sco-plugin-wasm --features qualification
           cargo run --locked -p xtask --features wasm-qualification -- wasm-qualify --json "$RUNNER_TEMP/sco-wasm-qualification.json"
       - name: Retain component qualification receipt

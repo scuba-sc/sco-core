@@ -4515,6 +4515,12 @@ SPDX-FileCopyrightText = "2026 the sco-core contributors"
 SPDX-License-Identifier = "GPL-3.0-only"
 
 [[annotations]]
+path = "docs/legal/third-party-inventory.md"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 the sco-core contributors"
+SPDX-License-Identifier = "GPL-3.0-only"
+
+[[annotations]]
 path = "platform/examples/fixtures/**"
 precedence = "override"
 SPDX-FileCopyrightText = "2026 the sco-core contributors"
