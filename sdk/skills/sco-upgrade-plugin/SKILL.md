@@ -15,7 +15,13 @@ For a consumer with an `external/sco-core` gitlink and `tools/update_core.py`, r
 
 Build a small comparison table for the methods actually used: old/new public declarations and contract IDs, minimum version/member extent, language support, ownership/thread/cleanup rules, stability and available runtime capability. Use each selected Core revision's own catalogue and headers. Compare actual service and host contracts, not SDK version equality.
 
-Prefer additive service prefixes and optional feature fallback. For ABI 1.x use `sco-new-plugin --target-api 1.N` when regenerating, or set `SCO_PLUGIN_TARGET_API_MINOR` for existing C/C++ code, to declare the oldest minor the plugin actually needs. Keep the manifest and native export aligned and guard every newer optional root/service member by version, whole extent and pointer; see [language and build routes](../sco-build-check-package/references/build.md) for C# and Lua. Size guards alone do not lower the loader minimum. Test admission and fallback on the old target as well as behavior on the newer host. ABI 2 is a separate contract, not an ABI 1.x target minor; see the [Platform 3.0 preview](../sco-build-abi2-plugin/SKILL.md). `check_compatibility` compares metadata, not installed provider behavior or release approval.
+Prefer additive service prefixes and optional feature fallback. To regenerate an ABI 1.x example targeting an older host, run this from the extracted SDK root:
+
+```sh
+python tools/sco-new-plugin.py --id pilot_probe --lang c --target-api 1.0 --out ../pilot_probe-comparison
+```
+
+Choose the oldest minor the plugin actually needs. For existing C/C++ code set `SCO_PLUGIN_TARGET_API_MINOR` instead. Keep the manifest and native export aligned and guard every newer optional root/service member by version, whole extent and pointer; see [language and build routes](../sco-build-check-package/references/build.md) for C# and Lua. Size guards alone do not lower the loader minimum. Test admission and fallback on the old target as well as behavior on the newer host. ABI 2 is a separate contract, not an ABI 1.x target minor; see the [Platform 3.0 preview](../sco-build-abi2-plugin/SKILL.md). `check_compatibility` compares metadata, not installed provider behavior or release approval.
 
 Create a fresh build tree and stage directory for the new kit, retaining the old package for rollback. Use [build/check](../sco-build-check-package/SKILL.md) and the actual language route; regenerate only into a comparison directory, then adapt intentionally rather than overwriting custom code. Recheck old-host fallback, new-host feature behavior, missing/old/short/NULL service cases as relevant, cleanup and exact command replies. C# layout/RID and Lua binding availability need their own checks.
 

@@ -33,7 +33,14 @@ These two environment variables are shell conveniences for the explicit CLI argu
 | `check --built` | Static manifest, selected SDK/target, current receipt and exact staged payload. Plain `check` does not require a build. Neither command loads the plugin. |
 | `test` | The case installs verified payload bytes into a scratch store, resolves the synthetic profile and runs a separate host with native admission for the selected archive digest. Read the host report, not just the exit code. |
 
-For **C11**, check explicitly for the C scaffold (`sco new --lang c` in the plan) and a real C build/check/test route before offering those commands. If they are present, use the generated CMake recipe and case and repeat the same receipt and report checks. Otherwise use `platform/examples/hello-c` and the public `platform/include/sco_abi2.h` from a revision containing them. Build the example in a separate build directory: `python -m cmake -S <hello-c-source> -B <build-dir> -A x64 -DSCO_ABI2_INCLUDE_DIR=<header-dir>` with a Visual Studio generator, then `python -m cmake --build <build-dir> --config Release --target hello_c`. Use the `c-plugin` synthetic scenario documented by that checkout to prove its C example resolves, loads and retires. A result for the example cannot stand in for a modified author plugin; if the chosen revision cannot run the new plugin's case, report its build and the missing execution evidence separately.
+For **C11**, check explicitly for the C scaffold (`sco new --lang c` in the plan) and a real C build/check/test route before offering those commands. If they are present, use the generated CMake recipe and case and repeat the same receipt and report checks. Otherwise use `platform/examples/hello-c` and the public `platform/include/sco_abi2.h` from a revision containing them. Build the example with a Visual Studio generator in a separate build directory:
+
+```powershell
+cmake -S <hello-c-source> -B <build-dir> -A x64 -DSCO_ABI2_INCLUDE_DIR=<header-dir>
+cmake --build <build-dir> --config Release --target hello_c
+```
+
+Replace the placeholders with your paths. If you installed the Python `cmake` package, you can use `python -m cmake` in place of `cmake`. Use the `c-plugin` synthetic scenario documented by that checkout to prove its C example resolves, loads and retires. A result for the example cannot stand in for a modified author plugin; if the chosen revision cannot run the new plugin's case, report its build and the missing execution evidence separately.
 
 ## Keep the boundary intact
 
