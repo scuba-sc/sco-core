@@ -21,7 +21,10 @@ fn run() -> Result<(), String> {
     let mut cargo = Command::new(cargo_path());
     cargo.current_dir(&workspace);
     match args.as_slice() {
-        [command] if command == "workspace-baseline" => workspace_baseline(manifest_dir, &workspace),
+        [command] if command == "workspace-baseline" => workspace_baseline(manifest_dir, &workspace, &[]),
+        [command, flag] if command == "workspace-baseline" && flag == "--move-original" => {
+            workspace_baseline(manifest_dir, &workspace, &["--move-original"])
+        }
         [command] if command == "header" => header(&workspace, false),
         [command, flag] if command == "header" && flag == "--check" => header(&workspace, true),
         [command] if command == "abi-layout" => successful(
@@ -29,18 +32,19 @@ fn run() -> Result<(), String> {
             "ABI 2 declaration witnesses",
         ),
         [command] if command == "architecture" => neutral_graph(&mut cargo),
-        _ => Err("usage: cargo xtask <workspace-baseline | header [--check] | abi-layout | architecture>".into()),
+        _ => Err("usage: cargo xtask <workspace-baseline [--move-original] | header [--check] | abi-layout | architecture>".into()),
     }
 }
 
-fn workspace_baseline(manifest: &Path, workspace: &Path) -> Result<(), String> {
+fn workspace_baseline(manifest: &Path, workspace: &Path, options: &[&str]) -> Result<(), String> {
     let python = env::var_os("PYTHON").unwrap_or_else(|| "python".into());
     let cargo = cargo_path();
     successful(
         Command::new(python)
             .current_dir(workspace)
             .arg(manifest.join("src/workspace/baseline.py"))
-            .arg(cargo),
+            .arg(cargo)
+            .args(options),
         "workspace baseline",
     )
 }
