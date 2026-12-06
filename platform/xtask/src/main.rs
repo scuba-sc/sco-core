@@ -32,6 +32,9 @@ fn run() -> Result<(), String> {
     cargo.current_dir(&workspace);
     match args.as_slice() {
         [command] if command == "workspace-baseline" => python_task(manifest_dir, &workspace, "baseline.py", &[]),
+        [command, flag] if command == "workspace-baseline" && flag == "--move-original" => {
+            python_task(manifest_dir, &workspace, "baseline.py", &["--move-original"])
+        }
         [command] if command == "header" => header(&workspace, false),
         [command, flag] if command == "header" && flag == "--check" => header(&workspace, true),
         [command] if command == "abi-layout" => successful(
@@ -53,7 +56,7 @@ fn run() -> Result<(), String> {
         #[cfg(not(all(windows, target_arch = "x86_64")))]
         [command, ..] if command == "pilot" => Err("installed native pilot requires Windows x64".into()),
         [command, options @ ..] if command == "bench" => native_bench::cli(options),
-        _ => Err("usage: cargo xtask <workspace-baseline | header [--check] | abi-layout | architecture | inventory [--check] | native-author | pilot [--json PATH | --public-json PATH] | bench [--calls N] [--json PATH]>".into()),
+        _ => Err("usage: cargo xtask <workspace-baseline [--move-original] | header [--check] | abi-layout | architecture | inventory [--check] | native-author | pilot [--json PATH | --public-json PATH] | bench [--calls N] [--json PATH]>".into()),
     }
 }
 
