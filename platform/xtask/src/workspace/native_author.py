@@ -106,7 +106,14 @@ def main():
         report = scratch / "host-report.json"
         action(bins["sco"], "test", relocated, sdk_env, "synthetic-observed", "--host", bins["sco-host"], "--report", report)
         verify_loaded(json.loads(report.read_text(encoding="utf-8")), extension, staged, expected_digest)
-    print("native-author: relocated Rust project built, checked, loaded from the digest store, observed and retired")
+    replay = "synthetic::installed_first_load_replays_after_fixture_stage_removal"
+    replay_output = run(
+        [cargo, "test", "--locked", "-p", "sco-project", "--lib", replay, "--", "--ignored", "--exact"],
+        root,
+        env | {"SCO_HOST": str(bins["sco-host"])},
+    )
+    require(f"test {replay} ... ok".encode() in replay_output, "the staged-source removal replay did not execute")
+    print("native-author: relocated Rust project observed and retired; independent replay passed after staging copies were removed")
 
 
 if __name__ == "__main__":

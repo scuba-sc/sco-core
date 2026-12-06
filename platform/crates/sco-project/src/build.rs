@@ -74,7 +74,12 @@ fn compiler_snapshot(
     cache: &Path,
 ) -> Result<BTreeMap<PathBuf, FileId>> {
     let mut exclude = vec![canonical(&project.root.join(OUTPUT), "build output")?];
-    for path in project.cargo_outputs.iter().chain(std::iter::once(cache)) {
+    for path in project
+        .cargo_outputs
+        .iter()
+        .map(PathBuf::as_path)
+        .chain(std::iter::once(cache))
+    {
         match fs::canonicalize(path) {
             Ok(path) => exclude.push(path),
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}

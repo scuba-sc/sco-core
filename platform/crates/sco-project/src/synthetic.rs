@@ -817,6 +817,7 @@ fn installed_first_load_replays_after_fixture_stage_removal() {
     let root = fixture.path().join("author-replay");
     let new = crate::new_project(NewProject {
         dest: root.clone(),
+        id: None,
         sdk: Some(Path::new(env!("CARGO_MANIFEST_DIR")).with_file_name("sco-sdk")),
         capabilities: vec![],
         execution: Execution::default(),
