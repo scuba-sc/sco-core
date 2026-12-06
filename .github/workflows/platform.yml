@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: GPL-3.0-only
+name: Platform 3
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  workspace:
+    name: Workspace (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Separate Cargo output
+        shell: bash
+        run: echo "CARGO_TARGET_DIR=$RUNNER_TEMP/sco-platform-target" >> "$GITHUB_ENV"
+      - name: Build external consumer with checkout unavailable
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          SCO_PLATFORM_BASELINE_ROOT: ${{ runner.temp }}/sco-workspace-baseline
+        run: |
+          cargo fetch --locked --target x86_64-unknown-linux-gnu
+          cargo xtask workspace-baseline --move-original
+      - name: Retain hosted source-isolation witness
+        if: ${{ always() && runner.os == 'Linux' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: workspace-baseline
+          path: ${{ runner.temp }}/sco-workspace-baseline/*/workspace-baseline.json
+          if-no-files-found: ignore
+      - name: Select pinned toolchain
+        run: rustup show active-toolchain
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --locked -- -D warnings
+      - name: Tests
+        run: cargo test --workspace --locked
+      - name: Install dependency policy checker
+        run: cargo +stable install cargo-deny --version 0.21.0 --locked
+      - name: Dependency policy
+        run: cargo deny check
