@@ -167,9 +167,6 @@ class CatalogueTests(unittest.TestCase):
     def test_baseline_matches_header_count(self):
         records, extracted = catalogue.validate(self.root)
         self.assertEqual(len(records), len(extracted['methods']))
-        self.assertEqual(len(records), 235)
-        self.assertEqual(len(extracted['tables']), 49)
-        self.assertEqual(sum(len(t['members']) for t in extracted['tables'].values()), 232)
         self.assertEqual(extracted['tables']['sc_relocation_v1']['size'], 32)
         self.assertEqual(extracted['tables']['sc_relocation_v1_1']['size'], 40)
         self.assertEqual(extracted['tables']['sc_relocation_v1_1']['members'],

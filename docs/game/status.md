@@ -111,11 +111,11 @@ ownership lasts only while loaded, and ordinary unload removes placements. C and
 C++ direct routes; C# and Lua unsupported.
 
 The separate `game.entities.lifecycle` 1.0 companion has no capability bit.
-Its native adapter observes and requests cleanup only for eligible caller-owned
-`game.entities` spawns. It cannot confirm deletion; affirmative removal is
-covered by a synthetic fixture only. Likewise, the `game.spatial` 1.1 pose
-tail has no coherent native source and refuses rather than combining separate
-reads. Neither change has run in game. See [game services](../game-services.md).
+Its native adapter requests cleanup only for eligible caller-owned spawns whose
+streamed identity matches the one captured at spawn. It cannot confirm deletion;
+affirmative removal is covered by a synthetic fixture only. The `game.spatial`
+1.1 pose tail has no coherent native source and refuses rather than combining
+separate reads. Neither change has run in game. See [game services](../game-services.md).
 
 <!-- status-registry:start -->
 | Table | Version | Stability | Capability | Default | Evidence |
@@ -151,7 +151,7 @@ reads. Neither change has run in game. See [game services](../game-services.md).
 | | | | `game.entities.class_of` | ON | row resolved on 4.10.196.36804 (sigcheck) |
 | | | | `game.entities.query_radius` | OFF | OFF pending in-game confirmation |
 | | | | `game.entities.watch` (`watch`, `unwatch`) | OFF | OFF pending in-game confirmation |
-| `game.entities.lifecycle` ([`sc_entities_lifecycle.h`](../../include/sc_entities_lifecycle.h)) | 1.0 | Experimental | no capability of its own: query the service and check each result | none | Synthetic lifecycle and ABI fixtures. Native uses the existing game.entities ownership, reads and removal, with no affirmative deletion witness; CONFIRMED is synthetic only. Not run in game. |
+| `game.entities.lifecycle` ([`sc_entities_lifecycle.h`](../../include/sc_entities_lifecycle.h)) | 1.0 | Experimental | no capability of its own: query the service and check each result | none | Synthetic lifecycle and ABI fixtures. Native requires a matching streamed identity captured at spawn and submits removal before returning. No affirmative deletion witness; CONFIRMED is synthetic only. Not run in game. |
 | `game.*` events ([`sc_game_events.h`](../../include/sc_game_events.h)) | bus | Stable | `game.events.player_spawned` (`game.player.spawned`) | ON | row resolved on 4.10.196.36804 (sigcheck) |
 | | | | `game.events.player_died` (`game.player.died`) | ON | row resolved on 4.10.196.36804 (sigcheck) |
 | | | | `game.events.actor_died` (`game.actors.died`) | ON | row resolved on 4.10.196.36804 (sigcheck); the same row as player_died, one hook two events |
