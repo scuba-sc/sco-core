@@ -451,7 +451,7 @@ impl Kernel {
         if let Err(code) = admitted {
             return CallbackOutcome { code, detail: None };
         }
-        let (result, frame) = context::scoped(self, owner, None, false, || {
+        let (result, frame) = context::scoped(self, owner, context::Callout::Callback, || {
             catch_unwind(AssertUnwindSafe(action))
         });
         self.state().unpin(owner);
