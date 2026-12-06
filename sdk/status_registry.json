@@ -138,7 +138,7 @@
       "version": "1.0",
       "stability": "experimental",
       "capabilities": [
-        {"name": null, "display": "no capability of its own: query the service and check each result", "methods": ["observe_owned", "request_remove", "status", "release_receipt"], "default": "none", "evidence_level": "synthetic_only", "evidence": "Synthetic lifecycle and ABI fixtures. Native uses the existing game.entities ownership, reads and removal, with no affirmative deletion witness; CONFIRMED is synthetic only. Not run in game.", "evidence_source": "docs/game-services.md"}
+        {"name": null, "display": "no capability of its own: query the service and check each result", "methods": ["observe_owned", "request_remove", "status", "release_receipt"], "default": "none", "evidence_level": "synthetic_only", "evidence": "Synthetic lifecycle and ABI fixtures. Native requires a matching streamed identity captured at spawn and submits removal before returning. No affirmative deletion witness; CONFIRMED is synthetic only. Not run in game.", "evidence_source": "docs/game-services.md"}
       ]
     },
     {

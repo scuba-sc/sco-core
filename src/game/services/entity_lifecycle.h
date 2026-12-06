@@ -10,6 +10,33 @@ namespace sco::game::services::entity_lifecycle {
 enum class Presence { Waiting, Streamed, Unavailable };
 enum class Removal { InProgress, Confirmed, Unproven };
 
+struct NativeIdentity {
+    uintptr_t system = 0;
+    uint64_t handle = 0;
+
+    bool Matches(const NativeIdentity& live) const {
+        return system && handle && system == live.system && handle == live.handle;
+    }
+};
+
+inline Presence NativePresence(const NativeIdentity& spawned, const NativeIdentity& live) {
+    if (spawned.Matches(live)) return Presence::Streamed;
+    if (spawned.system && spawned.system == live.system && !spawned.handle && !live.handle)
+        return Presence::Waiting;
+    return Presence::Unavailable;
+}
+
+// No late binding from a raw ID. Reserve the follow-up before making the
+// first attempt synchronously; callers may never get another tick.
+template<class Reserve, class Submit>
+sco_result BeginTrackedRemoval(const NativeIdentity& spawned, const NativeIdentity& live,
+                               Reserve reserve, Submit submit) {
+    if (!spawned.Matches(live)) return SCO_UNAVAILABLE;
+    if (!reserve()) return SCO_TOO_MANY;
+    submit(spawned.handle);
+    return SCO_OK;
+}
+
 class Receipts {
     struct Receipt {
         const void* owner = nullptr;

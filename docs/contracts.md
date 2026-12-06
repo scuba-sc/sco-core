@@ -755,6 +755,10 @@ the read, `RETIRED` (3) means cleanup was accepted and is still pending,
 and `UNKNOWN` (5) means the read or outcome is inconclusive. The native provider
 has no positive deletion witness. Do not infer deletion from liveness, stream-out,
 or acceptance. Affirmative removal is covered only by the synthetic fixture.
+For native cleanup, admission requires the streamed identity captured at spawn
+to match the live identity. Without that match, `SCO_UNAVAILABLE` leaves
+ownership unchanged. An admitted native call submits its first engine removal
+attempt before returning, not on a future tick.
 Not run in game.
 
 | Method | Size / since | Inputs, outputs and buffer contract | Ownership / allocation | Thread / reentrancy | Errors / absent capability | Cancellation / cleanup |

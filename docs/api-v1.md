@@ -676,6 +676,9 @@ owner-only and distinguishes a spawn not yet seen (`PENDING`), a currently
 streamed entity (`STREAMED`), cleanup in progress (`RETIRED`), positive deletion
 proof (`CONFIRMED`) and inconclusive observations (`UNKNOWN`). Native does not
 report `CONFIRMED`; neither stream-out nor legacy liveness proves deletion.
+Native cleanup refuses with `SCO_UNAVAILABLE` unless the streamed identity
+matched at spawn and admission. The first removal attempt runs before an
+accepted native call returns; no later ID lookup grants cleanup authority.
 Dropping the receipt or unloading the observer does not cancel accepted cleanup.
 Host shutdown does not promise further ticks. No in-game run.
 See the [contract](contracts.md#gameentitieslifecycle-sc_entities_lifecycle_v1).

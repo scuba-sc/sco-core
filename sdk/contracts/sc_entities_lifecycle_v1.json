@@ -61,7 +61,7 @@
       },
       "examples": [],
       "tests": ["tests/abi_entity_lifecycle.c", "tests/test_entity_lifecycle.cpp"],
-      "limitations": ["Synthetic lifecycle and ABI fixtures only. Not run in game.", "Native uses existing owned-spawn cleanup; a successful request is not a deletion witness."]
+      "limitations": ["Synthetic lifecycle and ABI fixtures only. Not run in game.", "Native requires a streamed identity captured at spawn and matching at admission. The first attempt is synchronous; a successful request is not a deletion witness."]
     },
     {
       "id": "sc-entities-lifecycle-v1-status",

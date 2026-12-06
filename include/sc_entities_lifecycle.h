@@ -16,7 +16,9 @@
  * CONFIRMED: the provider can positively establish removal of this generation.
  * UNKNOWN: observation is inconclusive, or retirement ended without proof.
  * The native provider cannot currently report CONFIRMED; stream-out alone is
- * not removal. A receipt is not an instruction to wait or retry indefinitely. */
+ * not removal. Without a native identity captured at spawn and matched at the
+ * read, a later ID lookup alone cannot report STREAMED for that generation.
+ * A receipt is not an instruction to wait or retry indefinitely. */
 typedef uint32_t sc_entity_lifecycle_state;
 #define SC_ENTITY_LIFECYCLE_PENDING   1u
 #define SC_ENTITY_LIFECYCLE_STREAMED  2u
@@ -47,8 +49,11 @@ typedef struct sc_entities_lifecycle_v1 {
      * to the host and revokes the owner's entity mutation authority. It is not
      * proof of completion. Repeating the same request before releasing its receipt
      * returns SCO_OK without another removal. A full queue returns SCO_TOO_MANY
-     * without changing ownership. Accepted work survives plugin unload while the
-     * host runs; shutdown does not promise more ticks. */
+     * without changing ownership. Native cleanup requires the same streamed
+     * identity at spawn and admission, otherwise SCO_UNAVAILABLE preserves
+     * ownership. Native requests submit the first removal attempt before
+     * returning SCO_OK. Accepted work survives unload while the host runs;
+     * shutdown does not promise follow-up ticks. */
     sco_result (*request_remove)(sco_plugin* self, uint64_t entity_id, uint64_t generation);
     /* Poll only a receipt belonging to this self, ID and generation. An entity
      * kept, pruned or removed through another entry point is UNKNOWN here. */

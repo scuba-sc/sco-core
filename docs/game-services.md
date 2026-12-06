@@ -163,11 +163,14 @@ mutation route for that entity. The request is idempotent while its receipt
 exists; a full cleanup queue refuses without changing ownership. Dropping the
 receipt or unloading the owner does not cancel accepted host work.
 
-The native adapter uses the existing owner ledger, guarded reads and removal
-machinery. A pending request is `RETIRED`; a finished attempt without positive
-proof is `UNKNOWN`, even if liveness no longer sees the entity. `CONFIRMED`
-requires affirmative removal evidence for the same generation, exercised only
-by the synthetic provider. Not run in game. See the
+The native adapter requires a streamed handle captured with the spawn and
+matched again at admission. An ID that appears later is not proof of the
+original generation. Without a match, `request_remove` returns
+`SCO_UNAVAILABLE` and keeps ownership unchanged. An accepted native request
+sends the first removal attempt before returning, even when no more ticks
+will run. While follow-up is pending, its state is `RETIRED`; an outcome
+without affirmative evidence is `UNKNOWN`. Only the synthetic provider can
+report `CONFIRMED`. Not run in game. See the
 [lifecycle API](api-v1.md#gameentitieslifecycle-10-game-pack).
 
 ## Retained build and owned-seat removal (`game.owned`)

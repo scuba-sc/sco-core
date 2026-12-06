@@ -103,6 +103,7 @@ struct Owned {
     uint64_t at;
     bool prefab = false;
     uint64_t lifecycleGeneration = 0;
+    entity_lifecycle::NativeIdentity lifecycleIdentity{};
 };
 std::vector<Owned> g_owned;
 entity_lifecycle::Receipts g_lifecycle;
@@ -319,14 +320,8 @@ uintptr_t EntityPtr(uint64_t id) {
 
 bool EntityAlive(uint64_t id) { return EntityPtr(id) != 0; }
 
-entity_lifecycle::Presence LifecyclePresence(uint64_t id) {
-    using entity_lifecycle::Presence;
-    __try {
-        if (!reads::Ready() || !g_game.entitySystem || !*g_game.entitySystem) return Presence::Unavailable;
-        return reads::EntityFromId(id) ? Presence::Streamed : Presence::Waiting;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return Presence::Unavailable;
-    }
+entity_lifecycle::Presence LifecyclePresence(const Owned& owned) {
+    return entity_lifecycle::NativePresence(owned.lifecycleIdentity, ReadTrackedEntityIdentity(owned.id));
 }
 
 // A candidate of the entity walk: its id, its zone's id and its position in that zone's frame.
@@ -910,6 +905,7 @@ sco_result SvcSpawn(sco_plugin* self, const char* cls, uint64_t zoneId, const do
         return Fail(self, strcmp(err, "unknown entity class") == 0 ? Result::NotFound : Result::Failed, "spawn(%.64s): %s", cls, err);
     InvalidateTrackedEntityRemoval(id);
     g_owned.push_back({ self, id, Now() });   // within the reservation: checked above
+    if (g_lifecyclePublished) g_owned.back().lifecycleIdentity = ReadTrackedEntityIdentity(id);
     *outId = id;
     Log("[game] game.entities: %s spawned %.64s as %llu", host::PluginId(self), cls, static_cast<unsigned long long>(id));
     return SCO_OK;
@@ -1161,7 +1157,8 @@ sco_result ObserveOwned(sco_plugin* self, uint64_t id, sc_entity_lifecycle_obser
     if (!id || !out || out->size < sizeof(*out)) return SCO_BAD_ARG;
     const auto owned = LifecycleOwned(self, id);
     if (owned == g_owned.end()) return SCO_NOT_FOUND;
-    return g_lifecycle.Observe(self, id, owned->lifecycleGeneration, LifecyclePresence, out);
+    return g_lifecycle.Observe(self, id, owned->lifecycleGeneration,
+                               [owned](uint64_t) { return LifecyclePresence(*owned); }, out);
 }
 
 sco_result RequestRemove(sco_plugin* self, uint64_t id, uint64_t generation) {
@@ -1170,7 +1167,7 @@ sco_result RequestRemove(sco_plugin* self, uint64_t id, uint64_t generation) {
     return g_lifecycle.Request(self, id, generation,
         owned == g_owned.end() ? 0 : owned->lifecycleGeneration,
         [owned](uint64_t entity, uint64_t token) {
-            const auto r = QueueTrackedEntityRemoval(entity, token);
+            const auto r = QueueTrackedEntityRemoval(entity, token, owned->lifecycleIdentity);
             if (r == Result::Ok) {
                 *owned = g_owned.back();
                 g_owned.pop_back();
@@ -1188,7 +1185,7 @@ sco_result LifecycleStatus(sco_plugin* self, uint64_t id, uint64_t generation, s
     if (const auto r = AdmitLifecycle(self); r != SCO_OK) return r;
     const auto owned = LifecycleOwned(self, id);
     return g_lifecycle.Status(self, id, generation, owned == g_owned.end() ? 0 : owned->lifecycleGeneration,
-                              LifecyclePresence, LifecycleOutcome, out);
+                              [owned](uint64_t) { return LifecyclePresence(*owned); }, LifecycleOutcome, out);
 }
 
 sco_result ReleaseReceipt(sco_plugin* self, uint64_t id, uint64_t generation) {

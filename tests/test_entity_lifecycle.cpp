@@ -48,10 +48,46 @@ sco_result Release(sco_plugin* self, uint64_t id, uint64_t generation) {
     return receipts.Release(self, id, generation);
 }
 void ReleaseOwner(const void* owner) { receipts.DropOwner(owner); }
+
+void TestNativeAdmission() {
+    const life::NativeIdentity unstreamed{1, 0}, original{1, 42}, replacement{1, 82};
+    bool full = false;
+    unsigned reservations = 0, attempts = 0;
+    uint64_t submitted = 0;
+    const auto begin = [&](life::NativeIdentity spawned, life::NativeIdentity current) {
+        return life::BeginTrackedRemoval(spawned, current,
+            [&] {
+                if (full) return false;
+                ++reservations;
+                return true;
+            },
+            [&](uint64_t handle) {
+                CHECK(reservations == attempts + 1);
+                ++attempts;
+                submitted = handle;
+            });
+    };
+    CHECK(life::NativePresence(unstreamed, unstreamed) == life::Presence::Waiting);
+    CHECK(begin(unstreamed, unstreamed) == SCO_UNAVAILABLE);
+    // The former ID later resolves positively, but to a different entity.
+    CHECK(life::NativePresence(unstreamed, replacement) == life::Presence::Unavailable);
+    CHECK(begin(unstreamed, replacement) == SCO_UNAVAILABLE);
+    CHECK(begin(original, replacement) == SCO_UNAVAILABLE);
+    CHECK(begin(original, {2, original.handle}) == SCO_UNAVAILABLE); // another entity system
+    CHECK(attempts == 0 && reservations == 0);
+    full = true;
+    CHECK(begin(original, original) == SCO_TOO_MANY && attempts == 0);
+    full = false;
+    CHECK(life::NativePresence(original, original) == life::Presence::Streamed);
+    CHECK(begin(original, original) == SCO_OK);
+    // Stop can immediately discard follow-up work; no tick was needed to submit the attempt.
+    CHECK(attempts == 1 && submitted == original.handle);
+}
 }
 
 int main() {
     using sco::Result;
+    TestNativeAdmission();
     sco::SetGameThread();
     const auto* api = sco::host::BuildApi({"synthetic-entities-lifecycle"});
     auto* owner = sco::host::NewPlugin("owner");

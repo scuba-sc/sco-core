@@ -17,6 +17,7 @@
 #include "actors.h"
 #include "spawn.h"
 #include "../../api/internal.h"   // detail::Released
+#include "entity_lifecycle.h"
 #include "sco/caps.h"
 #include "sco/game/actors.h"
 #include "sco/game/events.h"
@@ -98,8 +99,7 @@ struct Removal {
     uint64_t at;
     Stage stage;
     uint64_t generation = 0; // nonzero for the receipt-bearing path
-    uint64_t handle = 0;     // exact streamed handle, if observed
-    uintptr_t entitySystem = 0;
+    entity_lifecycle::NativeIdentity identity{};
 };
 std::vector<Npc>     g_npcs;
 std::vector<Removal> g_removals;
@@ -314,27 +314,6 @@ bool CallDirectRemove(uint64_t id, uint64_t handle = 0) {
     }
 }
 
-// Resolve a live engine handle once for a mutation, checking that it still
-// refers to the same entity as the ID lookup. Retain no dereferenceable pointer.
-uint64_t LiveRemovalHandle(uint64_t id) {
-    __try {
-        const uintptr_t entity = reads::EntityFromId(id);
-        if (!entity) return 0;
-        const uint64_t handle = HandleOf(id);
-        return (handle & kPtrMask) == entity ? handle : 0;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return 0;
-    }
-}
-
-uintptr_t LiveEntitySystem() {
-    __try {
-        return g_game.entitySystem ? *g_game.entitySystem : 0;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return 0;
-    }
-}
-
 // Last resort when the game won't delete it: ~17,000 km away, far outside streaming range.
 bool MoveAway(uint64_t id) {
     __try {
@@ -446,20 +425,9 @@ uint64_t Now() { return GetTickCount64(); }
 
 // One step of a removal (npc.cpp's RemoveEntityById and VerifyRemovals); false once it's done.
 bool Step(Removal& r, uint64_t now) {
-    if (r.generation && r.entitySystem != LiveEntitySystem()) return false;
     switch (r.stage) {
         case Stage::Waiting:   // not streamed in yet: remove it once it is
-            if (r.generation) {
-                const uint64_t handle = LiveRemovalHandle(r.id);
-                if (handle && r.handle && r.handle != handle) return false;
-                if (handle) {
-                    r.handle = handle;
-                    CallRemove(r.id, handle);
-                    r.stage = Stage::Removed;
-                    r.at = now;
-                    return true;
-                }
-            } else if (EntityExists(r.id)) {
+            if (EntityExists(r.id)) {
                 CallRemove(r.id);
                 r.stage = Stage::Removed;
                 r.at = now;
@@ -471,8 +439,8 @@ bool Step(Removal& r, uint64_t now) {
         case Stage::Removed:
             if (now - r.at < kVerifyMs) return true;
             if (r.generation) {
-                const uint64_t handle = LiveRemovalHandle(r.id);
-                if (!handle || r.handle != handle || !CallDirectRemove(r.id, handle)) return false;
+                if (!r.identity.Matches(ReadTrackedEntityIdentity(r.id)) ||
+                    !CallDirectRemove(r.id, r.identity.handle)) return false;
                 r.stage = Stage::Direct;
                 r.at = now;
                 return true;
@@ -736,14 +704,31 @@ void RemoveEntityLater(uint64_t id) {
     CallRemove(id);   // the queue is full: ask the game now, without the follow-up checks
 }
 
-Result QueueTrackedEntityRemoval(uint64_t id, uint64_t generation) {
+entity_lifecycle::NativeIdentity ReadTrackedEntityIdentity(uint64_t id) {
+    __try {
+        if (!reads::Ready() || !g_game.entitySystem) return {};
+        const uintptr_t system = *g_game.entitySystem;
+        if (!system) return {};
+        const uintptr_t entity = reads::EntityFromId(id);
+        if (!entity) return {system, 0};
+        const uint64_t handle = HandleOf(id);
+        if ((handle & kPtrMask) != entity) return {};
+        return {system, handle};
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return {};
+    }
+}
+
+Result QueueTrackedEntityRemoval(uint64_t id, uint64_t generation,
+                                 const entity_lifecycle::NativeIdentity& spawned) {
     if (!EntityRemovalReady()) return Result::Unavailable;
-    if (g_trackedRemovals.size() >= kTrackedRemovalLimit) return Result::TooMany;
-    const uintptr_t system = LiveEntitySystem();
-    if (!system) return Result::Unavailable;
-    // Ownership transfers before the work becomes runnable on the next tick.
-    g_trackedRemovals.push_back({id, Now(), Stage::Waiting, generation, LiveRemovalHandle(id), system});
-    return Result::Ok;
+    return static_cast<Result>(entity_lifecycle::BeginTrackedRemoval(spawned, ReadTrackedEntityIdentity(id),
+        [&] {
+            if (g_trackedRemovals.size() >= kTrackedRemovalLimit) return false;
+            g_trackedRemovals.push_back({id, Now(), Stage::Removed, generation, spawned});
+            return true;
+        },
+        [&](uint64_t handle) { CallRemove(id, handle); }));
 }
 
 bool TrackedEntityRemovalPending(uint64_t generation) {
