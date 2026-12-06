@@ -2,14 +2,21 @@
 
 Platform 3 is a source development line in the root Cargo workspace. It adds a Rust runtime, an ABI 2 plugin boundary, and a game-free headless host alongside the incumbent CMake SDK. It is **not** a new release of the incumbent SDK. ABI 1.1 and ABI 2 plugins are not interchangeable; use the [incumbent author guide](getting-started.md) for a published ABI 1.1 kit.
 
-## Write a Rust plugin with `sco`
+## Set up a developer shell
 
-Use a Windows x64 developer shell with the MSVC tools and Windows SDK. Install Rust through rustup; the checkout selects the [pinned toolchain](../rust-toolchain.toml). Run these commands from the repository root in PowerShell:
+Use a Windows x64 developer shell with the MSVC tools and Windows SDK. Install Rust through rustup; the checkout selects the [pinned toolchain](../rust-toolchain.toml). Run this common setup from the repository root in PowerShell before any of the Rust, C, or experimental Wasm recipes. Repeat it when starting a fresh shell:
 
 ```powershell
 $repo = (Get-Location).Path
 $work = Join-Path ([IO.Path]::GetTempPath()) ("sco-platform-" + [guid]::NewGuid())
 $env:CARGO_TARGET_DIR = Join-Path $work 'cargo'
+```
+
+## Write a Rust plugin with `sco`
+
+After the [common setup](#set-up-a-developer-shell), build and run the author tools:
+
+```powershell
 $project = Join-Path $work 'hello-abi2'
 $report = Join-Path $work 'first-load.json'
 
@@ -34,7 +41,7 @@ Edit the `Plugin` implementation in `src/lib.rs`, rebuild, and rerun the check a
 
 The current `sco` author commands expect a Cargo-based Rust project; they do not scaffold, build, check, or test a standalone C project. C clients use the [generated C11 header](../platform/include/sco_abi2.h) and the same native contract. Start from the [C example](../platform/examples/hello-c/hello.c) and its [manifest](../platform/examples/hello-c/sco-extension.toml). Export `sco_extension_query` with C linkage, use the descriptor helper matching your required host extent, return numbered results, and keep callback state valid until host-directed retirement.
 
-Install CMake 3.21 or later. From the same developer shell and source checkout:
+Install CMake 3.21 or later and run the [common setup](#set-up-a-developer-shell). The Rust recipe is not required.
 
 ```powershell
 $cBuild = Join-Path $work 'hello-c-build'
@@ -49,7 +56,7 @@ The pilot independently builds the repository's C fixture, installs it, loads it
 ## ABI 2 contract
 
 - **Negotiate a prefix, not an exact struct size.** The x64 base host is 120 bytes; the separate operations view extends it to 152 bytes. Require only the prefix you need, verify that each complete slot fits, and do not treat the operations declaration as evidence a host supplies it. See [Native ABI 2.0](../platform/docs/native-abi.md) for extents, result codes, buffer semantics, and layout tests.
-- **Lease access is checked.** An installed package or advertised interface does not by itself grant invocation. The host checks owner, grant, version, lane, and live interface/resource handles. A closing publication refuses new acquisition; a retired token is not reusable. During final HOST stopping delivery, only catalogued reads and releases on existing leases remain available.
+- **Lease access is checked.** An installed package or advertised interface does not by itself grant invocation. The host checks owner, grant, version, lane, and live interface/resource handles. A closing publication refuses new acquisition; a retired token is not reusable. During final HOST stopping delivery, dispatch on existing leases permits only the catalogued reads and releases. This restriction does not apply to host version, status reporting, diagnostics, or controlled cleanup.
 - **Different failures mean different things.** Resolver refusals are not live ABI results. Managed Rust failures are contained at the language boundary and reported numerically. A native crash, invalid pointer, or foreign unwind is not a managed error. Borrowed event and call buffers do not outlive the call; copy diagnostic text before another host call.
 - **Retirement is observable, not guaranteed.** Inspect the per-owner result and remaining obligations. A clean host exit or a stale-handle refusal alone is not proof that a module's code or backing was released.
 
@@ -57,7 +64,7 @@ The pilot independently builds the repository's C fixture, installs it, loads it
 
 The [workspace checks](../platform/docs/building.md) cover the neutral dependency graph, generated ABI and C/C++/Rust layouts. The Windows synthetic pilot covers twelve installed, selected cases, including provider substitution, resolver versus live refusals, and healthy peer continuation after a managed failure. Its JSON identifies the checkout/tree and distinguishes clean from dirty or changed source. `cargo xtask bench --calls 10000` times checked native `COUNT` dispatch without mapping a module; it is not a matched host or backend performance result.
 
-The Wasmtime component route is **experimental and opt-in**, not selected by the stock native host. To reproduce the Windows inventory qualification after installing the cargo-deny version named in the workspace guide:
+The Wasmtime component route is **experimental and opt-in**, not selected by the stock native host. To reproduce the Windows inventory qualification, run the [common setup](#set-up-a-developer-shell) and install the cargo-deny version named in the workspace guide. The Rust and C recipes are not required.
 
 ```powershell
 rustup target add wasm32-wasip2
