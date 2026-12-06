@@ -529,6 +529,24 @@ foreach(language IN ITEMS C CXX)
     message(FATAL_ERROR "${language} accepted the wrong plugin target constants")
   endif()
 endforeach()
+
+unset(CMAKE_C_STANDARD)
+unset(CMAKE_C_STANDARD_REQUIRED)
+if(MSVC OR CMAKE_C_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
+  if(NOT MSVC)
+    set(CMAKE_REQUIRED_FLAGS "-std=c99 -pedantic-errors")
+  endif()
+  set(pre_c11 [=[
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+#error "Expected a pre-C11 translation unit"
+#endif
+]=])
+  check_source_compiles(C "${pre_c11}${valid}" SCO_PRE_C11_TARGET_VALID)
+  check_source_compiles(C "${pre_c11}${invalid}" SCO_PRE_C11_TARGET_TOO_HIGH)
+  if(NOT SCO_PRE_C11_TARGET_VALID OR SCO_PRE_C11_TARGET_TOO_HIGH)
+    message(FATAL_ERROR "pre-C11 C accepted the wrong plugin target constants")
+  endif()
+endif()
 """, encoding="utf-8")
         include = Path(HERE).parent / "include"
         r = run([CMAKE, "-S", str(source), "-B", str(source / "build"), "-DSCO_INCLUDE=" + str(include)])
