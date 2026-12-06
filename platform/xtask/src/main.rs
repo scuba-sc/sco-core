@@ -1,30 +1,146 @@
 // SPDX-License-Identifier: GPL-3.0-only
 use std::env;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 fn main() -> ExitCode {
-    let args = env::args().skip(1).collect::<Vec<_>>();
-    if args != ["workspace-baseline"] && args != ["workspace-baseline", "--move-original"] {
-        eprintln!("usage: cargo xtask workspace-baseline [--move-original]");
-        return ExitCode::FAILURE;
-    }
-    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let workspace = manifest_dir.join("../..");
-    let python = env::var_os("PYTHON").unwrap_or_else(|| "python".into());
-    let cargo = env::var_os("CARGO").map_or_else(|| PathBuf::from("cargo"), PathBuf::from);
-    match Command::new(python)
-        .current_dir(workspace)
-        .arg(manifest_dir.join("src/workspace/baseline.py"))
-        .arg(cargo)
-        .args(&args[1..])
-        .status()
-    {
-        Ok(status) if status.success() => ExitCode::SUCCESS,
-        Ok(_) => ExitCode::FAILURE,
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("workspace-baseline: cannot start Python: {error}");
+            eprintln!("xtask: {error}");
             ExitCode::FAILURE
         }
+    }
+}
+
+fn run() -> Result<(), String> {
+    let args = env::args_os().skip(1).collect::<Vec<_>>();
+    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let workspace = manifest_dir.join("../..");
+    let mut cargo = Command::new(cargo_path());
+    cargo.current_dir(&workspace);
+    match args.as_slice() {
+        [command] if command == "workspace-baseline" => workspace_baseline(manifest_dir, &workspace, &[]),
+        [command, flag] if command == "workspace-baseline" && flag == "--move-original" => {
+            workspace_baseline(manifest_dir, &workspace, &["--move-original"])
+        }
+        [command] if command == "header" => header(&workspace, false),
+        [command, flag] if command == "header" && flag == "--check" => header(&workspace, true),
+        [command] if command == "abi-layout" => successful(
+            cargo.args(["test", "--locked", "-p", "sco-abi", "--test", "header", "--test", "raw"]),
+            "ABI 2 declaration witnesses",
+        ),
+        [command] if command == "architecture" => neutral_graph(&mut cargo),
+        _ => Err("usage: cargo xtask <workspace-baseline [--move-original] | header [--check] | abi-layout | architecture>".into()),
+    }
+}
+
+fn workspace_baseline(manifest: &Path, workspace: &Path, options: &[&str]) -> Result<(), String> {
+    let python = env::var_os("PYTHON").unwrap_or_else(|| "python".into());
+    let cargo = cargo_path();
+    successful(
+        Command::new(python)
+            .current_dir(workspace)
+            .arg(manifest.join("src/workspace/baseline.py"))
+            .arg(cargo)
+            .args(options),
+        "workspace baseline",
+    )
+}
+
+fn cargo_path() -> PathBuf {
+    env::var_os("CARGO").map_or_else(|| PathBuf::from("cargo"), PathBuf::from)
+}
+
+fn header(workspace: &Path, check: bool) -> Result<(), String> {
+    let path = workspace.join("platform/include/sco_abi2.h");
+    let generated = sco_abi::header::generate();
+    if check {
+        let checked = fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+        if checked != generated.as_bytes() {
+            return Err(format!(
+                "{} is stale; run cargo xtask header",
+                path.display()
+            ));
+        }
+        Ok(())
+    } else {
+        fs::write(&path, generated).map_err(|error| format!("{}: {error}", path.display()))
+    }
+}
+
+fn neutral_graph(cargo: &mut Command) -> Result<(), String> {
+    let leaves = ["sco-contracts", "sco-abi", "sco-provider-api", "sco-kernel"];
+    let mut args = vec![
+        "tree",
+        "--locked",
+        "--all-features",
+        "--edges",
+        "all",
+        "--target",
+        "all",
+        "--prefix",
+        "none",
+        "--format",
+        "{p}",
+    ];
+    for leaf in leaves {
+        args.extend(["--package", leaf]);
+    }
+    let output = cargo
+        .args(args)
+        .output()
+        .map_err(|error| error.to_string())?;
+    if !output.status.success() {
+        return Err(format!(
+            "Cargo dependency resolution: {}",
+            String::from_utf8_lossy(&output.stderr)
+        ));
+    }
+    let graph = String::from_utf8(output.stdout).map_err(|error| error.to_string())?;
+    for name in graph
+        .lines()
+        .filter_map(|line| line.split_whitespace().next())
+    {
+        if name.starts_with("sco-") && !leaves.contains(&name) {
+            return Err(format!("forbidden dependency of a neutral crate: {name}"));
+        }
+    }
+    print!("{graph}");
+    Ok(())
+}
+
+fn successful(command: &mut Command, stage: &str) -> Result<(), String> {
+    let status = command
+        .status()
+        .map_err(|error| format!("{stage}: {error}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("{stage}: {status}"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn header_check_refuses_missing_and_stale_files_without_writing() {
+        let workspace = env::temp_dir().join(format!("sco-header-check-{}", std::process::id()));
+        fs::create_dir(&workspace).unwrap();
+        let include = workspace.join("platform/include");
+        fs::create_dir_all(&include).unwrap();
+        let path = include.join("sco_abi2.h");
+        let missing_refused = header(&workspace, true).is_err() && !path.exists();
+        let stale = sco_abi::header::generate().replace("uint32_t", "int32_t");
+        fs::write(&path, &stale).unwrap();
+        let stale_refused = header(&workspace, true).unwrap_err().contains("stale");
+        let unchanged = fs::read(&path).unwrap() == stale.as_bytes();
+        fs::remove_dir_all(workspace).unwrap();
+
+        assert!(missing_refused);
+        assert!(stale_refused && unchanged);
     }
 }

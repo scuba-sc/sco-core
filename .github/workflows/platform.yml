@@ -46,12 +46,26 @@ jobs:
           if-no-files-found: ignore
       - name: Select pinned toolchain
         run: rustup show active-toolchain
+      - name: Check generated ABI header and neutral dependency graph
+        run: |
+          cargo xtask header --check
+          cargo xtask architecture
       - name: Format
         run: cargo fmt --all --check
       - name: Clippy
         run: cargo clippy --workspace --locked -- -D warnings
-      - name: Tests
+      - name: Tests (Linux)
+        if: runner.os == 'Linux'
         run: cargo test --workspace --locked
+      - name: Tests (MSVC)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -find Common7\Tools\VsDevCmd.bat`) do call "%%i" -arch=x64 -host_arch=x64
+          if errorlevel 1 exit /b 1
+          set CC=cl
+          set CXX=cl
+          cargo test --workspace --locked
       - name: Install dependency policy checker
         run: cargo +stable install cargo-deny --version 0.21.0 --locked
       - name: Dependency policy

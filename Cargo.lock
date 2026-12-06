@@ -3,9 +3,46 @@
 version = 4
 
 [[package]]
+name = "sco-abi"
+version = "3.0.0"
+dependencies = [
+ "sco-contracts",
+]
+
+[[package]]
 name = "sco-contracts"
 version = "3.0.0"
 
 [[package]]
+name = "sco-kernel"
+version = "3.0.0"
+dependencies = [
+ "sco-abi",
+ "sco-contracts",
+ "sco-provider-api",
+]
+
+[[package]]
+name = "sco-provider-api"
+version = "3.0.0"
+dependencies = [
+ "sco-abi",
+ "sco-contracts",
+]
+
+[[package]]
+name = "sco-runtime"
+version = "3.0.0"
+dependencies = [
+ "sco-abi",
+ "sco-contracts",
+ "sco-kernel",
+ "sco-provider-api",
+]
+
+[[package]]
 name = "xtask"
 version = "3.0.0"
+dependencies = [
+ "sco-abi",
+]

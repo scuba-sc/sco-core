@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: GPL-3.0-only
+[package]
+name = "provider-api-qualification"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+members = ["provider", "kit/sco-abi", "kit/sco-contracts", "kit/sco-provider-api"]
+resolver = "2"
+
+[workspace.package]
+version = "3.0.0"
+edition = "2021"
+rust-version = "1.99"
+license = "GPL-3.0-only"
+publish = false
+
+[workspace.dependencies]
+sco-abi = { path = "kit/sco-abi" }
+sco-contracts = { path = "kit/sco-contracts" }
+sco-provider-api = { path = "kit/sco-provider-api" }
+
+[dependencies]
+external-provider = { path = "provider" }
+sco-provider-api.workspace = true
