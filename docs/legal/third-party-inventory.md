@@ -18,3 +18,16 @@ dedicated to the public domain.
 
 sco-core links nothing else into its targets. Build tools (CMake, compilers, the .NET SDK for the
 C# layer) are not distributed.
+
+## Platform 3 Cargo workspace
+
+The root `Cargo.lock` contains only local workspace members. There are no registry or Git
+dependencies in this graph. The independent external contracts witness also has only path
+dependencies. This inventory does not cover the SDK launcher lock or the independent PR #349 tool.
+
+`deny.toml` checks the root all-features graph. It takes the advisory and source policy, duplicate
+version reporting, and named local licence exceptions from the reviewed prototype policy
+(`c18f69e5a2a58fa1cbb4146b3d8962e5dbd2a4ab`), without preauthorizing any registry licences.
+Before adding a registry dependency, record its exact version, registry, checksum and declared
+SPDX expression here, with its purpose and resolved target scope. A passing check is not a
+distribution approval.

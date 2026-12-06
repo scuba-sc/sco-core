@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Platform 3 root workspace only. Independent tools and examples own separate policies.
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+yanked = "deny"
+
+[licenses]
+version = 2
+confidence-threshold = 0.93
+# No registry dependencies yet. Review each dependency's resolved licence before adding it.
+exceptions = [
+    { allow = ["GPL-3.0-only"], crate = "sco-contracts" },
+    { allow = ["GPL-3.0-only"], crate = "xtask" },
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

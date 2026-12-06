@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: GPL-3.0-only
+[workspace]
+members = ["platform/crates/*", "platform/xtask"]
+exclude = ["tools/sco", "sdk", "platform/examples", "platform/tests/workspace/consumer"]
+resolver = "2"
+
+[workspace.package]
+version = "3.0.0"
+edition = "2021"
+rust-version = "1.99"
+license = "GPL-3.0-only"
+publish = false
+
+[workspace.dependencies]
+sco-contracts = { path = "platform/crates/sco-contracts" }
