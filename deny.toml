@@ -14,6 +14,7 @@ allow = ["Apache-2.0", "ISC", "MIT", "Unicode-3.0"]
 exceptions = [
     { allow = ["GPL-3.0-only"], crate = "sco-abi" },
     { allow = ["GPL-3.0-only"], crate = "sco-cli" },
+    { allow = ["GPL-3.0-only"], crate = "sco-conformance" },
     { allow = ["GPL-3.0-only"], crate = "sco-contracts" },
     { allow = ["GPL-3.0-only"], crate = "sco-host-headless" },
     { allow = ["GPL-3.0-only"], crate = "sco-kernel" },
@@ -23,6 +24,8 @@ exceptions = [
     { allow = ["GPL-3.0-only"], crate = "sco-provider-api" },
     { allow = ["GPL-3.0-only"], crate = "sco-runtime" },
     { allow = ["GPL-3.0-only"], crate = "sco-sdk" },
+    { allow = ["GPL-3.0-only"], crate = "sco-services" },
+    { allow = ["GPL-3.0-only"], crate = "sco-sim" },
     { allow = ["GPL-3.0-only"], crate = "xtask" },
 ]
 

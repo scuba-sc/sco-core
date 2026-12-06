@@ -54,6 +54,8 @@ jobs:
           cargo test --workspace --locked
           if errorlevel 1 exit /b 1
           cargo xtask native-author
+          if errorlevel 1 exit /b 1
+          cargo xtask pilot
       - name: Install dependency policy checker
         run: cargo +stable install cargo-deny --version 0.21.0 --locked
       - name: Dependency policy

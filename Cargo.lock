@@ -149,6 +149,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "sco-conformance"
+version = "3.0.0"
+dependencies = [
+ "sco-abi",
+ "sco-contracts",
+ "serde",
+]
+
+[[package]]
 name = "sco-contracts"
 version = "3.0.0"
 
@@ -156,9 +165,14 @@ version = "3.0.0"
 name = "sco-host-headless"
 version = "3.0.0"
 dependencies = [
+ "sco-abi",
+ "sco-conformance",
  "sco-contracts",
+ "sco-kernel",
  "sco-package",
  "sco-runtime",
+ "sco-services",
+ "sco-sim",
  "serde",
  "serde_json",
  "toml",
@@ -239,6 +253,25 @@ version = "3.0.0"
 dependencies = [
  "sco-abi",
  "sco-contracts",
+]
+
+[[package]]
+name = "sco-services"
+version = "3.0.0"
+dependencies = [
+ "sco-abi",
+ "sco-contracts",
+ "sco-provider-api",
+]
+
+[[package]]
+name = "sco-sim"
+version = "3.0.0"
+dependencies = [
+ "sco-abi",
+ "sco-contracts",
+ "sco-provider-api",
+ "sha2",
 ]
 
 [[package]]
@@ -459,6 +492,16 @@ name = "xtask"
 version = "3.0.0"
 dependencies = [
  "sco-abi",
+ "sco-conformance",
+ "sco-contracts",
+ "sco-host-headless",
+ "sco-kernel",
+ "sco-package",
+ "sco-runtime",
+ "sco-sim",
+ "serde",
+ "serde_json",
+ "toml",
 ]
 
 [[package]]

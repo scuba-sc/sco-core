@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: GPL-3.0-only
+
+schema = 1
+
+[plugin]
+id = "resource-retirement"
+name = "Resource and lease retirement"
+version = "1.0.0"
+kind = "native"
+license = "GPL-3.0-only"
+entry = "payload/resource_retirement.dll"
+
+[platform]
+sdk = ">=3.0, <4.0"
+target = "windows-x86_64"
+abi = "2.0"
+
+[optional]
+"game.inventory.read" = "2.0"
+
+[permissions]
+capabilities = ["game.inventory.read"]

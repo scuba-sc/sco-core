@@ -13,6 +13,7 @@ publish = false
 
 [workspace.dependencies]
 sco-abi = { path = "platform/crates/sco-abi" }
+sco-conformance = { path = "platform/crates/sco-conformance" }
 sco-contracts = { path = "platform/crates/sco-contracts" }
 sco-kernel = { path = "platform/crates/sco-kernel" }
 sco-package = { path = "platform/crates/sco-package" }
@@ -21,6 +22,8 @@ sco-project = { path = "platform/crates/sco-project" }
 sco-provider-api = { path = "platform/crates/sco-provider-api" }
 sco-runtime = { path = "platform/crates/sco-runtime" }
 sco-sdk = { path = "platform/crates/sco-sdk" }
+sco-services = { path = "platform/crates/sco-services" }
+sco-sim = { path = "platform/crates/sco-sim" }
 
 libloading = "0.8.9"
 semver = "1.0"

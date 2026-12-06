@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: GPL-3.0-only
+
+schema = 1
+
+[plugin]
+id = "optional-missing"
+name = "Optional inventory with KV fallback"
+version = "1.0.0"
+kind = "native"
+license = "GPL-3.0-only"
+entry = "payload/optional_missing.dll"
+
+[platform]
+sdk = ">=3.0, <4.0"
+target = "windows-x86_64"
+abi = "2.0"
+
+[requires]
+"sco.kv" = "1.0"
+
+[optional]
+"game.inventory.read" = "2.0"
+
+[permissions]
+capabilities = ["game.inventory.read", "sco.kv"]

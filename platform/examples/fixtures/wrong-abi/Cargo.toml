@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: GPL-3.0-only
+
+[package]
+name = "wrong-abi"
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.99"
+license = "GPL-3.0-only"
+publish = false
+
+[lib]
+name = "wrong_abi"
+crate-type = ["cdylib"]
+
+[dependencies]
+sco-sdk = { path = "../../../crates/sco-sdk", version = "=3.0.0" }
