@@ -1,7 +1,7 @@
 # Experimental Rust plugin support
 
 This dependency-free, low-level crate mirrors `sco_api.h` 1.1. It does not change
-the C ABI or offer a safe Rust SDK. The broader Rust refactor is deferred to 2.5.0.
+the C ABI or offer a safe Rust SDK. Platform 3.0 and its ABI 2 are separate from these ABI 1.x bindings.
 These bindings and the example are experimental, not a claim of game acceptance,
 plugin safety, distribution approval or stable Rust API. Other host and game service
 headers do not yet have Rust bindings; the scaffolder does not yet support Rust.
@@ -40,6 +40,8 @@ All declarations are unsafe. Follow the lifetime, threading, ownership and capab
 rules in `sco_api.h` and `docs/api-v1.md`. Inspect the table size before *each*
 member access and check the entire pointer extent; never make a reference to a full
 `Api` when an older host may supply a shorter allocation. Check nullable callbacks.
+Match `TARGET_API_MINOR` in the example to the `api` minor in `plugin.ini`. Lower it only
+if the plugin works on that older host and guards any optional newer calls.
 Use C calling convention and exact unmangled exports. The example's release profile
 sets `panic = "abort"`; do not allow panics or foreign exceptions to unwind across the
 ABI. A panic aborts the process, so callback code must avoid panics. The host removes

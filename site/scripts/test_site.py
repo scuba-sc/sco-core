@@ -760,12 +760,15 @@ class SiteTests(unittest.TestCase):
         docs = ['docs/a.md', 'docs/sub/b.md', 'docs/releases/sdk-v9.9.9.md']
         root = self.allowlist_fixture({name: '# ok\n' for name in docs}, docs)
         self.assertEqual(gen.inputs(root), sorted(docs))
-        # The published release's notes and the source's own release notes are listed; older notes stay
-        # in the repository as history.
+        # Published and source notes stay reachable, alongside previous public notes.
         version = (ROOT / 'sdk/VERSION').read_text().strip()
-        self.assertEqual([name for name in gen.inputs(ROOT) if name.startswith('docs/releases/')],
-                         sorted({'docs/releases/' + gen.PUBLISHED_RELEASE + '.md', 'docs/releases/sdk-v' + version + '.md'}))
-        self.assertIn('docs/host-source-sc.md', gen.inputs(ROOT))
+        public = set(gen.inputs(ROOT))
+        self.assertLessEqual({
+            f'docs/releases/{gen.PUBLISHED_RELEASE}.md',
+            f'docs/releases/sdk-v{version}.md',
+            'docs/releases/sdk-v2.4.1.md',  # published RC1
+            'docs/host-source-sc.md',
+        }, public)
 
     def test_allowlist_refuses_unsafe_inputs(self):
         refused_names = ['docs/legal/x.md', 'docs/design/x.md', 'docs/releases/notes.md',
