@@ -37,9 +37,59 @@ pub(crate) struct Receipt {
     subcases: Vec<Subcase>,
 }
 
+#[derive(Serialize)]
+pub(crate) struct PublicReceipt<'a> {
+    id: &'static str,
+    result: Verdict,
+    error_code: Option<ResultCode>,
+    subcases: Vec<PublicSubcase<'a>>,
+}
+
+#[derive(Serialize)]
+struct PublicSubcase<'a> {
+    id: &'static str,
+    expected: &'static str,
+    observed: Option<&'a str>,
+    observation_recorded: bool,
+    result: Verdict,
+}
+
+fn public_observation(row: &Subcase) -> Option<&str> {
+    let observed = row.observed.as_str();
+    // Preserve reviewed fixture values and structured mismatches, not arbitrary host
+    // diagnostics, path text, extension reports, or an unobserved branch's placeholder.
+    (row.recorded
+        && (observed == row.expected
+            || observed.parse::<i64>().is_ok()
+            || matches!(observed, "true" | "false")
+            || observed
+                .strip_prefix("PKG-")
+                .is_some_and(|id| id.len() == 3 && id.bytes().all(|b| b.is_ascii_digit()))))
+    .then_some(observed)
+}
+
 impl Receipt {
     pub(crate) fn passed(&self) -> bool {
         self.result == Verdict::Pass
+    }
+
+    pub(crate) fn public(&self) -> PublicReceipt<'_> {
+        PublicReceipt {
+            id: self.id,
+            result: self.result,
+            error_code: self.error_code,
+            subcases: self
+                .subcases
+                .iter()
+                .map(|row| PublicSubcase {
+                    id: row.id,
+                    expected: row.expected,
+                    observed: public_observation(row),
+                    observation_recorded: row.recorded,
+                    result: row.result,
+                })
+                .collect(),
+        }
     }
 }
 
@@ -226,5 +276,29 @@ mod tests {
         assert_eq!(row["error_code"], 4);
         assert_eq!(row["subcases"][0]["observed"], "2");
         assert_eq!(row["subcases"][0]["result"], "FAIL");
+    }
+
+    #[test]
+    fn public_failure_keeps_observed_codes_but_not_diagnostic_text() {
+        let mut cases = Subcases::new(&[
+            ("resolver-refusal", "PKG-009"),
+            ("live-refusal", "2"),
+            ("load", "retired"),
+            ("not-reached", "0"),
+        ]);
+        cases.observe("resolver-refusal", "PKG-009").unwrap();
+        cases.observe("live-refusal", 7).unwrap_err();
+        const DIAGNOSTIC: &str = "could not open ../unpublished/fixture.dll";
+        cases.observe("load", DIAGNOSTIC).unwrap_err();
+        let receipt = cases.finish("fixture", Err(Failure::new(DIAGNOSTIC)));
+        let public = serde_json::to_value(receipt.public()).unwrap();
+        assert_eq!(public["result"], "FAIL");
+        assert_eq!(public["subcases"][0]["observed"], "PKG-009");
+        assert_eq!(public["subcases"][1]["observed"], "7");
+        assert_eq!(public["subcases"][2]["observation_recorded"], true);
+        assert_eq!(public["subcases"][3]["observation_recorded"], false);
+        assert!(public.get("detail").is_none());
+        assert!(public["subcases"][2]["observed"].is_null());
+        assert!(public["subcases"][3]["observed"].is_null());
     }
 }
