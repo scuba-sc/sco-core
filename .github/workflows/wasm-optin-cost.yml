@@ -24,7 +24,7 @@ on:
 
 concurrency:
   # A CI-only follow-up must not cancel an active measurement for its parent.
-  group: ${{ github.workflow }}-${{ github.ref }}${{ contains(github.event.head_commit.message, '[skip wasm cost]') && '-skipped' || '' }}
+  group: ${{ github.workflow }}-${{ github.ref }}${{ contains(github.event.head_commit.message, '[skip wasm cost]') && '-skipped' || '' }}${{ contains(github.event.head_commit.message, '[profile wasm cost]') && '-profile' || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -53,6 +53,7 @@ jobs:
         env:
           SCO_COST_RUNNER: ${{ matrix.os }}
           SCO_COST_TARGET: ${{ matrix.target }}
+          SCO_COST_PROFILE_ONLY: ${{ contains(github.event.head_commit.message, '[profile wasm cost]') }}
         shell: bash
         run: python -B platform/xtask/src/workspace/wasm_cost.py "$RUNNER_TEMP/sco-wasm-cost" "$SCO_COST_TARGET"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -63,4 +64,6 @@ jobs:
             ${{ runner.temp }}/sco-wasm-cost/wasm-optin-cost.json
             ${{ runner.temp }}/sco-wasm-cost/startup.json
             ${{ runner.temp }}/sco-wasm-cost/scalar.json
+            ${{ runner.temp }}/sco-wasm-cost/host-build-profile.json
+            ${{ runner.temp }}/sco-wasm-cost/cargo-timings/*.html
           if-no-files-found: ignore
