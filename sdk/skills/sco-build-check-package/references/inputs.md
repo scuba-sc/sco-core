@@ -2,19 +2,21 @@
 
 The selected kit's `skills/manifest.json` and workflow index identify this workflow bundle. `baseline_sdk` is historical bundle metadata, not a required SDK. SDK version labels from `sdk/VERSION` and `sdk/DEVELOPMENT_VERSION` describe the selected source line and development build; do not use SDK version equality as a development or host compatibility gate.
 
+On this source line, the markers read `2.5.0` (SDK line), `2.5.0-dev.1` (unpublished development kit) and `sdk-v2.5.0-rc.1` (candidate designation only, not a published tag). At this revision the latest stable SDK release is [2.4.0](https://github.com/scuba-sc/sco-core/releases/tag/sdk-v2.4.0); [2.4.1-rc.1](https://github.com/scuba-sc/sco-core/releases/tag/sdk-v2.4.1-rc.1) is a pre-release for testers, not a stable release. Read the markers from your selected source rather than choosing a revision by these labels.
+
 ## Select and build from Core
 
 Consumer development follows one Core source line. In a consumer that tracks Core, the gitlink at `external/sco-core` is the only Core pin; the submodule tracks `main`. Initialize it with `git submodule update --init external/sco-core`. Run `python tools/update_core.py` from the consumer root to advance to Core main, or `python tools/update_core.py --rev <commit-or-branch>` to select a specific revision. Review and commit the gitlink and regenerated files together. Required CI tests the gitlink; the `core-main` canary checks current upstream Core.
 
-For local iteration point the consumer at a local Core checkout with `SCO_CORE_DIR` (environment or CMake `-DSCO_CORE_DIR=<core-checkout>`; the CMake cache takes precedence). Build the needed kit from the selected clean checkout. For the default submodule and a plugin kit, from the consumer root run:
+For local iteration point a consumer that supports overrides at a local Core checkout with `SCO_CORE_DIR` (environment or CMake `-DSCO_CORE_DIR=<core-checkout>`; the CMake cache takes precedence). An explicit unusable override must fail configure. Build the needed kit from the selected clean checkout. For the default submodule and the game-neutral plugin kit, from the consumer root run:
 
 ```sh
-python external/sco-core/sdk/package.py --development --profile core --out <kit-output>
+python external/sco-core/sdk/package.py --development --profile core --out sdk-kits
 ```
 
-If overriding Core, invoke `sdk/package.py --development` in that selected checkout instead. Use the profile that supplies your files, for example `host-source-sc` for a Star Citizen host. An independent author can use a standalone Core checkout and the same packaging command. Extract the resulting development kit to an empty directory and use its public files; its exact source commit is evidence, not a release tag. For a development composition with an overlay, use the corresponding development inputs from the same selected Core revision.
+If overriding Core or working as a standalone author, run `python sdk/package.py --development --profile core --out <output-directory>` from the selected Core checkout, choosing an output path outside it. Use the profile that supplies your files: `core` for game-neutral plugins, `legacy` for the combined kit, or `host-source-sc` to build a Star Citizen host. Extract the resulting development kit to an empty directory and use its public files; its exact source commit is evidence, not a release tag. If composing `game-sc` over `core`, build both from the same selected Core revision and validate the exact base archive digest in the overlay descriptor before combining them.
 
-Only when qualifying already-published assets, preserve the actual release tag, asset SHA-256, `VERSION`/`VERSIONS.txt`, `COMPATIBILITY.json`, and catalogue/workflow index identity when present. A published overlay requires the base digest declared by its descriptor. Verify the inventory before executing kit scripts; for a supplied Git blob inventory hash exact bytes with `blob <length>\0`. Matching hashes identify bytes, not signature, safety or maintainer approval. Published-asset qualification and publication are separate human release steps, not development gates.
+When qualifying an already-published SDK asset, verify the downloaded archive SHA-256 against `SHA256SUMS` from that exact release before extraction. Preserve the actual release tag, asset SHA-256, `VERSION`/`VERSIONS.txt`, `COMPATIBILITY.json`, and catalogue/workflow index identity when present. Verify the extracted inventory before executing kit scripts; for a supplied Git blob inventory hash exact bytes with `blob <length>\0`. A published overlay also requires the base digest declared by its descriptor. Matching hashes identify bytes, not signature, safety or maintainer approval. Published-asset qualification and publication are separate human release steps, not development gates.
 
 Host-source kits are separate inputs, not plugin SDK overlays. SDK package, platform generation, plugin ABI, service version, game pack, plugin version and product/host revision are distinct. A newer header cannot upgrade an installed host.
 

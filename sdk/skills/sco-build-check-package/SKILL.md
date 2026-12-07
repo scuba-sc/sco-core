@@ -11,7 +11,7 @@ Start with [roadmap and SDK planning](../sco-plan-sdk-work/SKILL.md), retaining 
 
 Produce an author-owned extension with reproducible checks and an explicit target. Keep offline scope and public SDK boundaries; do not introduce raw offsets, private host headers, game material or account data.
 
-This is the ABI 1.x workflow. For native Platform 3.0 plugins, use the [ABI 2 preview](../sco-build-abi2-plugin/SKILL.md).
+This is the ABI 1.x workflow. The [Platform 3.0 authoring preview](../sco-build-abi2-plugin/SKILL.md) requires a separate source revision with ABI 2 tools.
 
 ## Select Core from source and resolve contracts
 

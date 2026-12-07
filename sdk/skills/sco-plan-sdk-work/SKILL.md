@@ -29,7 +29,7 @@ current status evidence. Older profiles may lack the service-level tool; use
 `get_capability_status` for known methods and the selected kit's direct registry,
 keeping its identity explicit. None of these sources probes a live provider.
 
-Extensions and product features consume the public SDK. They do not add private core includes, copied engine layouts, raw offsets or duplicate scanners to complete a missing operation. Build and extract a development plugin kit from the selected Core checkout; retain compiler dependency evidence showing that the consumer used public kit inputs, not private product headers. A Core/host-source build alone does not prove the plugin kit works.
+Extensions and product features consume the public SDK. They do not add internal Core includes, copied engine layouts, raw offsets or duplicate scanners to complete a missing operation. For ABI 1.x, build and extract a development plugin kit from the selected Core checkout; retain compiler dependency evidence showing that the consumer used public kit inputs, not internal host or product headers. A Core/host-source build alone does not prove the plugin kit works. For ABI 2, first establish that the selected source supplies the Platform SDK and tools; this branch's preview text is not an author kit.
 
 When a public API or backend is missing, separate the consumer fallback/mock from the upstream gap and its prerequisites. Broader default availability does not establish a backend, valid object lifetime or game behavior. Review the requested default against actual provider readiness, fault containment, admission and evidence; report blockers explicitly. Actual core contract/backend work follows repository contributor instructions and its clean-room process. Consumer planning does not authorize private reverse engineering, proprietary evidence disclosure or guessed hooks.
 
@@ -37,7 +37,7 @@ When a public API or backend is missing, separate the consumer fallback/mock fro
 
 Choose the smallest end-to-end deliverable that advances the selected goal. Record observable behavior, exact command/reply or data result, affected contract and test artifacts, supported platform/host range, failure/fallback behavior and cleanup. Use the roadmap's separate contract, implementation, availability and evidence axes; a successful mock changes only the evidence it actually supplies.
 
-Assign each acceptance check a status and an evidence path. Include archive-only build/check proof for consumer work, focused missing/old/short/NULL provider cases where relevant, and target-host/game checks only when needed and authorized. Resolve prerequisites before dependent work. Finish independent supported work while an external prerequisite remains, preserving an exact blocker rather than claiming the full goal complete.
+Assign each acceptance check a status and an evidence path. Include archive-only build/check proof for ABI 1.x plugin kit use, focused missing/old/short/NULL provider cases where relevant, and target-host/game checks only when needed and authorized. For ABI 2, label proof against Platform source separately from extracted-kit proof. Resolve prerequisites before dependent work. Finish independent supported work while an external prerequisite remains, preserving an exact blocker rather than claiming the full goal complete.
 
 ## Carry the work through
 

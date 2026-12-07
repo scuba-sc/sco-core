@@ -40,10 +40,10 @@ Before scanning a single source file, create a working scratchpad file in the re
    - `BuildDateStamp`
 3. Compute or record the **SHA-256 hash of the target `StarCitizen.exe`** binary this build was authored/tested against. (If the binary is unavailable on disk, explicitly record `StarCitizen.exe SHA-256: UNKNOWN`).
 4. Inspect git lineage:
-   - Identify the base `sc-offline` commit and the actual Core source commit (normally the `external/sco-core` gitlink). If built via `SCO_CORE_DIR`, capture the selected local commit and patch state separately. Record a published tag only if it identifies the historical input; SDK version labels are informational, not base selection rules.
+   - Identify the base `sc-offline` commit and the Core commit actually used. In a submodule build, compare the recorded `external/sco-core` gitlink with the submodule's checked-out commit. If built via `SCO_CORE_DIR`, record the selected checkout's commit instead. Record any local patches separately and use `UNKNOWN` if the input cannot be identified. A published tag is historical evidence only if it identifies the input; SDK version labels do not select the base.
    - Run `git status` and `git diff --stat <base>..HEAD` to measure exact commits, files changed, and insertions/deletions.
    - Check if the `sco-core` submodule or vendor directory has local modifications or `.patch` files.
-   - For a new clean-room repro, build from the selected Core source using `sdk/package.py --development`; update a tracked consumer with `python tools/update_core.py [--rev <commit-or-branch>]` only if the repro requires a different revision. Retain the historical input as evidence.
+   - For a new clean-room repro, use a clean selected Core checkout: run `python sdk/package.py --development --profile <profile> --out <output-directory>` from that checkout. If the repro requires a different tracked revision, run `python tools/update_core.py --rev <commit-or-branch>` from the consumer root. Keep the repro inputs distinct from the historical evidence.
 
 ### Step 3: Deep Audit of Both `plugins/` AND Host `src/`
 Community forks often keep `plugins/*` clean against `sco_api.h` while hiding hundreds of raw memory dereferences and vtable dispatches inside the host `src/` shell. **You must audit both `plugins/` and `src/` (plus any `.patch` files, code generators, and `.toml` DataCore packs).**
@@ -104,7 +104,7 @@ target_game_build:
   starcitizen_exe_sha256: "<64-hex sha256 or UNKNOWN>"
 fork_lineage:
   sc_offline_base_ref: "<tag or commit SHA, e.g. v0.7.8.3 / e0f0d8f>"
-  sco_core_base_ref: "<actual Core source commit, or historical tag if it identifies the input>"
+  sco_core_base_ref: "<actual Core commit, identifying historical tag, or UNKNOWN>"
   head_commit: "<commit SHA>"
   measured_commits_ahead: <int>
   measured_files_changed: <int>
