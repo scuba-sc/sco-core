@@ -23,7 +23,8 @@ on:
       - platform/xtask/src/workspace/wasm_cost.py
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # A CI-only follow-up must not cancel an active measurement for its parent.
+  group: ${{ github.workflow }}-${{ github.ref }}${{ contains(github.event.head_commit.message, '[skip wasm cost]') && '-skipped' || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -31,6 +32,7 @@ permissions:
 
 jobs:
   measure:
+    if: ${{ github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip wasm cost]') }}
     name: Wasm opt-in cost (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
