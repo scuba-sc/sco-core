@@ -113,6 +113,9 @@ impl Session {
                     self.close_group(index, true)?;
                 }
             }
+            // Checked dispatch can also fault a provider during this guest entry. Retire
+            // its required consumers before advancing, after preserving this guest's result.
+            self.reconcile_faults()?;
         }
         Ok(())
     }

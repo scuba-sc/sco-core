@@ -210,24 +210,30 @@ watch = "amber"
     }
 
     fn install(&self, id: &str, guest: &Path, sha256: &str) -> (Candidate, String) {
-        assert_eq!(sha256_file(guest).unwrap(), sha256);
-        let stage = self.root.join(id);
-        fs::create_dir_all(stage.join("payload")).unwrap();
-        let name = guest.file_name().unwrap();
-        fs::copy(guest, stage.join("payload").join(name)).unwrap();
-        let manifest = if id == AUDIT {
-            MANIFEST.to_owned()
-        } else {
-            MANIFEST
-                .replace("id = \"inventory-audit\"", "id = \"faulting-inventory\"")
-                .replace("inventory_audit.wasm", "inventory_fault.wasm")
-        };
-        fs::write(stage.join("sco-extension.toml"), manifest).unwrap();
-        let archive = self.root.join(format!("{id}.sco.zip"));
-        let pin = pack(&stage, &archive).unwrap();
-        let object = self.store.install_archive(&archive, &pin).unwrap();
-        (Candidate::installed(&object).unwrap(), sha256.to_owned())
+        install_guest(&self.root, &self.store, id, guest, sha256)
     }
+}
+
+fn install_guest(
+    root: &Path,
+    store: &Store,
+    id: &str,
+    guest: &Path,
+    sha256: &str,
+) -> (Candidate, String) {
+    assert_eq!(sha256_file(guest).unwrap(), sha256);
+    let stage = root.join(id);
+    fs::create_dir_all(stage.join("payload")).unwrap();
+    let name = guest.file_name().unwrap();
+    fs::copy(guest, stage.join("payload").join(name)).unwrap();
+    let manifest = MANIFEST
+        .replace("id = \"inventory-audit\"", &format!("id = {id:?}"))
+        .replace("inventory_audit.wasm", name.to_str().unwrap());
+    fs::write(stage.join("sco-extension.toml"), manifest).unwrap();
+    let archive = root.join(format!("{id}.sco.zip"));
+    let pin = pack(&stage, &archive).unwrap();
+    let object = store.install_archive(&archive, &pin).unwrap();
+    (Candidate::installed(&object).unwrap(), sha256.to_owned())
 }
 
 fn extension<'a>(report: &'a RunReport, id: &str) -> &'a ExtensionReport {
@@ -385,5 +391,218 @@ fn inventory_audit_from_verified_bundle() {
             .unwrap();
         assert!(retired < healthy_ready, "{:?}", report.phase_trace);
         audit(&report, FIXED);
+    }
+}
+
+#[cfg(all(feature = "wasm", feature = "synthetic", feature = "conformance"))]
+mod provider_fault {
+    use super::*;
+    use sco_abi::ProviderDesc;
+    use sco_contracts::{
+        inventory, Contract, Handle, ResultCode, BAD_ARGUMENT, CAPABILITY_MISSING, INVENTORY,
+    };
+    use sco_runtime::{
+        wasm_output, BuiltinProvider, ProviderHost, RunOptions, SelectedBuiltin, Selection,
+    };
+    use std::ffi::c_void;
+
+    use std::{cell::Cell, rc::Rc};
+
+    struct FaultingInventory {
+        inventory: sco_sim::Inventory,
+        original: Option<ProviderDesc>,
+        count_calls: Rc<Cell<usize>>,
+    }
+
+    // SAFETY: the enclosing box pins both contexts. The fixture's calls and disposer run
+    // on HOST, and we forward each ordinary invocation and disposal without changing its ABI.
+    unsafe impl BuiltinProvider for FaultingInventory {
+        fn id(&self) -> &'static str {
+            self.inventory.id()
+        }
+
+        fn contract(&self) -> &'static Contract {
+            self.inventory.contract()
+        }
+
+        fn descriptor(&mut self, host: &ProviderHost) -> ProviderDesc {
+            let mut desc = self.inventory.descriptor(host);
+            self.original = Some(desc);
+            desc.ctx = std::ptr::from_mut(self).cast();
+            desc.invoke = Some(invoke);
+            desc.drop_resource = Some(dispose);
+            desc
+        }
+    }
+
+    unsafe extern "C" fn invoke(
+        owner: Handle,
+        ctx: *mut c_void,
+        consumer: Handle,
+        ordinal: u32,
+        req: *const c_void,
+        res: *mut c_void,
+    ) -> ResultCode {
+        // SAFETY: the descriptor supplied this live HOST-lane context.
+        let fixture = unsafe { &*ctx.cast::<FaultingInventory>() };
+        if ordinal == inventory::COUNT {
+            fixture.count_calls.set(fixture.count_calls.get() + 1);
+            return EXTENSION_FAILED;
+        }
+        let desc = fixture.original.as_ref().unwrap();
+        // SAFETY: the original context and the admitted request/response are live.
+        unsafe { desc.invoke.unwrap()(owner, desc.ctx, consumer, ordinal, req, res) }
+    }
+
+    unsafe extern "C" fn dispose(
+        owner: Handle,
+        ctx: *mut c_void,
+        consumer: Handle,
+        kind: u32,
+        cookie: u64,
+    ) -> ResultCode {
+        // SAFETY: the descriptor supplied this live context and the kernel dispatches the
+        // original fixture's cookie, at most once.
+        let desc = unsafe { &*ctx.cast::<FaultingInventory>() }
+            .original
+            .as_ref()
+            .unwrap();
+        unsafe { desc.drop_resource.unwrap()(owner, desc.ctx, consumer, kind, cookie) }
+    }
+
+    #[test]
+    #[ignore = "requires the standalone fault component built for wasm32-wasip2"]
+    fn provider_failure_in_ready_retires_required_wasm_peers_before_their_ready() {
+        let root = input("SCO_WASM_TEST_DIR").join("provider-fault");
+        fs::create_dir_all(&root).unwrap();
+        let store = Store::new(root.join("install"));
+        let guests = input("SCO_WASM_TEST_GUESTS");
+        let sha256 = fs::read_to_string(guests.join("inventory_fault.wasm.sha256")).unwrap();
+        let guest = guests.join("inventory_fault.wasm");
+        let later = "later-inventory";
+        let pkg = |id| install_guest(&root, &store, id, &guest, sha256.trim()).0;
+        let description = run(
+            Command::new(env!("CARGO_BIN_EXE_sco-host")).arg("--describe-target"),
+            true,
+        );
+        let host: HostDescription = serde_json::from_slice(&description.stdout).unwrap();
+        let path = root.join("sco-extension.toml");
+        fs::write(
+            &path,
+            r#"schema = 1
+[plugin]
+id = "ready-fault"
+name = "Ready fault"
+kind = "profile"
+version = "1.0.0"
+license = "GPL-3.0-only"
+[platform]
+sdk = "3.0.0"
+target = "any"
+[dependencies]
+faulting-inventory = "1.0.0"
+later-inventory = "1.0.0"
+sim-fixture = "1.0.0"
+host-plugin-output = "1.0.0"
+[profile]
+host = "sco-host"
+[profile.providers]
+"game.inventory.read@2" = "sim-fixture"
+"sco.plugin.output@1" = "host-plugin-output"
+[profile.config.faulting-inventory]
+fault = "provider"
+[profile.config.later-inventory]
+fault = "report"
+"#,
+        )
+        .unwrap();
+        let manifest = read_manifest(&path).unwrap();
+        let candidates = host
+            .builtins
+            .iter()
+            .cloned()
+            .map(|manifest| Candidate {
+                manifest,
+                pin: None,
+            })
+            .chain([pkg(FAULT), pkg(later)])
+            .collect::<Vec<_>>();
+        let lock = resolve(&manifest, &host.target, &candidates).unwrap();
+        assert!(lock
+            .activation_order
+            .ends_with(&[FAULT.into(), later.into()]));
+        let objects = lock
+            .replay(&manifest, &host.target, &store, &host.builtins)
+            .unwrap();
+        let count_calls = Rc::new(Cell::new(0));
+        let fixture = FaultingInventory {
+            inventory: sco_sim::Inventory::fixture(),
+            original: None,
+            count_calls: count_calls.clone(),
+        };
+        let providers = vec![
+            SelectedBuiltin {
+                provider: Box::new(fixture),
+                version: "1.0.0",
+                configuration: Default::default(),
+            },
+            SelectedBuiltin {
+                provider: Box::new(wasm_output::OutputProvider),
+                version: wasm_output::VERSION,
+                configuration: Default::default(),
+            },
+        ];
+        // SAFETY: the test owns its verified store and executes two Wasm components and no native package.
+        let report = unsafe {
+            sco_runtime::run(
+                &manifest,
+                "sco-host",
+                &store,
+                Selection::Replayed {
+                    lock: &lock,
+                    objects: &objects,
+                },
+                providers,
+                &[&INVENTORY, &wasm_output::CONTRACT],
+                &RunOptions::default(),
+            )
+        };
+        fs::remove_dir_all(root).unwrap();
+        assert_eq!(report.state, "stopped", "{report:?}");
+        assert_eq!(count_calls.get(), 1);
+        let first = extension(&report, FAULT);
+        let second = extension(&report, later);
+        assert_eq!(
+            (first.result, first.stage.as_str()),
+            (BAD_ARGUMENT, "ready"),
+            "{first:?}"
+        );
+        assert_eq!(
+            (second.result, second.stage.as_str()),
+            (CAPABILITY_MISSING, "bindings"),
+            "{second:?}"
+        );
+        for row in [first, second] {
+            assert!(
+                row.activated && row.unloaded && row.observations.is_empty(),
+                "{row:?}"
+            );
+            assert_eq!(
+                (row.resources_disposed, row.remaining_entries, row.in_flight),
+                (1, 0, 0)
+            );
+        }
+        let provider = report
+            .providers
+            .iter()
+            .find(|p| p.id == "sim-fixture")
+            .unwrap();
+        assert_eq!(provider.state, "failed");
+        let pos = |name: &str| report.phase_trace.iter().position(|phase| phase == name);
+        assert!(pos("ready:later-inventory").is_none());
+        assert!(
+            pos("retire:sim-fixture").unwrap()
+                < pos(sco_contracts::runtime_event::TICK.id).unwrap()
+        );
     }
 }

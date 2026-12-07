@@ -12,6 +12,7 @@ on:
       - platform/crates/sco-runtime/src/**
       - platform/crates/sco-plugin-wasm/**
       - platform/examples/hello-wasm/**
+      - platform/examples/hello-rust/**
       - platform/xtask/src/main.rs
       - platform/xtask/src/wasm_bundle.rs
       - platform/xtask/src/wasm_cost_scalar.rs

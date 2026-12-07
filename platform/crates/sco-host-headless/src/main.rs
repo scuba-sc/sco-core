@@ -505,15 +505,22 @@ mod tests {
         #[cfg(all(any(windows, target_os = "linux"), target_arch = "x86_64"))]
         {
             let host = locked::describe().unwrap();
-            #[cfg(not(feature = "synthetic"))]
-            assert!(host.builtins.is_empty());
-            #[cfg(feature = "synthetic")]
+            let expected: &[&str] = &[
+                #[cfg(feature = "synthetic")]
+                "sim-fixture",
+                #[cfg(feature = "synthetic")]
+                "sim-seeded",
+                #[cfg(feature = "synthetic")]
+                "standard-kv",
+                #[cfg(feature = "wasm")]
+                sco_runtime::wasm_output::ID,
+            ];
             assert_eq!(
                 host.builtins
                     .iter()
                     .map(|m| m.plugin.id.as_str())
                     .collect::<Vec<_>>(),
-                ["sim-fixture", "sim-seeded", "standard-kv"]
+                expected
             );
             let mut bytes = sco_package::resolve(&manifest, &host.target, &[])
                 .unwrap()

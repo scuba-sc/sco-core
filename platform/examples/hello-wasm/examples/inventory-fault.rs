@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Qualification only: abandon one real snapshot, then trap or exhaust the guest entry budget.
+//! Qualification only: exercise a guest trap, exhausted budget, or provider failure in ready.
 #![no_std]
 
 extern crate alloc;
@@ -8,7 +8,7 @@ extern crate alloc;
 mod guest_runtime;
 
 use alloc::{string::String, vec::Vec};
-use core::{cell::Cell, hint::black_box, mem};
+use core::{cell::RefCell, hint::black_box};
 
 wit_bindgen::generate!({
     world: "sco:plugin/plugin@1.0.0",
@@ -18,30 +18,56 @@ wit_bindgen::generate!({
     },
 });
 
-struct Mode(Cell<bool>);
+use game::inventory::read::{open, Container};
+use sco::plugin::output::emit;
+
+#[derive(Clone, Copy)]
+enum Mode {
+    Trap,
+    Fuel,
+    Provider,
+    Report,
+}
+
+struct State(RefCell<Option<(Mode, Container)>>);
 // SAFETY: unshared, single-threaded linear memory; the host does not reenter a store.
-unsafe impl Sync for Mode {}
-static FUEL: Mode = Mode(Cell::new(false));
+unsafe impl Sync for State {}
+static STATE: State = State(RefCell::new(None));
 
 struct Fault;
 impl Guest for Fault {
     fn activate(settings: Vec<(String, String)>) -> Result<(), u32> {
-        FUEL.0.set(
-            settings
-                .iter()
-                .any(|(key, value)| key == "fault" && value == "fuel"),
-        );
-        mem::forget(game::inventory::read::open("starter").map_err(|failure| failure.code)?);
+        let mode = settings
+            .iter()
+            .find(|(key, _)| key == "fault")
+            .map_or("trap", |(_, value)| value.as_str());
+        let mode = match mode {
+            "trap" => Mode::Trap,
+            "fuel" => Mode::Fuel,
+            "provider" => Mode::Provider,
+            "report" => Mode::Report,
+            _ => return Err(5), // BAD_ARGUMENT
+        };
+        let snapshot = open("starter").map_err(|failure| failure.code)?;
+        *STATE.0.borrow_mut() = Some((mode, snapshot));
         Ok(())
     }
 
     fn ready() -> Result<(), u32> {
-        if FUEL.0.get() {
-            loop {
+        let state = STATE.0.borrow();
+        let (mode, snapshot) = state.as_ref().ok_or(13_u32)?; // CLOSED
+        match mode {
+            Mode::Trap => core::arch::wasm32::unreachable(),
+            Mode::Fuel => loop {
                 black_box(1);
-            }
+            },
+            Mode::Provider => match snapshot.count() {
+                Err(failure) if failure.code == 4 => Err(5), // Preserve our own BAD_ARGUMENT.
+                Err(failure) => Err(failure.code),
+                Ok(_) => Err(13),
+            },
+            Mode::Report => emit("unexpected ready after required provider failed"),
         }
-        core::arch::wasm32::unreachable()
     }
 }
 

@@ -170,8 +170,13 @@ impl WasmPlugin {
     }
 
     pub fn batch(&mut self, iterations: u32, service: bool) -> Result<Result<u32, u32>> {
+        self.arm_batch()?.call(iterations, service)
+    }
+
+    /// Prepare one metered batch separately from its invocation for scalar timing.
+    pub fn arm_batch(&mut self) -> Result<ArmedBatch<'_>> {
         arm(&mut self.store)?;
-        self.guest.call_batch(&mut self.store, iterations, service)
+        Ok(ArmedBatch(self))
     }
 
     /// Isolate the epoch cutoff from the earlier fuel cutoff in a fixed long guest loop.
@@ -186,5 +191,16 @@ impl WasmPlugin {
     pub fn live_state(&self) -> (usize, usize) {
         let state = self.store.data();
         (state.table.len(), state.memory.charged())
+    }
+}
+
+/// Exclusive, single-use access to a store whose fuel and epoch deadline are set.
+pub struct ArmedBatch<'a>(&'a mut WasmPlugin);
+
+impl ArmedBatch<'_> {
+    pub fn call(self, iterations: u32, service: bool) -> Result<Result<u32, u32>> {
+        self.0
+            .guest
+            .call_batch(&mut self.0.store, iterations, service)
     }
 }

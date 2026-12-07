@@ -19,6 +19,7 @@ INSTALL_REPEATS = 24
 MAX_BUILD_SECONDS = 900
 CARGO = os.environ.get("CARGO", "cargo")
 GUEST = Path("platform/examples/hello-wasm")
+NATIVE_REFERENCE = Path("platform/examples/hello-rust/Cargo.toml")
 TARGETS = {"x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"}
 
 
@@ -234,10 +235,17 @@ def run(root, target):
     if delivery["release"]["source_commit"] != source:
         raise ValueError("installed host was not built from this commit")
     print("Measuring actual locked host startup and process peaks", flush=True)
+    native_reference = {}
+    if target == "x86_64-pc-windows-msvc":
+        # Compile the existing locked reference outside every measured build or startup interval.
+        checked(CARGO, "build", "--locked", "--offline", "--release", "--target", target,
+                "--manifest-path", NATIVE_REFERENCE, env=tools)
+        dll = Path(tools["CARGO_TARGET_DIR"]) / target / "release" / "hello_rust.dll"
+        native_reference["SCO_COST_NATIVE_REFERENCE"] = str(dll)
     checked(CARGO, "test", "--locked", "--offline", "--release", "-p", "sco-host-headless",
             "--test", "wasm_cost", "--", "--ignored", "--nocapture", env={**tools,
             "SCO_COST_DIR": str(root), "SCO_COST_STOCK": str(native),
-            "SCO_COST_WASM": str(installed_host), "SCO_COST_AUDIT": str(audit)})
+            "SCO_COST_WASM": str(installed_host), "SCO_COST_AUDIT": str(audit), **native_reference})
     print("Measuring the checked scalar capability routes", flush=True)
     scalar_json = root / "scalar.json"
     checked(xtask, "wasm-cost-scalar", "--component", scalar, "--json", scalar_json, env=tools)

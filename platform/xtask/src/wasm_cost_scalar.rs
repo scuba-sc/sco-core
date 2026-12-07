@@ -160,7 +160,7 @@ fn compare(component: &Path, json: &Path) -> Result<()> {
         provider_initial_state_sha256: fixture.initial_state_digest(),
         engine: "workspace-locked Wasmtime/Cranelift; fuel and epoch interruption enabled",
         process_model: "sequential fresh same-executable process per route and block; native is an in-process checked ABI caller, not a DLL or shared-library load; no game or stock installed host",
-        timing_scope: "outer HOST callback including batch entry/exit, identical provider counter increments and the adapter's once-per-entry fuel/epoch arming; no startup, setup, verification, counter reads, warmups or retirements in service samples; no-service control not subtracted",
+        timing_scope: "outer HOST callback including batch entry/exit, metered loop and identical provider counter increments; per-batch fuel/epoch arming immediately before the timer; no startup, other setup, verification, counter reads, warmups or retirements in service samples; no-service control not subtracted",
         timer_limitation: "native monotonic clock, nominal resolution only; elapsed includes descheduling; no OS pinning, boot-cold claim or watchdog around the child process",
         planned_paired_blocks: BLOCKS,
         valid_paired_blocks: 0,
@@ -290,8 +290,8 @@ fn worker(block: u32, route: Route, component: &Path, digest: &str) -> Result<Ru
                             callback(&kernel, owner, || NativeCount::open(&kernel, owner))?,
                         )?;
                         abi("commit native consumer", kernel.commit(owner))?;
-                        let run = measure(block, route, timer, &kernel, owner, probe, |service| {
-                            Ok::<_, std::convert::Infallible>(native.batch(service))
+                        let run = measure(block, route, timer, probe, |service, timed| {
+                            time_batch(&kernel, owner, timed, || native.batch(service))
                         });
                         let closed = callback(&kernel, owner, || native.close())
                             .and_then(|code| abi("close starter and release lease", code));
@@ -317,8 +317,17 @@ fn worker(block: u32, route: Route, component: &Path, digest: &str) -> Result<Ru
                         // then retains one starter handle for every service batch in this run.
                         abi("component activation result", active)?;
                         abi("commit Wasm consumer", kernel.commit(owner))?;
-                        measure(block, route, timer, &kernel, owner, probe, |service| {
-                            guest.batch(ITERATIONS, service)
+                        measure(block, route, timer, probe, |service, timed| {
+                            let armed =
+                                guest.arm_batch().map_err(|e| format!("arm batch: {e:#}"))?;
+                            let (guest_result, elapsed) =
+                                time_batch(&kernel, owner, timed, || {
+                                    armed.call(ITERATIONS, service)
+                                })?;
+                            Ok((
+                                guest_result.map_err(|e| format!("batch failed: {e:#}"))?,
+                                elapsed,
+                            ))
                         })
                     }
                 }
@@ -336,31 +345,36 @@ fn worker(block: u32, route: Route, component: &Path, digest: &str) -> Result<Ru
     )?
 }
 
-fn measure<E: std::fmt::Display>(
+fn time_batch<T>(
+    kernel: &Kernel,
+    owner: Handle,
+    timed: bool,
+    batch: impl FnOnce() -> T,
+) -> Result<(T, Option<u64>)> {
+    let start = timed.then(clock_tick).transpose()?;
+    let observed = callback(kernel, owner, batch);
+    let elapsed_ticks = start
+        .map(|start| {
+            clock_tick()?
+                .checked_sub(start)
+                .ok_or_else(|| String::from("scalar timer went backwards"))
+        })
+        .transpose()?;
+    Ok((observed?, elapsed_ticks))
+}
+
+fn measure(
     block: u32,
     route: Route,
     timer: Timer,
-    kernel: &Kernel,
-    owner: Handle,
     entries: &Cell<Entries>,
-    mut batch: impl FnMut(bool) -> Result<Result<u32, ResultCode>, E>,
+    mut batch: impl FnMut(bool, bool) -> Result<(std::result::Result<u32, ResultCode>, Option<u64>)>,
 ) -> Result<Run> {
     let setup_entries = entries.get();
     let mut sample = |service: bool, timed: bool| -> Result<Batch> {
         let before = entries.get();
-        let start = timed.then(clock_tick).transpose()?;
-        let observed = callback(kernel, owner, || batch(service));
-        let elapsed_ticks = start
-            .map(|start| {
-                clock_tick()?
-                    .checked_sub(start)
-                    .ok_or_else(|| String::from("scalar timer went backwards"))
-            })
-            .transpose()?;
-        let sum = abi(
-            "batch result",
-            observed?.map_err(|e| format!("batch failed: {e:#}"))?,
-        )?;
+        let (observed, elapsed_ticks) = batch(service, timed)?;
+        let sum = abi("batch result", observed)?;
         let after = entries.get();
         let count = after.count - before.count;
         let other = after.other - before.other;
