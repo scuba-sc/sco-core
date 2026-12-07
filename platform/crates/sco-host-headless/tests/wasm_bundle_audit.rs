@@ -3,7 +3,7 @@
 use sco_contracts::{EXTENSION_FAILED, NOT_FOUND, OK, PERMISSION_DENIED};
 use sco_package::{pack, read_manifest, resolve, sha256_file, Candidate, HostDescription, Store};
 use sco_runtime::{ExtensionReport, RunReport};
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -39,6 +39,8 @@ struct Lane {
     wasm_home: PathBuf,
     store: Store,
     host: HostDescription,
+    bundle_sha256: String,
+    release: Value,
     packages: Vec<(Candidate, String)>,
 }
 
@@ -136,13 +138,14 @@ watch = "amber"
             ("--install-root", &store),
             ("--lock", &lock),
         ];
+        let mut stock_exit = None;
         if stock_refusal {
             let mut stock = Command::new(env!("CARGO_BIN_EXE_sco-host"));
             for (flag, arg) in args {
                 stock.arg(flag).arg(arg);
             }
             let path = dir.join("stock.json");
-            run(stock.arg("--report").arg(&path), false);
+            stock_exit = run(stock.arg("--report").arg(&path), false).status.code();
             let report: RunReport = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
             assert_eq!(report.state, "failed");
             assert!(report.extensions.is_empty());
@@ -163,7 +166,7 @@ watch = "amber"
             cli.args(["--deny-capability", &format!("{AUDIT}:{capability}")]);
         }
         let receipt = dir.join("run.json");
-        run(cli.arg("--report").arg(&receipt), true);
+        let exit = run(cli.arg("--report").arg(&receipt), true).status.code();
         let report: RunReport = serde_json::from_slice(&fs::read(receipt).unwrap()).unwrap();
         assert_eq!(report.state, "stopped", "{report:?}");
         for row in &report.extensions {
@@ -179,6 +182,30 @@ watch = "amber"
                 assert_eq!((row.remaining_entries, row.in_flight), (0, 0));
             }
         }
+        // Public receipt: never include installation paths or raw untrusted diagnostic text.
+        let rows: Vec<_> = report.extensions.iter().map(|row| {
+            let cause = ["UnreachableCodeReached", "OutOfFuel"].into_iter()
+                .find(|cause| row.diagnostics.iter().any(|line| line.contains(cause)));
+            json!({
+                "id": row.id, "package_sha256": row.digest, "entry_sha256": row.entry_sha256,
+                "result": row.result, "stage": row.stage, "observations": row.observations,
+                "activated": row.activated, "initialised": row.initialised,
+                "owner_created": row.owner.is_some(), "resources_disposed": row.resources_disposed,
+                "remaining_entries": row.remaining_entries, "in_flight": row.in_flight,
+                "retirement": row.retirement, "unloaded": row.unloaded, "trap_cause": cause,
+            })
+        }).collect();
+        let evidence = json!({
+            "schema": 1, "bundle_sha256": self.bundle_sha256, "release": self.release,
+            "target": self.host.target, "case": name, "exit": exit, "stock_exit": stock_exit,
+            "stock_enable_hint_seen": stock_refusal, "provider": provider,
+            "denied": denied, "phase_trace": report.phase_trace, "extensions": rows,
+        });
+        fs::write(
+            dir.join("evidence.json"),
+            serde_json::to_vec_pretty(&evidence).unwrap(),
+        )
+        .unwrap();
         report
     }
 
@@ -222,11 +249,12 @@ fn inventory_audit_from_verified_bundle() {
     fs::create_dir(&root).unwrap();
     let cli = input("SCO_WASM_TEST_CLI");
     let wasm_home = root.join("wasm-home");
+    let bundle = input("SCO_WASM_TEST_BUNDLE");
     run(
         Command::new(&cli)
             .env("SCO_WASM_HOME", &wasm_home)
             .args(["wasm", "import"])
-            .arg(input("SCO_WASM_TEST_BUNDLE")),
+            .arg(&bundle),
         true,
     );
     let status = run(
@@ -236,6 +264,23 @@ fn inventory_audit_from_verified_bundle() {
         true,
     );
     let status: Value = serde_json::from_slice(&status.stdout).unwrap();
+    assert_eq!(status["status"], "installed");
+    let bundle_sha256 = sha256_file(&bundle).unwrap();
+    assert_eq!(status["sha256"], bundle_sha256);
+    let installed: Value = serde_json::from_slice(
+        &fs::read(
+            status["manifest"]
+                .as_str()
+                .expect("verified installed manifest path"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let release = installed["release"].clone();
+    assert_eq!(
+        release["source_commit"],
+        env::var("SCO_WASM_TEST_SOURCE_COMMIT").unwrap()
+    );
     let host_path = PathBuf::from(
         status["host"]
             .as_str()
@@ -251,6 +296,8 @@ fn inventory_audit_from_verified_bundle() {
         cli,
         wasm_home,
         host,
+        bundle_sha256,
+        release,
         packages: Vec::new(),
     };
     for (id, artifact) in [

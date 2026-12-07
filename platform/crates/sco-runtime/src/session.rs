@@ -25,6 +25,8 @@ use std::mem::ManuallyDrop;
 mod native;
 #[cfg(feature = "wasm")]
 mod wasm;
+#[cfg(feature = "wasm")]
+mod wasm_plugin;
 
 #[cfg(feature = "native")]
 type Issue = (ResultCode, String);
@@ -42,7 +44,7 @@ enum Backing {
     #[cfg(feature = "wasm")]
     Wasm {
         object: Box<sco_package::Installed>,
-        guest: Option<ManuallyDrop<Box<sco_plugin_wasm::WasmPlugin>>>,
+        guest: Option<ManuallyDrop<Box<wasm_plugin::Guest>>>,
     },
 }
 
@@ -135,13 +137,21 @@ pub(crate) unsafe fn execute(
                         session.start_native(id, candidate, store, options)?;
                     },
                     #[cfg(feature = "wasm")]
-                    Source::Wasm(object) => session.start_wasm(id, object, options, &mut engine)?,
+                    Source::Wasm(object) => session.start_wasm(
+                        id,
+                        object,
+                        options,
+                        &mut engine,
+                        plan.wasm_settings.get(id).map_or(&[], Vec::as_slice),
+                    )?,
                 }
                 session.reconcile_faults()
             })?;
         }
         session.report.transition("running");
         turn(&kernel, || session.event(runtime_event::READY.id, &[]))?;
+        #[cfg(feature = "wasm")]
+        turn(&kernel, || session.ready_wasm())?;
         for id in &options.retire_after_ready {
             if let Some(i) = session.live_index(id) {
                 turn(&kernel, || session.close_group(i, false))?;

@@ -170,13 +170,14 @@ jobs:
           export SCO_WASM_TEST_GUESTS="$RUNNER_TEMP/components"
           export SCO_WASM_TEST_BUNDLE="$RUNNER_TEMP/bundle/sco-wasm.bundle"
           export SCO_WASM_TEST_DIR="$RUNNER_TEMP/sco-audit-receipts"
+          export SCO_WASM_TEST_SOURCE_COMMIT="$(git rev-parse HEAD)"
           cargo test --locked -p sco-host-headless --test wasm_bundle_audit -- --ignored --nocapture
       - name: Retain the observed headless reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: inventory-audit-${{ matrix.os }}
-          path: ${{ runner.temp }}/sco-audit-receipts/*/*.json
+          path: ${{ runner.temp }}/sco-audit-receipts/*/evidence.json
           if-no-files-found: ignore
 
   opt-in-wasm-bundle:

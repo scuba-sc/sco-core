@@ -4,6 +4,8 @@ mod synthetic;
 
 use sco_contracts::{Contract, INVENTORY, KV};
 use sco_package::{HostDescription, Kind, Lock, Manifest, Profile, Store, TargetReceipt};
+#[cfg(feature = "wasm")]
+use sco_runtime::wasm_output;
 use sco_runtime::{RunOptions, SelectedBuiltin, ABI_MAJOR, ABI_MINOR, PLATFORM_VERSION};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -11,7 +13,12 @@ use std::path::Path;
 use crate::{Result, HOST};
 
 // Contracts describe ABI semantics; registering a contract does not select a provider.
-pub(crate) const CONTRACTS: &[&Contract] = &[&KV, &INVENTORY];
+pub(crate) const CONTRACTS: &[&Contract] = &[
+    &KV,
+    &INVENTORY,
+    #[cfg(feature = "wasm")]
+    &wasm_output::CONTRACT,
+];
 pub(crate) const TARGET: &str = if cfg!(windows) {
     "windows-x86_64"
 } else {
@@ -26,6 +33,28 @@ pub(crate) fn describe() -> Result<HostDescription> {
         return Err(format!("{HOST} has no target receipt for this platform"));
     }
     let executable = std::env::current_exe().map_err(|e| format!("locating {HOST}: {e}"))?;
+    #[cfg(feature = "synthetic")]
+    let builtins = synthetic::offers()?;
+    #[cfg(not(feature = "synthetic"))]
+    let builtins = Vec::new();
+    #[cfg(feature = "wasm")]
+    let builtins = {
+        let mut offers = builtins;
+        let output = &wasm_output::CONTRACT;
+        offers.push(
+            Manifest::builtin_provider(
+                wasm_output::ID,
+                wasm_output::VERSION,
+                TARGET,
+                BTreeMap::from([(
+                    output.id.into(),
+                    vec![format!("{}.{}", output.major, output.minor)],
+                )]),
+            )
+            .map_err(|error| error.to_string())?,
+        );
+        offers
+    };
     Ok(HostDescription {
         target: TargetReceipt {
             host: HOST.into(),
@@ -45,10 +74,7 @@ pub(crate) fn describe() -> Result<HostDescription> {
             .collect(),
             protocols: BTreeMap::new(),
         },
-        #[cfg(feature = "synthetic")]
-        builtins: synthetic::offers()?,
-        #[cfg(not(feature = "synthetic"))]
-        builtins: Vec::new(),
+        builtins,
     })
 }
 
@@ -97,21 +123,40 @@ pub(crate) fn providers(
         }
     }
     #[cfg(feature = "synthetic")]
-    {
-        synthetic::selected(profile, lock)
-    }
+    let providers = synthetic::selected(profile, lock)?;
     #[cfg(not(feature = "synthetic"))]
-    {
-        let _ = lock;
+    let providers = {
         if let Some((id, _)) = profile
             .config
             .iter()
-            .find(|(_, settings)| !settings.is_empty())
+            .find(|(id, settings)| !settings.is_empty() && !component_config(lock, id))
         {
             return Err(format!(
                 "no supported headless configuration for settings of {id}"
             ));
         }
-        Ok(Vec::new())
-    }
+        Vec::new()
+    };
+    #[cfg(feature = "wasm")]
+    let providers = if profile.providers.values().any(|id| id == wasm_output::ID) {
+        let mut providers = providers;
+        providers.push(SelectedBuiltin {
+            provider: Box::new(wasm_output::OutputProvider::default()),
+            version: wasm_output::VERSION,
+            configuration: BTreeMap::new(),
+        });
+        providers
+    } else {
+        providers
+    };
+    Ok(providers)
+}
+
+fn component_config(lock: Option<&Lock>, id: &str) -> bool {
+    cfg!(feature = "wasm")
+        && lock.is_some_and(|lock| {
+            lock.packages
+                .iter()
+                .any(|package| package.id == id && package.kind == Kind::Wasm)
+        })
 }

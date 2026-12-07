@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-use std::{ptr, sync::Arc};
+use std::ptr;
 
 use sco_abi::Bytes;
 use sco_contracts::{Contract, Handle, Method, BAD_ARGUMENT, CONTEXT_HOST, LIMIT_EXCEEDED, OK};
@@ -78,14 +78,14 @@ impl sco::plugin::output::Host for State {
 
 pub struct PreparedPlugin {
     linked: PluginPre<State>,
-    engine: Arc<ComponentEngine>,
+    engine: ComponentEngine,
 }
 
 impl ComponentEngine {
     /// Compile the host-recognized plugin world; linking supplies no ambient WASI capability.
-    pub fn prepare_plugin(self: &Arc<Self>, bytes: &[u8]) -> Result<PreparedPlugin> {
-        let component = Component::from_binary(&self.engine, bytes)?;
-        let mut linker = Linker::new(&self.engine);
+    pub fn prepare_plugin(&self, bytes: &[u8]) -> Result<PreparedPlugin> {
+        let component = Component::from_binary(&self.0.engine, bytes)?;
+        let mut linker = Linker::new(&self.0.engine);
         Plugin::add_to_linker::<_, HasSelf<_>>(&mut linker, |data| data)?;
         let linked = PluginPre::new(linker.instantiate_pre(&component)?)?;
         Ok(PreparedPlugin {
@@ -118,7 +118,7 @@ impl PreparedPlugin {
 pub struct PluginInstance {
     guest: Plugin,
     store: Store<State>,
-    _engine: Arc<ComponentEngine>,
+    _engine: ComponentEngine,
 }
 
 impl PluginInstance {

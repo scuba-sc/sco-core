@@ -80,8 +80,19 @@ cargo run --locked -p xtask --features wasm-qualification -- wasm-qualify --json
 
 The qualifier checks the independently locked guest policy, builds the same guest in separate target roots, and exercises installed bytes through fixed and seeded inventory with typed denials, resource retirement, and fuel and epoch traps. It does not establish component event delivery, arbitrary-world compatibility, production package delivery, a matched timing tier, or Wasm or Lua support. No game build is qualified by these checks: **not run in game**.
 
+The [Inventory Audit example](../platform/examples/hello-wasm/examples/inventory-audit.rs)
+uses the draft Wasm lifecycle world. Select a `container` and an item key to `watch` in
+`profile.config.inventory-audit`. With the inventory and local output capabilities granted,
+the host report shows total rows, distinct catalogue keys, repetitions, and matches. A row
+is not a quantity. Build the portable example with `cargo build --manifest-path
+platform/examples/hello-wasm/Cargo.toml --release --locked --target wasm32-wasip2
+--example inventory-audit`. The hosted installed-audit qualification builds the component
+once, then uses the same bytes with verified Windows and Linux Wasm bundles and synthetic
+providers. Its checks do not enable general guest event subscriptions or run the game.
+
 On 2026-12-06 the maintainer approved redistribution under the Wasmtime route's reviewed
 dependency licences: “approve the wasm whatever we need”. The stock host and SDK packages do
-not include this route, and its CI uploads only JSON. Any future package containing the Wasm
+not include the Wasmtime route. The temporary CI component transfer is for qualification
+only; it is not an SDK asset or a release. Any package containing the Wasm
 host must ship the [applicable licence texts and notices](legal/third-party-inventory.md#platform-3-cargo-workspace).
 Publishing that package is a separate maintainer decision.

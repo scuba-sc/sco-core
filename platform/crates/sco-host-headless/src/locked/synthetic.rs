@@ -98,6 +98,7 @@ pub(super) fn selected(profile: &Profile, lock: Option<&Lock>) -> Result<Vec<Sel
     };
     for (id, settings) in &profile.config {
         if !settings.is_empty()
+            && !super::component_config(lock, id)
             && (id != Builtin::Seeded.id()
                 || !selected(Builtin::Seeded)
                 || settings.keys().any(|key| key != "seed"))

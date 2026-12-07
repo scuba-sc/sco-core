@@ -6,6 +6,8 @@ mod plan;
 mod report;
 mod retirement;
 mod session;
+#[cfg(feature = "wasm")]
+pub mod wasm_output;
 
 pub use plan::PLATFORM as PLATFORM_VERSION;
 pub use report::{ExtensionReport, ExtensionStatus, ProviderReport, RunReport, StatusKind};
