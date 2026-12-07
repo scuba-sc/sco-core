@@ -75,7 +75,7 @@ body:
         - "Type 1: Existing Service Extension (new method/field)"
         - "Type 2: New Service / Host Provider Socket (new contract)"
         - "Type 3: Signature / Anchor Registry Row Only (offset update)"
-        - "Multiple / Unsure (let sco-mod-intake classify)"
+        - "Multiple / Unsure (maintainers can help classify)"
     validations:
       required: true
 
@@ -86,7 +86,7 @@ body:
       description: |
         List exact string literals, CVar names, log format strings, or
         RTTI/DataCore class names located in or near the target functions so
-        `pe-string-xref.mjs` can deterministically re-anchor findings in <2s.
+        maintainers can reproduce the cross-reference on the stated build.
       placeholder: |
         - Anchor String: `"CActor::SetHealth"` -> Xref in RVA `0x...`
         - CVar: `"g_playerRespawnTimer"` -> Registered in `sub_...`

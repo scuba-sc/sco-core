@@ -19,7 +19,7 @@ target_game_build:
 - **Capability / Service Added or Extended:** `<short summary>`
 - **Gap Classification:** `[ ] Type 1 (Service Extension)` | `[ ] Type 2 (New Service / Host Provider Socket)` | `[ ] Type 3 (Signature Registry Row)`
 - **Exemplar Commit(s) Mirrored (`git show <sha>`):** `<commit SHA(s) from git log used as structural reference>`
-- **Upstream Ledger ID (if known, otherwise minted during `sco-mod-intake`):** `<F-* / T-* or PENDING_INTAKE>`
+- **Upstream Ledger ID (if known):** `<F-* / T-* or PENDING_INTAKE>`
 
 ## 2. 3-Way ABI & Catalogue Checklist (`sco-core` Contract Bar)
 - [ ] **C11 ABI Header (`include/sco/...`):** Pure C11 interface, no hardcoded raw memory addresses or game binary blobs.
@@ -28,7 +28,7 @@ target_game_build:
 - [ ] **Tests & Mock Provider (`tests/...`):** Added or updated consumer/mock tests verifying contract shape and ABI stability.
 
 ## 3. Extracted Primitives & Deterministic Anchor Table
-*(Used by `sco-mod-intake` for `<2s` deterministic re-anchoring via `pe-string-xref.mjs` against pinned baseline binaries)*
+*Include enough detail for maintainers to reproduce the cross-reference on the stated build.*
 
 | Subsystem / Service | Primitive Type (`RVA` / `vt[slot]` / `Struct` / `CVar`) | Offset / Slot / Signature | Deterministic Anchor String / CVar / Xref | Verification Tag (`VERIFIED_IN_GAME` / `RESOLVED_STATIC_ONLY` / `EXPERIMENTAL_UNVERIFIED`) |
 | :--- | :--- | :--- | :--- | :--- |
