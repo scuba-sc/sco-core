@@ -9,15 +9,15 @@ For source pins, kit builds and the ABI policy, read the [shared development mod
 
 ## New plugin author — Start a plugin
 
-1. [Start your first plugin](getting-started.md): choose language/archive,
-   prerequisites, published download/checksum, copy/rename/build/check, Windows
-   deployment and diagnostics in one path.
+1. [Start your first plugin](getting-started.md): choose a language, build a kit
+   from source or verify a published kit, then copy, rename, build and check a
+   plugin for Windows deployment.
 2. [SDK archive reference](../sdk/README.md), [plugin.ini](../sdk/docs/plugin-ini.md)
    and [plugin rules](../sdk/docs/plugin-rules.md): packaging, manifests and trust.
 3. Your language: [C ABI](api-v1.md), [C++](sdk-cpp.md), [C#](sdk-csharp.md),
    [Lua](../sdk/docs/lua.md) or [data packs](../sdk/docs/data-packs.md). The core and
-   combined archives from SDK 2.4.1 also include experimental raw
-   [Rust bindings](../sdk/rust/README.md).
+   combined kits also include experimental raw [Rust bindings](../sdk/rust/README.md),
+   first published in SDK 2.4.1 RC 1.
 4. [Designing modular plugins](plugin-design.md): one feature per plugin, versioned
    service tables, `requires`, clean unload and anti-patterns, with a provider and
    consumer example pair.

@@ -22,7 +22,7 @@ Core and product contributors: see the [shared development model](docs/developme
 
 ## What you get
 
-- **A stable ABI:** [`sco_api.h`](include/sco_api.h), version 1.1. Version 1 only grows, so a plugin built today keeps loading in later 1.x hosts.
+- **A stable ABI:** [`sco_api.h`](include/sco_api.h), version 1.1. Version 1 only grows. To support an older 1.x host, [declare its minor and guard optional calls](docs/api-v1.md#compatibility).
 - **Game-neutral host services:** storage (SQLite), retained widgets, UI and hotkeys, typed settings, local IPC and private-session messages.
 - **Optional Star Citizen extension:** DataCore patches and game services for actors, actor stats, vehicles, world, entities, events and more. [Game capability status](docs/game/status.md) lists the contract, availability and evidence of every `game.*` table. Services with only synthetic or static evidence are marked Not run in game.
 - **Native fault handling and hot reload:** on Windows, host-entered plugin calls are guarded, so a fault is attributed to a plugin and its registrations are withdrawn. That is not recovery: native plugins run in-process with the game's rights, raw service calls and your own threads are not guarded, and after a native fault you restart the game. Eligible plugins reload while the game runs. [Guard limits and restart rules](docs/plugins.md#crash-containment).
@@ -37,9 +37,10 @@ against its `SHA256SUMS`. See the [release notes](docs/releases/sdk-v2.5.0.md) a
 [SDK 2.4.1 notes](docs/releases/sdk-v2.4.1.md) for the preceding line.
 <!-- /release-block:current-release -->
 
-Choose the combined archive (or the core archive) from that release page, check the digest as in
-[Start your first plugin](docs/getting-started.md), or build an archive with
-`python3 sdk/package.py`. Then:
+To develop against this checkout, build a kit with `python3 sdk/package.py --development --profile legacy --out dist`
+from clean Core source. To use a published kit, choose a tag actually listed under
+[Releases](https://github.com/scuba-sc/sco-core/releases) and verify its archive. The
+[first-plugin walkthrough](docs/getting-started.md) covers both paths. Extract the combined kit, then:
 
 ```sh
 cd sco-sdk-<version>
@@ -65,7 +66,7 @@ Linux, macOS and Windows (MSVC). Sanitizer runs, options and CI: [Building and t
 
 | Start here | For |
 |---|---|
-| [Start your first plugin](docs/getting-started.md) | New author: download, verify, rename, build, check and deploy |
+| [Start your first plugin](docs/getting-started.md) | New author: build or verify a kit, rename, build, check and deploy |
 | [Use the API safely](docs/README.md#plugin-api-consumer--use-the-api-safely) | Plugin ABI, contract authority and language/service guides |
 | [Embed a host](docs/README.md#sdk-integrator--host--embed-a-host) | SDK integrator: host kit, lifecycle, simulator and controls |
 | [Check or update a game build](docs/README.md#game-pack-contributor--check-or-update-a-game-build) | Game-pack contributor: signatures, guards and evidence |

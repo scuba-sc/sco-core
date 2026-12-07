@@ -1,6 +1,6 @@
 # Default availability and backend readiness
 
-This page says what is on by default in SDK **2.4.1** (plugin ABI **1.1**, game pack **0.8.1**), what each capability that is off needs before it can be turned on, and what the host, build and MCP defaults are. It records no run and changes no capability.
+This page summarizes defaults on the SDK <!--rv:sdk_version-->2.5.0<!--/rv--> source line (plugin ABI <!--rv:plugin_abi-->1.1<!--/rv-->, game pack <!--rv:game_pack_version-->0.8.1<!--/rv-->), what each disabled capability needs before it can be turned on, and the host, build and MCP defaults. It records no run and changes no capability.
 
 **Native game-service startup is on hold.** `Platform::gameServices` refuses app startup, so production does not publish the game tables today. The descriptions below are of retained implementation and contract intent, not of an enabled native path. [Game services](game-services.md) has the details.
 

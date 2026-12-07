@@ -10,7 +10,7 @@ The plugin ABI is 1.1. Plugin authors use `core` and `game-sc` instead.
 ## Local build
 
 ```sh
-python3 sdk/package.py --profile host-source-sc --out sdk/out
+python3 sdk/package.py --development --profile host-source-sc --out sdk/out
 python3 sdk/test_host_source.py HostSourceArchive.test_standalone_game_source_archive -v
 ```
 
@@ -49,8 +49,8 @@ Windows (MSVC). To test an archive you already have, set
 `SCO_HOST_SOURCE_ARCHIVE` when you run the standalone archive test above. A
 local build with the same version is not byte-identical to the published
 archive. No game, CIG server, anti-cheat, network runtime or GPU was exercised.
-Products may keep their tagged submodule until they move to the published
-archive.
+Products build development inputs from their Core gitlink or `SCO_CORE_DIR`;
+published archives are separate distribution artifacts.
 
 ## Adopting a new archive
 

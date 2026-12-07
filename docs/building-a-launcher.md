@@ -4,9 +4,17 @@ How to build a launcher for a product that runs the sco-core host kit: from the 
 
 The reference launcher starts no game, injects nothing, uses no network, does not update itself and changes nothing outside its own folder. Not run in game. See [game capability status](game/status.md). The contract it follows is in the [launcher contract](launcher-contract.md).
 
-## 1. Download and verify the kit
+## 1. Get a kit
 
-Take the kit from the sco-core release page: `sco-sdk-core-<version>.zip` for the game-neutral kit, plus `sco-sdk-core-source-<version>.zip` if you build a host, or `sco-sdk-host-source-sc-<version>.zip` for the Star Citizen host. Download `SHA256SUMS` from the same release. The reference launcher is in SDK 2.4.1 and later.
+When developing against the Core source pin, use the [development model](development-model.md).
+From the selected clean Core checkout, build the core kit with
+`python3 sdk/package.py --development --profile core --out dist`. If you also
+need a standalone host kit, build `core-source` or `host-source-sc` the same way.
+Extract each kit into its own folder.
+
+For published inputs, choose the core archive from an actual sco-core release,
+plus a source archive if you build a host. Download `SHA256SUMS` from that release.
+The reference launcher first appeared in SDK 2.4.1 RC 1.
 
 Check every archive against `SHA256SUMS` before you unpack it:
 
@@ -17,7 +25,7 @@ sha256sum --check --ignore-missing SHA256SUMS
 
 ```powershell
 # Windows PowerShell: compare each value with its line in SHA256SUMS
-Get-FileHash .\sco-sdk-core-2.4.1.zip -Algorithm SHA256
+Get-FileHash .\sco-sdk-core-<version>.zip -Algorithm SHA256
 ```
 
 Unpack each archive into its own new, empty folder. The reference launcher is in `examples/launcher/` of the core kit (`sdk/examples/launcher/` in the repository). In this guide the **kit root** is the folder that holds `tools/` and `examples/`.

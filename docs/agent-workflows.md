@@ -10,7 +10,9 @@ against its `SHA256SUMS`. See the [release notes](../docs/releases/sdk-v2.5.0.md
 [SDK 2.4.1 notes](../docs/releases/sdk-v2.4.1.md) for the preceding line.
 <!-- /release-block:current-release -->
 
-Check each extracted kit's `COMPATIBILITY.json` and `VERSION` for its profile and versions.
+For development, use the selected Core checkout or a kit built from it; see the
+[development model](development-model.md). Check each extracted kit's
+`COMPATIBILITY.json` and `VERSION` for its source revision, profile and versions.
 
 ## The seven skills
 

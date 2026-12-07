@@ -1,7 +1,7 @@
 # Start your first plugin
 
-This page takes you from a published SDK archive to a checked, renamed C plugin
-and a Windows deployment. You do not need a sco-core checkout.
+This page takes you from a kit built from Core source or obtained from an
+actual release to a checked, renamed C plugin and Windows deployment.
 
 <!-- release-block:current-release-brief -->
 SDK **2.5.0** (candidate 1 designated for testing) uses Star Citizen game pack **0.8.1** (checked against Star Citizen
@@ -10,11 +10,10 @@ If published, the [`sdk-v2.5.0-rc.1` release page](https://github.com/scuba-sc/s
 The [release notes](../docs/releases/sdk-v2.5.0.md) list what changed.
 <!-- /release-block:current-release-brief -->
 
-Verify the archive against that release's `SHA256SUMS` (section 3). Older
-releases have their own notes in the [`docs/releases`](releases/) folder.
-What has and has not run in game is on the [game capability status](game/status.md) page.
-If that candidate is not published, use an already published kit with its own notes,
-or [build a development kit](development-model.md) from the selected Core checkout.
+For development, build from the selected Core checkout. For a published kit,
+verify the archive against that release's `SHA256SUMS` (section 3). See the
+[release list](https://github.com/scuba-sc/sco-core/releases) for published tags
+and [game capability status](game/status.md) for what ran in game.
 
 ## 1. Choose a language and archive
 
@@ -26,7 +25,7 @@ or [build a development kit](development-model.md) from the selected Core checko
 | Lua | `examples/greeter/` | Lua **5.4** for the standalone Lua checker; the product supplies its sandboxed runtime. [Lua guide](../sdk/docs/lua.md) |
 | Data pack | `examples/travel_pack/` or `examples/quantum_pack/` (game extension) | No compiler; copy and edit the manifest and content. [Data-pack guide](../sdk/docs/data-packs.md) |
 
-For C++, C#, Lua or data, download and verify the archive here, build the
+For C++, C#, Lua or data, obtain a kit here, build the
 checker (section 4), then follow that route's guide. Come back for deployment
 and diagnostics (sections 6 and 7).
 
@@ -37,9 +36,9 @@ optional `sco.widgets` panel (`--with-menu`) and optional service lookups
 refused for Lua. The [SDK README](../sdk/README.md#generate-a-plugin-folder)
 lists what each folder holds and how to check it.
 
-Choose a profile from the archives on the release page. This walkthrough uses
-the core archive. Use the combined archive if you need game services or the MCP
-catalogue.
+Use the `core` profile for this walkthrough, or `legacy` (the combined kit)
+if you need game services or MCP discovery. This table shows the prospective
+release archive names; development kits use the development SDK coordinate.
 
 <!-- release-block:archives -->
 | Archive | Choose it when |
@@ -54,17 +53,16 @@ catalogue.
 Unzipping does not check that a game overlay matches its core archive. If you
 do not need to manage the two separately, use the combined archive.
 
-To use the SDK with an AI agent through MCP, download the combined archive. The
-core archive has no catalogue, guides or server. Then follow
+To use the SDK with an AI agent through MCP, use the combined kit. The
+core kit has no catalogue, guides or server. Then follow
 [Set up the discovery server from the SDK kit](agent-integration.md#set-up-the-discovery-server-from-the-sdk-kit).
 
 ## 2. Install prerequisites
 
 - **All command-line steps below:** Python 3 (`python3`; on Windows the
-  launcher may be named `python`), CMake 3.20+, a C11 and C++20 toolchain (the
-  SDK build configures both) and the GitHub CLI (`gh`) for the download. Or
-  download the same two files in a browser. The archives hold headers and
-  sources, not prebuilt game DLLs.
+  launcher may be named `python`), CMake 3.20+ and a C11 and C++20 toolchain.
+  Published downloads can use GitHub CLI (`gh`) or a browser. The archives
+  hold headers and sources, not prebuilt game DLLs.
 - **macOS:** Xcode Command Line Tools (Apple clang) and CMake. The x64 and
   ARM64 binaries are for local checking only.
 - **Linux:** GCC 11+ or Clang 14+ with a C++20 standard library, and CMake. The
@@ -83,25 +81,28 @@ core archive has no catalogue, guides or server. Then follow
 
 ## 3. Download, verify, extract
 
-Use an empty working directory. Run the commands in a shell that supports these
-blocks (Git Bash works on Windows), or download and extract in a browser and
-use the Windows CMake recipe above. The commands in sections 3 to 5 were last
-run on 2026-11-11 on Windows x64 (Git Bash, Python 3, CMake, Visual Studio 2022)
-against the SDK 2.4.0 core archive. They are the same for the 2.4.1 core archive.
-Only the version in the archive name changes.
+**From source:** run `python3 sdk/package.py --development --profile core --out dist`
+in the clean Core checkout you selected. Extract the resulting archive into your
+working directory, and set `SDK_DIR` to the absolute path of the folder holding
+`template/` and `CMakeLists.txt`.
 
-The script compares the archive with the `SHA256SUMS` file from the same
-release, then extracts it.
-In a browser, download both files from the stable release page for the SDK version you chose.
+**From a published release:** use an empty working directory, choose a tag from
+the [release list](https://github.com/scuba-sc/sco-core/releases) and get the core
+archive and `SHA256SUMS` from the same release. The walkthrough was last run on
+2026-11-11 with the SDK 2.4.0 core archive on Windows x64. This verification block
+uses SDK 2.4.0 as an example; change `TAG` and `ARCHIVE` together for another release.
 
 <!-- release-block:download-core-verify -->
 ```sh
-env -u GITHUB_TOKEN -u GH_TOKEN gh release download sdk-v2.5.0-rc.1 -R scuba-sc/sco-core -p 'sco-sdk-core-2.5.0.zip' -p SHA256SUMS
-python3 - <<'PY'
+TAG=sdk-v2.4.0
+ARCHIVE=sco-sdk-core-2.4.0.zip
+env -u GITHUB_TOKEN -u GH_TOKEN gh release download "$TAG" -R scuba-sc/sco-core -p "$ARCHIVE" -p SHA256SUMS
+python3 - "$ARCHIVE" <<'PY'
 import hashlib
 from pathlib import Path
 import zipfile
-archive = Path("sco-sdk-core-2.5.0.zip")
+import sys
+archive = Path(sys.argv[1])
 entries = dict(line.split(None, 1)[::-1] for line in Path("SHA256SUMS").read_text().splitlines() if line.strip())
 if hashlib.sha256(archive.read_bytes()).hexdigest() != entries[archive.name]:
     raise SystemExit("SHA256 mismatch: stop; do not extract or build")
@@ -111,39 +112,38 @@ with zipfile.ZipFile(archive) as sdk:
     sdk.extractall(".")
 print(archive.name + ": SHA256 OK")
 PY
+SDK_DIR="$PWD/${ARCHIVE%.zip}"
 ```
 <!-- /release-block:download-core-verify -->
 
 Expected: the archive name followed by `: SHA256 OK`.
 
-In a browser, download both files from the release page linked at the top. The
-release-level `SHA256SUMS` covers the archive bytes. The file of the same name
+The release-level `SHA256SUMS` covers the archive bytes. The file of the same name
 inside the SDK covers the extracted files. A checksum downloaded next to an
 archive detects corruption; it does not authenticate who built the archive. The
 [release checklist](legal/release-checklist.md) describes how releases are
-verified. Extract archives only from the project's release page.
+verified. Extract only a verified release or a kit you built from trusted source.
 
 ## 4. Build the checker, copy and rename the template
 
-From the same working directory, build the SDK, install it to get
+With `SDK_DIR` set to the absolute path of the extracted kit, build and install
 `sco-plugin-check`, then copy and rename the template:
 
 <!-- release-block:build-core-kit -->
 ```sh
-SDK_DIR=sco-sdk-core-2.5.0.zip
-SDK_DIR=${SDK_DIR%.zip}   # the folder the archive extracted
 cmake -S "$SDK_DIR" -B sdk-build -DCMAKE_BUILD_TYPE=Release
 cmake --build sdk-build --config Release
 cmake --install sdk-build --config Release --prefix sdk-out
-python3 - <<'PY'
+python3 - "$SDK_DIR" <<'PY'
 from pathlib import Path
 import shutil
-shutil.copytree(Path('sco-sdk-core-2.5.0.zip').stem + '/template', 'first_plugin')
+import sys
+shutil.copytree(Path(sys.argv[1]) / 'template', 'first_plugin')
 for name in ('plugin.c', 'plugin.ini', 'CMakeLists.txt'):
     path = Path('first_plugin') / name
     path.write_text(path.read_text().replace('my_plugin', 'first_plugin'))
 PY
-cmake -S first_plugin -B first-plugin-build -DSCO_SDK="$PWD/$SDK_DIR" -DCMAKE_BUILD_TYPE=Release
+cmake -S first_plugin -B first-plugin-build -DSCO_SDK="$SDK_DIR" -DCMAKE_BUILD_TYPE=Release
 cmake --build first-plugin-build --config Release
 cmake --install first-plugin-build --config Release --prefix first-plugin-out
 ```
@@ -184,16 +184,12 @@ game.
 
 ## 6. Deploy on Windows
 
-Host startup and in-game behavior depend on the exact product build. sc-offline
-0.8.0 runs the process-retained composition ([game host](game/host.md)). With it,
-the game services start, native plugins load, and every loaded plugin stays
-mapped until the game process exits. On Stop the host closes admission and
-sends `game.exit` once. It unloads nothing, so a plugin you rebuild loads again
-only at the next game start. A player sees no refusal of native plugins. The
-strict composition, which refuses native plugin activation, is the SDK default
-and is not what sc-offline 0.8.0 uses. If you build sc-offline against an older
-Core, native startup is refused and no plugin loads; the log says so. Beyond
-startup runs, none of this has been run in a game session.
+Host startup and in-game behavior depend on the exact product build. Check its
+documentation and logs instead of inferring support from the SDK version. A
+[process-retained host](game/host.md) keeps native plugins mapped until the game
+exits, so you must restart to load a rebuilt plugin. A strict host can refuse
+native plugin activation. Neither compilation nor the checker proves that a
+plugin ran in the product.
 
 1. Use a plugin built and checked on **Windows x64**. If you worked on macOS or
    Linux, repeat sections 4 and 5 on Windows with your renamed template.
