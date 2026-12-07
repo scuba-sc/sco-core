@@ -76,7 +76,12 @@ struct Lease {
     std::mutex bindingLock;
     ShutdownOwnerSlot shutdownOwner;
 };
-Lease& LeaseState() { return sco::detail::Held<Lease, __LINE__>(); }
+// The reference is cached: after exit begins, a late call reads only this reference and the live
+// heap object, never the Held sentinel whose destructor may already have run.
+Lease& LeaseState() {
+    static Lease& state = sco::detail::Held<Lease, __LINE__>();
+    return state;
+}
 
 struct Registry {
     std::mutex lock;
