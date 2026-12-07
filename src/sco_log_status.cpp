@@ -27,9 +27,15 @@ void Log(const char* fmt, ...) {
     Emit(buf);
 }
 
-// The plugin table can still write status at exit; keep its lock with the status buffer.
+// The plugin table can still write status at exit; keep its lock with the status buffer. Standalone
+// sco_core consumers may also read status before this file's dynamic initialization, so the retained
+// lock is reached through a first-use accessor that caches its address: a late call never re-enters
+// the Held sentinel.
 namespace { struct StatusLockState { std::mutex lock; }; }
-static std::mutex& g_statusLock = sco::detail::Held<StatusLockState, __LINE__>().lock;
+static std::mutex& StatusLock() {
+    static std::mutex& lock = sco::detail::Held<StatusLockState, __LINE__>().lock;
+    return lock;
+}
 static char       g_status[256] = "";
 static bool       g_statusSet = false;
 
@@ -41,7 +47,7 @@ void Status(const char* fmt, ...) {
     vsnprintf(buf, sizeof(buf), fmt, ap);
     va_end(ap);
     {
-        std::lock_guard<std::mutex> hold(g_statusLock);
+        std::lock_guard<std::mutex> hold(StatusLock());
         snprintf(g_status, sizeof(g_status), "%s", buf);
         g_statusSet = true;
     }
@@ -52,7 +58,7 @@ bool GetStatus(char* out, size_t n) {
     detail::LegacyEntry entry(false);
     if (!entry) return false;
     if (!out || n == 0) return false;
-    std::lock_guard<std::mutex> hold(g_statusLock);
+    std::lock_guard<std::mutex> hold(StatusLock());
     snprintf(out, n, "%s", g_status);
     return g_statusSet;
 }

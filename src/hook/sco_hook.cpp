@@ -1,5 +1,6 @@
 // sco/hook.h: near caves, code writes, instruction lengths and the detour registry.
 #include "sco/hook.h"
+#include "../retained_static.h"
 #include <atomic>
 #include <cstring>
 #include <mutex>
@@ -32,11 +33,22 @@ namespace {
 struct Cave { uint8_t* base; uint8_t* used; uint8_t* end; };
 struct Detour { uint8_t* target; size_t stolen; uint8_t saved[kMaxStolen]; };
 
-std::mutex          g_lock;     // caves, detours and the near allocator
-std::vector<Cave>   g_caves;
-std::vector<Detour> g_detours;
 struct Slot { void** slot; void* saved; };
-std::vector<Slot>   g_slots;    // SwapSlot registry
+// Held (retained_static.h): under the process-retained composition a retained loader window can still
+// commit or roll back slot swaps, and other retained threads can query them, while the process runs
+// static destructors; this bookkeeping is never destroyed there. Otherwise it is destroyed at exit as
+// plain statics are. The holder type is local to this file.
+struct HookState {
+    std::mutex          lock;     // caves, detours and the near allocator
+    std::vector<Cave>   caves;
+    std::vector<Detour> detours;
+    std::vector<Slot>   slots;    // SwapSlot registry
+};
+HookState&          g_state = sco::detail::Held<HookState, __LINE__>();
+std::mutex&         g_lock = g_state.lock;
+std::vector<Cave>&  g_caves = g_state.caves;
+std::vector<Detour>& g_detours = g_state.detours;
+std::vector<Slot>&  g_slots = g_state.slots;
 NearAllocator       g_nearAllocator = nullptr;   // SetNearAllocatorForTesting; nullptr = CarveNear
 thread_local uint32_t g_osError = 0;
 

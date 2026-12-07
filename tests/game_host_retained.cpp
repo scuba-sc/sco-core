@@ -631,6 +631,8 @@ static void RunExitReader(const char* name, Probe probe) {
 static const sco_widgets_view_v1* g_exitView = nullptr;
 static sco_view_client* g_exitViewClient = nullptr;
 static void DrawExitProbe(void*, void*) {}
+static void ExitSlotTarget(void*, void*) {}
+static void* g_exitSlot = reinterpret_cast<void*>(&DrawExitProbe);   // a swapped slot keeps the hook registry live
 static int ExitSubsystemReaders(const std::filesystem::path& root) {
     auto o = Retained();
     o.platform.dataRoot = root;
@@ -680,6 +682,8 @@ static int ExitSubsystemReaders(const std::filesystem::path& root) {
     const sco_surface_desc surface{sizeof(sco_surface_desc), SCO_SURFACE_HUD_2D, &pose};
     uint32_t surfaceId = 0;
     CHECK(surfaces->register_surface(gSelf, &surface, &surfaceId) == SCO_OK);
+    void* original = nullptr;
+    CHECK(sco::hook::SwapSlot(&g_exitSlot, reinterpret_cast<void*>(&ExitSlotTarget), &original) == sco::hook::Error::None);
     if (failures) return 1;
 
     RunExitReader("storage", [storage, key] {
@@ -712,7 +716,8 @@ static int ExitSubsystemReaders(const std::filesystem::path& root) {
         gApi->status(gSelf, "exit probe"); // stores status and writes its log line
         return sco::GetStatus(message, sizeof(message)) && std::strcmp(message, "synthetic: exit probe") == 0;
     });
-    while (g_subsystemReaders.load(std::memory_order_acquire) < 6) std::this_thread::yield();
+    RunExitReader("hook slots", [] { return sco::hook::IsSlotSwapped(&g_exitSlot); });
+    while (g_subsystemReaders.load(std::memory_order_acquire) < 7) std::this_thread::yield();
     return 0; // deliberately no Stop or join: every reader stays in its public entry points
 }
 
