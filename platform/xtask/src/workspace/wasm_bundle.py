@@ -157,7 +157,7 @@ def check_unsafe_store(sco, home, env, windows, status):
         mode = home.stat().st_mode & 0o777
         home.chmod(mode | 0o020)
     try:
-        run(sco, "wasm", "status", "--json", env=env, fail="not writable by others")
+        run(sco, "wasm", "status", "--json", env=env, fail="writable by other")
     finally:
         if windows:
             run("icacls.exe", home, "/remove:g", "*S-1-1-0")
