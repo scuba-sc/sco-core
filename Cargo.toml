@@ -41,3 +41,12 @@ inherits = "release"
 opt-level = 1
 lto = "off"
 strip = "symbols"
+
+# On MSVC the Cranelift library still dominates the native code generation
+# tail at O1. Avoid optimizing this compiler crate; the generated guest code
+# and the rest of the runtime retain their existing optimization settings.
+[profile.wasm-host-msvc]
+inherits = "wasm-host"
+
+[profile.wasm-host-msvc.package.cranelift-codegen]
+opt-level = 0

@@ -228,7 +228,8 @@ def run(root, target, profile_only):
     checked(CARGO, "fetch", "--locked", "--target", target, env=tools)
     env["CARGO_NET_OFFLINE"] = tools["CARGO_NET_OFFLINE"] = "true"
     print("Building untimed controller tools", flush=True)
-    profile = "release" if profile_only else "wasm-host"
+    host_profile = "wasm-host-msvc" if suffix else "wasm-host"
+    profile = "release" if profile_only else host_profile
     features = () if profile_only else ("--features", "wasm-qualification")
     checked(CARGO, "build", "--locked", "--offline", "--profile", profile, "-p", "xtask", *features, env=tools)
     tools_target = Path(tools["CARGO_TARGET_DIR"])

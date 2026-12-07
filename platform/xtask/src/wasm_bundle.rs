@@ -121,7 +121,12 @@ fn build(
     let mut child = cargo
         .args([
             "--locked",
-            "--profile=wasm-host",
+            "--profile",
+            if target == TARGETS[0] {
+                "wasm-host-msvc"
+            } else {
+                "wasm-host"
+            },
             "--target",
             target,
             "-p",
