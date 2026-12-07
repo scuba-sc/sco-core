@@ -35,9 +35,13 @@ None of these registry dependencies are in the normal ABI, contracts, SDK, or ke
 The optional `sco-plugin-wasm` component feature uses Wasmtime and Cranelift for its
 experimental route. The native host does not select or link this feature.
 
-On 2026-12-06 the owner authorized these additional licence expressions for the locked
-experimental development and CI route in #358, under ADR-017, ADR-026 and the repository
-IP policy. The authorization does not apply to distribution or unrelated dependencies.
+On 2026-12-06 the maintainer authorized the following additional licence expressions for
+the experimental Wasm plugin route in #358, under ADR-017, ADR-026 and the repository IP
+policy. The authorization includes redistribution of the route, not only development and
+CI. Any distributed artifact must carry the applicable licence texts and copyright notices
+for the dependencies it ships. This decision does not apply to unrelated dependencies or
+approve a particular release artifact. The SDK does not package this host, and the Wasm
+qualification job uploads only its JSON receipt.
 
 | Expression | Locked dependency requiring it |
 |---|---|
@@ -49,7 +53,7 @@ Regenerate the root table with `cargo xtask inventory` and the guest table with
 `cargo xtask inventory --guest`. `cargo xtask inventory --check` compares both to the locked
 graphs. `cargo deny check` evaluates the root graph; the Wasm qualification separately applies
 the same advisory, licence, source and ban policy to the locked `wasm32-wasip2` guest graph.
-Neither gate is redistribution clearance or approval of the contribution rights.
+Neither gate substitutes for a release decision or the notices in a distributed artifact.
 
 <!-- platform-cargo-inventory:begin -->
 | Crate | Version | Registry source | SHA-256 | Declared SPDX expression |
