@@ -5,11 +5,13 @@
 #include "sco/runtime.h"
 #include "sco/caps.h"
 #include "sco/signature_registry.h"
+#include "sco/host.h"
 #include "sco/log.h"
 #include "../src/api/internal.h"
 #include "../src/api/managed_service_gate.h"
 #include "../src/app/process_retained.h"
 #include "../src/owned_shutdown_access.h"
+#include "../src/retained_static.h"
 #include "sc_private_session.h"
 #include "sco_diagnostics_publisher.h"
 #include "sco/hook.h"
@@ -522,6 +524,31 @@ static int ExitOwnerWorker() {
     return 0; // no Stop, no drain; the local owner reference ends here, the host's copy does not
 }
 
+// The retained runtime's threads (the diagnostics worker, a hosted session's network thread) and plugin
+// threads can still be inside the API registries when the process exits: exit() on Linux and macOS runs
+// static destructors without stopping other threads. These readers stay in the service and owner
+// registries through exit. Under AddressSanitizer, a read of registry storage that static destruction
+// has already released fails the run. CI repeats the exit modes (see cmake.yml).
+static std::atomic<int> g_registryReaders{0};
+static void ReadRegistries() {
+    g_registryReaders.fetch_add(1, std::memory_order_release);
+    for (;;) {
+        (void)sco::host::HostOwner();                                     // the managed-owner deny list
+        (void)sco::ServiceExists("sco.exit_probe");                       // lease, binding lock, service list
+        const void* table = nullptr;
+        (void)sco::QueryService("sco.exit_probe", 0x00010000u, &table);  // withdrawal and hand-out lists
+        (void)sco::detail::Released(&g_registryReaders);                  // the owner registry
+    }
+}
+static int ExitRegistryReaders() {
+    CHECK(Up(Retained()));
+    CHECK(sco::detail::ProcessRetainedForever().load(std::memory_order_acquire));
+    constexpr int kReaders = 4;
+    for (int i = 0; i < kReaders; ++i) std::thread(ReadRegistries).detach();
+    while (g_registryReaders.load(std::memory_order_acquire) < kReaders) std::this_thread::yield();
+    return 0; // no Stop: the readers are still inside the registries while static destructors run
+}
+
 static int ClosureRuntimeInspection() {
     auto admission = std::make_shared<std::atomic<sco::diagnostics::OfflineAdmission>>(sco::diagnostics::OfflineAdmission::Authorized);
     const auto dir = std::filesystem::temp_directory_path() / "sco-retained-closure";
@@ -765,6 +792,7 @@ int main(int argc, char** argv) {
     else if (mode == "closure_runtime_inspection") rc = ClosureRuntimeInspection();
     else if (mode == "exit_running") rc = ExitRunning();
     else if (mode == "exit_owner_worker") rc = ExitOwnerWorker();
+    else if (mode == "exit_registry_readers") rc = ExitRegistryReaders();
     else if (mode == "app_entry_refusals") rc = AppEntryRefusals();
     else if (mode == "quit_in_tick") rc = QuitRefused(true);
     else if (mode == "quit_off_thread") rc = QuitRefused(false);

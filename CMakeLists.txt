@@ -2171,7 +2171,7 @@ if(SCO_BUILD_TESTS)
   foreach(_mode admission barrier_null barrier_false barrier_throw lifecycle quit admission_loss exclusive exclusive_strict_first managed_pin_live owner_reads request_stop request_stop_callout quit_required services_start services_barrier_false
           services_entry_refusals closure_private_session closure_runtime_inspection app_entry_refusals app_entry_owned
           pak_barrier_false pak_barrier_true quit_in_tick quit_off_thread detailed_retained_refused retry_after_refusal
-          exit_running exit_owner_worker)
+          exit_running exit_owner_worker exit_registry_readers)
     add_test(NAME game_host_retained_${_mode} COMMAND test_game_host_retained ${_mode})
     set_tests_properties(game_host_retained_${_mode} PROPERTIES TIMEOUT 30)
   endforeach()
