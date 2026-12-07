@@ -10,6 +10,7 @@ description = "Provider-free SCO host lifecycle orchestration"
 
 [features]
 native = ["dep:sco-plugin-native"]
+wasm = ["native", "dep:sco-plugin-wasm"]
 
 [dependencies]
 sco-abi.workspace = true
@@ -18,4 +19,5 @@ sco-provider-api.workspace = true
 sco-kernel.workspace = true
 sco-package.workspace = true
 sco-plugin-native = { workspace = true, optional = true }
+sco-plugin-wasm = { workspace = true, optional = true, features = ["component"] }
 serde.workspace = true

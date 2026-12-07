@@ -47,15 +47,13 @@ publication of a release.
 | `Zlib` | `foldhash` in the experimental engine and independent guest |
 
 No SDK package profile or release workflow ships the Wasm host. The stock host does not
-link it, the Rust workspace is non-publishable, and the experimental CI artifact is only
-the qualification JSON. No current artifact needs these notices staged.
-
-Any future package that includes the Wasm host must include the applicable licence and
-copyright notices. Use the exact release features, target and lock to inventory what
-actually ships, including the standalone guest if it is included. The copies below cover
-the newly approved expressions; collect the rest of the actual package's dependency
-notices from the corresponding locked crates. The repository's [licence texts](../../LICENSES/)
-include the Apache terms, the LLVM exception, BSD-3-Clause and Zlib.
+link it. `cargo xtask wasm-bundle` builds the separate opt-in draft host for an exact target and
+ABI and stages the committed `Cargo.lock` and `THIRD-PARTY-NOTICES.txt`. It reconciles the
+build's compiler-artifact package IDs with locked Cargo metadata, includes each package's
+licence and copyright notices, and stops if any package lacks attribution or readable notices.
+The delivery check retains receipts only, not downloadable binaries. No guest is shipped
+inside the bundle. The repository's [licence texts](../../LICENSES/) include the Apache terms,
+the LLVM exception, BSD-3-Clause and Zlib.
 
 | Locked crate | Upstream notice files retained |
 |---|---|

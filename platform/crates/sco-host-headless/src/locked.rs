@@ -4,9 +4,7 @@ mod synthetic;
 
 use sco_contracts::{Contract, INVENTORY, KV};
 use sco_package::{HostDescription, Kind, Lock, Manifest, Profile, Store, TargetReceipt};
-use sco_runtime::{
-    RunOptions, SelectedBuiltin, ABI_MAJOR, ABI_MINOR, NATIVE_TARGET, PLATFORM_VERSION,
-};
+use sco_runtime::{RunOptions, SelectedBuiltin, ABI_MAJOR, ABI_MINOR, PLATFORM_VERSION};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -14,12 +12,18 @@ use crate::{Result, HOST};
 
 // Contracts describe ABI semantics; registering a contract does not select a provider.
 pub(crate) const CONTRACTS: &[&Contract] = &[&KV, &INVENTORY];
+pub(crate) const TARGET: &str = if cfg!(windows) {
+    "windows-x86_64"
+} else {
+    "linux-x86_64"
+};
 
 pub(crate) fn describe() -> Result<HostDescription> {
-    if !cfg!(all(windows, target_arch = "x86_64")) {
-        return Err(format!(
-            "{HOST} has no target receipt outside {NATIVE_TARGET}"
-        ));
+    if !cfg!(all(
+        any(windows, target_os = "linux"),
+        target_arch = "x86_64"
+    )) {
+        return Err(format!("{HOST} has no target receipt for this platform"));
     }
     let executable = std::env::current_exe().map_err(|e| format!("locating {HOST}: {e}"))?;
     Ok(HostDescription {
@@ -29,9 +33,16 @@ pub(crate) fn describe() -> Result<HostDescription> {
             runtime: PLATFORM_VERSION.into(),
             sdk: PLATFORM_VERSION.into(),
             abi: Some(format!("{ABI_MAJOR}.{ABI_MINOR}")),
-            target: NATIVE_TARGET.into(),
+            target: TARGET.into(),
             game_build: None,
-            kinds: vec![Kind::Native, Kind::Provider],
+            kinds: [
+                cfg!(windows).then_some(Kind::Native),
+                Some(Kind::Provider),
+                cfg!(feature = "wasm").then_some(Kind::Wasm),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
             protocols: BTreeMap::new(),
         },
         #[cfg(feature = "synthetic")]
@@ -47,6 +58,14 @@ pub(crate) fn replay(
     store: &Store,
 ) -> Result<(Lock, BTreeMap<String, String>)> {
     let lock = Lock::read(path).map_err(|e| e.to_string())?;
+    #[cfg(not(feature = "wasm"))]
+    if lock
+        .packages
+        .iter()
+        .any(|package| package.kind == Kind::Wasm)
+    {
+        return Err(sco_package::wasm_bundle::ENABLE_HINT.into());
+    }
     let description = describe()?;
     let objects = lock
         .replay(manifest, &description.target, store, &description.builtins)

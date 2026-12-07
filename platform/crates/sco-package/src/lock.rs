@@ -159,7 +159,7 @@ impl TargetReceipt {
         if !inventory::digest_ok(&self.host_sha256) {
             return Err(fail("host_sha256"));
         }
-        if self.target != "windows-x86_64" {
+        if !matches!(self.target.as_str(), "windows-x86_64" | "linux-x86_64") {
             return Err(fail("target"));
         }
         if version::exact_package(&self.runtime).is_none() {

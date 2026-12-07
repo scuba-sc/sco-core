@@ -9,6 +9,7 @@ mod manifest;
 mod resolve;
 mod store;
 mod version;
+pub mod wasm_bundle;
 
 use std::{error::Error, fmt, io, path::Path};
 
@@ -24,6 +25,10 @@ pub use manifest::{
 };
 pub use store::{Installed, Store};
 pub use version::{interface_matches, interface_version, package_matches, platform_matches};
+
+pub fn sha256_bytes(bytes: &[u8]) -> String {
+    inventory::hash(bytes)
+}
 
 const INVALID_MANIFEST: &str = "PKG-001";
 const MISSING_OBJECT: &str = "PKG-015";

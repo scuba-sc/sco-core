@@ -16,6 +16,8 @@ pub(crate) enum Source {
     Builtin(SelectedBuiltin),
     #[cfg(feature = "native")]
     Native(Box<Candidate>),
+    #[cfg(feature = "wasm")]
+    Wasm(Box<sco_package::Installed>),
 }
 
 impl Source {
@@ -24,6 +26,8 @@ impl Source {
             Self::Builtin(node) => node.version,
             #[cfg(feature = "native")]
             Self::Native(node) => &node.manifest().plugin.version,
+            #[cfg(feature = "wasm")]
+            Self::Wasm(node) => &node.manifest.plugin.version,
         }
     }
 
@@ -32,6 +36,8 @@ impl Source {
             Self::Builtin(_) => None,
             #[cfg(feature = "native")]
             Self::Native(node) => Some(node.manifest()),
+            #[cfg(feature = "wasm")]
+            Self::Wasm(node) => Some(&node.manifest),
         }
     }
 }
@@ -115,10 +121,32 @@ pub(crate) fn prepare<'a>(
                 "selected coordinate {id}/{digest} disagrees with its installed object"
             ));
         }
-        if nodes
-            .insert(id.clone(), Source::Native(Box::new(node)))
-            .is_some()
-        {
+        let source = if node.manifest().plugin.kind == Kind::Wasm {
+            #[cfg(not(feature = "wasm"))]
+            return Err(format!("{id}: {}", sco_package::wasm_bundle::ENABLE_HINT));
+            #[cfg(feature = "wasm")]
+            {
+                let object = node.into_installed();
+                let platform = &object.manifest.platform;
+                if object.pin.is_none()
+                    || !matches!(platform.target.as_str(), "any") && platform.target != target
+                    || platform.game_builds.is_some()
+                    || !platform_matches(&platform.sdk, PLATFORM)
+                    || platform
+                        .runtime
+                        .as_deref()
+                        .is_some_and(|r| !platform_matches(r, PLATFORM))
+                {
+                    return Err(format!(
+                        "{id}: Wasm component requires a compatible verified distribution archive"
+                    ));
+                }
+                Source::Wasm(Box::new(object))
+            }
+        } else {
+            Source::Native(Box::new(node))
+        };
+        if nodes.insert(id.clone(), source).is_some() {
             return Err(format!("a package cannot replace host provider {id}"));
         }
     }
@@ -166,7 +194,7 @@ pub(crate) fn prepare<'a>(
     for (consumer, denied) in &options.denied_capabilities {
         let Some(manifest) = nodes.get(consumer).and_then(Source::manifest) else {
             return Err(format!(
-                "capability denial names unselected native consumer {consumer}"
+                "capability denial names unselected extension consumer {consumer}"
             ));
         };
         if denied
@@ -220,6 +248,8 @@ pub(crate) fn prepare<'a>(
                 }
                 version.ok_or_else(|| format!("package {provider} does not offer {key}"))?
             }
+            #[cfg(feature = "wasm")]
+            Source::Wasm(_) => return Err(format!("package {provider} does not offer {key}")),
         };
         if node.manifest().is_some()
             && !contracts.iter().any(|contract| {
@@ -312,6 +342,11 @@ fn replayed_order<'a>(
                     #[cfg(feature = "native")]
                     (Source::Native(_), Origin::Archive) => {
                         package.sha256.as_ref() == objects.get(&package.id)
+                    }
+                    #[cfg(feature = "wasm")]
+                    (Source::Wasm(_), Origin::Archive) => {
+                        package.kind == Kind::Wasm
+                            && package.sha256.as_ref() == objects.get(&package.id)
                     }
                     _ => false,
                 }

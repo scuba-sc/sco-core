@@ -7,7 +7,11 @@ use sco_abi::{REPORT_ERROR, REPORT_WARN};
 use sco_contracts::{
     runtime_event, Contract, Handle, ResultCode, CAPABILITY_MISSING, EXTENSION_FAILED, OK,
 };
+#[cfg(feature = "native")]
+use sco_contracts::{PERMISSION_DENIED, VERSION_INCOMPATIBLE};
 use sco_kernel::{CallbackOutcome, Kernel};
+#[cfg(feature = "native")]
+use sco_package::interface_matches;
 use sco_package::{Manifest, Store};
 #[cfg(feature = "native")]
 use sco_plugin_native::{Candidate, NativeLibrary};
@@ -19,6 +23,11 @@ use std::mem::ManuallyDrop;
 
 #[cfg(feature = "native")]
 mod native;
+#[cfg(feature = "wasm")]
+mod wasm;
+
+#[cfg(feature = "native")]
+type Issue = (ResultCode, String);
 
 type Step<T = ()> = Result<T, String>;
 
@@ -30,6 +39,11 @@ enum Backing {
         state: *mut c_void,
         candidate: Box<Candidate>,
     },
+    #[cfg(feature = "wasm")]
+    Wasm {
+        object: Box<sco_package::Installed>,
+        guest: Option<ManuallyDrop<Box<sco_plugin_wasm::WasmPlugin>>>,
+    },
 }
 
 impl Backing {
@@ -38,6 +52,8 @@ impl Backing {
             Self::Builtin(_) => None,
             #[cfg(feature = "native")]
             Self::Native { candidate, .. } => Some(candidate.manifest()),
+            #[cfg(feature = "wasm")]
+            Self::Wasm { object, .. } => Some(&object.manifest),
         }
     }
 }
@@ -78,6 +94,8 @@ pub(crate) unsafe fn execute(
             Source::Builtin(builtin) => std::mem::take(&mut builtin.configuration),
             #[cfg(feature = "native")]
             Source::Native(_) => BTreeMap::new(),
+            #[cfg(feature = "wasm")]
+            Source::Wasm(_) => unreachable!("a component is not a provider in this world"),
         };
         report.providers.push(ProviderReport {
             id: binding.provider.clone(),
@@ -95,6 +113,8 @@ pub(crate) unsafe fn execute(
         instances: Vec::new(),
         report,
     };
+    #[cfg(feature = "wasm")]
+    let mut engine = None;
     let result = (|| -> Step {
         turn(&kernel, || {
             for contract in contracts {
@@ -114,6 +134,8 @@ pub(crate) unsafe fn execute(
                     Source::Native(candidate) => unsafe {
                         session.start_native(id, candidate, store, options)?;
                     },
+                    #[cfg(feature = "wasm")]
+                    Source::Wasm(object) => session.start_wasm(id, object, options, &mut engine)?,
                 }
                 session.reconcile_faults()
             })?;
@@ -208,6 +230,73 @@ fn describe(stage: &str, outcome: &CallbackOutcome) -> String {
 }
 
 impl Session {
+    // Both loaders admit requested interfaces against the exact live publication and grant.
+    #[cfg(feature = "native")]
+    fn binding(
+        &self,
+        options: &RunOptions,
+        m: &Manifest,
+        id: &str,
+        range: &str,
+    ) -> Result<(), Issue> {
+        let Some(selected) = self.bindings.get(id) else {
+            return Err((
+                CAPABILITY_MISSING,
+                format!("{id} {range}: no selected provider"),
+            ));
+        };
+        if !interface_matches(range, selected.major, selected.minor) {
+            return Err((
+                VERSION_INCOMPATIBLE,
+                format!(
+                    "{id} {range}: selected {} {}.{}",
+                    selected.provider, selected.major, selected.minor
+                ),
+            ));
+        }
+        self.kernel
+            .check_binding(id, selected.major, selected.minor)
+            .map_err(|code| {
+                (
+                    code,
+                    format!(
+                        "{id} {range}: live binding unavailable; selected {} {}.{}",
+                        selected.provider, selected.major, selected.minor
+                    ),
+                )
+            })?;
+        if !m.permissions.capabilities.iter().any(|cap| cap == id)
+            || options
+                .denied_capabilities
+                .get(&m.plugin.id)
+                .is_some_and(|denied| denied.contains(id))
+        {
+            return Err((
+                PERMISSION_DENIED,
+                format!(
+                    "{id} {range}: available from {}, permission denied for {}",
+                    selected.provider, m.plugin.id
+                ),
+            ));
+        }
+        Ok(())
+    }
+
+    #[cfg(feature = "native")]
+    fn required(&self, options: &RunOptions, m: &Manifest) -> Result<(), Issue> {
+        for (id, range) in &m.requires {
+            self.binding(options, m, id, range)?;
+        }
+        for id in m.dependencies.keys() {
+            if self.live_index(id).is_none() {
+                return Err((
+                    CAPABILITY_MISSING,
+                    format!("required extension {id} is not active"),
+                ));
+            }
+        }
+        Ok(())
+    }
     fn live_index(&self, id: &str) -> Option<usize> {
         self.instances
             .iter()
@@ -441,6 +530,8 @@ impl Session {
                 }
                 self.report.extensions[row.expect("native extension row")].unloaded = true;
             }
+            #[cfg(feature = "wasm")]
+            Backing::Wasm { guest, .. } => drop(guest.map(ManuallyDrop::into_inner)),
         }
         self.snapshot_usage(i);
         let faulted = self.kernel.fault_for(owner).is_some();

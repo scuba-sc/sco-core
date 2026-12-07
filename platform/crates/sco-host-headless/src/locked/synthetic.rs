@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 
 use sco_contracts::{Contract, INVENTORY, KV};
 use sco_package::{Lock, Manifest, Origin, Profile};
-use sco_runtime::{SelectedBuiltin, NATIVE_TARGET};
+use sco_runtime::SelectedBuiltin;
 
 use crate::Result;
 
@@ -39,7 +39,7 @@ impl Builtin {
         Manifest::builtin_provider(
             self.id(),
             BUILTIN_VERSION,
-            NATIVE_TARGET,
+            super::TARGET,
             BTreeMap::from([(
                 contract.id.into(),
                 vec![format!("{}.{}", contract.major, contract.minor)],

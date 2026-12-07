@@ -698,6 +698,8 @@ dependencies = [
 name = "sco-cli"
 version = "3.0.0"
 dependencies = [
+ "sco-abi",
+ "sco-package",
  "sco-project",
  "serde_json",
 ]
@@ -807,6 +809,7 @@ dependencies = [
  "sco-kernel",
  "sco-package",
  "sco-plugin-native",
+ "sco-plugin-wasm",
  "sco-provider-api",
  "serde",
 ]

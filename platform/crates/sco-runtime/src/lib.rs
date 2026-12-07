@@ -24,7 +24,11 @@ use std::sync::Mutex;
 use std::sync::TryLockError;
 
 #[cfg(feature = "native")]
-const LAB_TARGET: &str = NATIVE_TARGET;
+const LAB_TARGET: &str = if cfg!(target_os = "linux") {
+    "linux-x86_64"
+} else {
+    NATIVE_TARGET
+};
 #[cfg(not(feature = "native"))]
 const LAB_TARGET: &str = "any";
 
