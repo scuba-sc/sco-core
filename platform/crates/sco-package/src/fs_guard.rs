@@ -216,7 +216,7 @@ pub(crate) fn stream_check(
 }
 
 #[cfg(windows)]
-pub(crate) use win::rename_new;
+pub(crate) use win::{rename_new, wide};
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(crate) fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
@@ -270,7 +270,7 @@ mod win {
     };
 
     // Use verbatim absolute paths for Win32 APIs even when store root + portable member > MAX_PATH.
-    fn wide(path: &Path) -> io::Result<Vec<u16>> {
+    pub(crate) fn wide(path: &Path) -> io::Result<Vec<u16>> {
         let (prefix, skip) = match path.components().next() {
             Some(Component::Prefix(p)) => match p.kind() {
                 Prefix::Disk(_) => (r"\\?\", 0),

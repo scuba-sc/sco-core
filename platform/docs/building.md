@@ -51,19 +51,33 @@ Wasmtime and adapter versions, source commit, lock digest, and each payload path
 SHA-256. The producer resolves notices from the locked crates used to build the selected host.
 Qualification cross-checks the notices against the shipped lock and the selected Cargo graph.
 
-The trusted SDK build embeds `sco-wasm-index.json` via `SCO_WASM_BUNDLE_INDEX` (an absolute
-build-time path). Without this pin the CLI cannot install a bundle. The producer may pass
-`--source HTTPS_URL` for consent-gated downloads; a pin without a URL supports offline import only.
-An installed bundle is kept per user under `sco/wasm/<bundle-sha256>` in Windows `LOCALAPPDATA`
-or Linux `XDG_DATA_HOME` (default `$HOME/.local/share`). There is no system install or PATH change.
+The trusted SDK build embeds the schema-2 `sco-wasm-index.json` via `SCO_WASM_BUNDLE_INDEX`
+(an absolute build-time path). The index pins both the bundle SHA-256 and the contained host
+executable SHA-256. Without this pin the CLI cannot install a bundle. The producer may pass
+`--source HTTPS_URL` for consent-gated downloads; a pin without a URL supports only offline import.
+Downloads use the system TLS roots by default. If `CURL_CA_BUNDLE` is set, only that transfer
+uses its CA file; the embedded bundle digest still governs installation. No certificate store
+is changed.
+The marked per-user store is `sco/wasm/bundles-v1` in Windows `LOCALAPPDATA` or Linux
+`XDG_DATA_HOME` (default `$HOME/.local/share`). `SCO_WASM_HOME` overrides the parent of
+`bundles-v1`; the installed bundle lives in that namespace's `<bundle-sha256>` directory.
+The SDK does not adopt an unmarked store or one writable by other accounts. There is no
+system install or PATH change.
 
 Before starting a profile with a Wasm component, the launcher calls `sco wasm status --json`.
 If the status is `available`, it displays the size, source and digest, then calls
 `sco wasm enable --yes` only after consent. A user-selected offline file uses
-`sco wasm import <bundle-file>` instead. Check `installed` again and use the returned `host`
-path; the returned `manifest` and `sha256` identify the verified install. `sco run` performs
-the same preflight itself for a locked Wasm profile. `sco wasm remove` deactivates that install.
-None of this starts the game, selects a support tier, or approves a release.
+`sco wasm import <bundle-file>` instead. The returned `host` and `manifest` paths are
+informational. Launch with `sco run --profile ... --install-root ... --lock ... --report ...`
+so the SDK chooses the host named by the lock's host digest and keeps the verified executable
+bound through process creation. Stock locks never need a Wasm store or network; a bundle lock
+can select an empty profile. `sco wasm remove` deactivates the verified install.
+
+On Windows the SDK checks owner SID and write permissions and holds handles that deny executable
+replacement or namespace renames through spawn. On Linux it checks ownership and modes and
+executes through the verified file descriptor via `/proc/self/fd`. The SDK, operating-system
+administrators, and code running as the same user are trusted. No game start, support-tier
+selection, or release is authorized by this draft.
 
 ## Independent build inputs
 
