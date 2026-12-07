@@ -113,14 +113,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: windows-2025
+          - os: windows-latest
             target: x86_64-pc-windows-msvc
-          - os: ubuntu-24.04
+          - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - name: Verify the package refusal matrix and stock profile replay
+        shell: bash
+        run: |
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/sco-wasm-envelope-tests"
+          cargo test --locked -p sco-package --lib wasm_bundle::tests::bundle_transport_and_activation_bind_every_file -- --exact
+          cargo test --locked -p sco-host-headless --bin sco-host tests::a_strict_failure_never_runs_the_lab_selection -- --exact
       - name: Rebuild and verify opt-in delivery
         shell: bash
         run: python -B platform/xtask/src/workspace/wasm_bundle.py "$RUNNER_TEMP/sco-wasm-delivery" "${{ matrix.target }}"

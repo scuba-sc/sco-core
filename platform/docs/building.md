@@ -24,6 +24,47 @@ reported for review. These checks validate dependency policy, not permission to 
 The [third-party inventory](../../docs/legal/third-party-inventory.md#platform-3-cargo-workspace)
 records the Wasmtime redistribution approval and the notices a package must ship.
 
+## Wasm host by opt-in
+
+The owner decision of 2026-12-06:
+
+> Use the existing pinned Wasmtime adapter for that path; the point is portable third-party
+> plugins behind the host's capability boundary, not replacing native plugins or making Wasmtime
+> a default dependency. On first enable, offer a verified prebuilt bundle for the exact
+> platform/host ABI before the game starts; reuse it after install and support verified offline
+> import. Include the locked dependencies and notices, no player-side Cargo or system-wide install.
+> Qualify with a useful plugin end to end and measure the opt-in cost before promoting support.
+> The existing redistribution approval stands; it is not release approval.
+
+The stock `sco-host` runs its native profile without the optional host, Wasmtime, or a download.
+For this draft, produce a separate bundle from a clean commit:
+
+```sh
+cargo xtask wasm-bundle --target x86_64-pc-windows-msvc --out NEW_DIRECTORY
+# Or use x86_64-unknown-linux-gnu on Linux.
+```
+
+`sco-wasm.bundle` contains `manifest.json`, the committed `Cargo.lock`, the generated
+`THIRD-PARTY-NOTICES.txt`, and `sco-host.exe` on Windows or `sco-host` on Linux.
+The manifest records its schema, bundle version, exact target triple and host ABI major.minor,
+Wasmtime and adapter versions, source commit, lock digest, and each payload path, byte count and
+SHA-256. The producer resolves notices from the locked crates used to build the selected host.
+Qualification cross-checks the notices against the shipped lock and the selected Cargo graph.
+
+The trusted SDK build embeds `sco-wasm-index.json` via `SCO_WASM_BUNDLE_INDEX` (an absolute
+build-time path). Without this pin the CLI cannot install a bundle. The producer may pass
+`--source HTTPS_URL` for consent-gated downloads; a pin without a URL supports offline import only.
+An installed bundle is kept per user under `sco/wasm/<bundle-sha256>` in Windows `LOCALAPPDATA`
+or Linux `XDG_DATA_HOME` (default `$HOME/.local/share`). There is no system install or PATH change.
+
+Before starting a profile with a Wasm component, the launcher calls `sco wasm status --json`.
+If the status is `available`, it displays the size, source and digest, then calls
+`sco wasm enable --yes` only after consent. A user-selected offline file uses
+`sco wasm import <bundle-file>` instead. Check `installed` again and use the returned `host`
+path; the returned `manifest` and `sha256` identify the verified install. `sco run` performs
+the same preflight itself for a locked Wasm profile. `sco wasm remove` deactivates that install.
+None of this starts the game, selects a support tier, or approves a release.
+
 ## Independent build inputs
 
 | Producer | Manifest | Lock owner |

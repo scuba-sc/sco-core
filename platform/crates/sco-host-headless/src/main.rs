@@ -340,7 +340,7 @@ mod tests {
         let run = |flag| execute(&mut input(&[flag], &path).unwrap(), &manifest);
         let strict = run("--lock").unwrap_err();
         let lab = run("--lab-selection").unwrap();
-        #[cfg(all(windows, target_arch = "x86_64"))]
+        #[cfg(all(any(windows, target_os = "linux"), target_arch = "x86_64"))]
         {
             let host = locked::describe().unwrap();
             #[cfg(not(feature = "synthetic"))]
