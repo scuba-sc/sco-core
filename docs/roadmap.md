@@ -125,12 +125,14 @@ Open acceptance and implementation work:
    The reference launcher is Rust; the current in-game host and menu are C++.
    Platform 3.0 will qualify portable third-party Wasm plugins behind the host's
    capability boundary with the pinned Wasmtime adapter. Native plugins stay
-   supported; Wasmtime is not a default dependency. On first explicit enable, the launcher
-   will offer a verified prebuilt bundle for the exact platform and host ABI
-   before game startup, then reuse it. The same bundle can be verified and imported
-   offline, without player-side Cargo or a system-wide install. Support will not
-   be promoted until a useful plugin works end to end and the opt-in cost has been
-   measured. This is draft work, not a release.
+   supported; Wasmtime is not a default dependency. On first explicit enable,
+   the launcher will offer a verified prebuilt bundle for the exact platform
+   and host ABI before game startup, then reuse it. The bundle includes the
+   runtime built from locked dependencies and the applicable licence notices.
+   The same bundle can be verified and imported offline, without player-side
+   Cargo or a system-wide install. Support will not be promoted until a useful
+   plugin works end to end and its opt-in cost has been measured. The existing
+   Wasmtime redistribution approval does not authorize a release.
 5. **Out-of-game certification:** a complete suite across the bundled plugins,
    mock providers, scenario runner and refusal paths.
 6. **Core valid-input parity** for #302, then native expansion: container
@@ -158,8 +160,13 @@ authenticated, encrypted outside-game connection after explicit Join. The game
 stays confined to loopback, LAN and private/VPN ranges under Rule 11. LAN or a
 private VPN remains the private option; direct public game-process access
 (option A) stays deferred. No public service or wider playtest is authorized.
+
+Route B should be straightforward to install and join, reconnect reliably, and
+explain failures clearly. It must behave well with loss, latency and slow peers.
+KCD:MP is a benchmark for player experience and polish only, never a source.
 Before proposing wider playtests, the lab must measure join and reconnect,
-tail latency, jitter, and queue/drop behavior under latency, loss and slow peers.
+tail latency, jitter, and queue/drop behavior under those conditions. See the
+[multiplayer roadmap draft](https://github.com/scuba-sc/sc-mp/pull/34).
 
 The SDK supplies reusable transport and lifecycle contracts; products own
 Host/Join, discovery and network policy. A relay forwards messages; only the rules host can

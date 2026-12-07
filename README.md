@@ -77,7 +77,7 @@ Linux, macOS and Windows (MSVC). Sanitizer runs, options and CI: [Building and t
 
 ## Scope
 
-Offline only: the game never connects to Cloud Imperium Games' servers. The only allowed connections are local IPC on the same PC and private sessions between sc-offline players over LAN or VPN. Online play, cheating and anti-cheat circumvention are out of scope: [plugin rules](sdk/docs/plugin-rules.md).
+The game remains offline from official services: it never connects to Cloud Imperium Games' servers or sends public internet traffic. Today's private multiplayer uses LAN or a private VPN. In [route B lab qualification](docs/roadmap.md#optional-community-multiplayer), a separate outside-game program handles the community connection; the game's only handoff to that program is a same-PC loopback endpoint. No public service or wider playtest is authorized. Cheating and anti-cheat circumvention remain out of scope: [plugin rules](sdk/docs/plugin-rules.md).
 
 ## License
 
