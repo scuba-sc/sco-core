@@ -11,6 +11,7 @@
 #include "sco/surfaces.h"
 #include "../api/internal.h"
 #include "../api/owned_publication.h"
+#include "../retained_static.h"
 #include <algorithm>
 #include <cstring>
 #include <mutex>
@@ -46,13 +47,25 @@ struct Binding {
     std::vector<StoredArg> args;
 };
 
-std::mutex                                       g_lock;
-bool                                             g_started = false;
-std::vector<Entry>                               g_tabs;       // registration order
-std::vector<Entry>                               g_overlays;   // registration order
-std::vector<Binding>                             g_keys;
-std::vector<std::string>                         g_reserved;   // sorted
-std::vector<std::pair<const void*, std::string>> g_errors;     // owner -> last refused call
+// Held (retained_static.h): sco.ui registration, badges, hotkeys and error reads can
+// run on plugin threads during static destruction, as can the product's UI snapshots.
+using Errors = std::vector<std::pair<const void*, std::string>>;
+struct Registry {
+    std::mutex lock;
+    std::vector<Entry> tabs;           // registration order
+    std::vector<Entry> overlays;       // registration order
+    std::vector<Binding> keys;
+    std::vector<std::string> reserved;  // sorted
+    Errors errors;                     // owner -> last refused call
+};
+Registry& g_registry = sco::detail::Held<Registry, __LINE__>();
+std::mutex&              g_lock = g_registry.lock;
+bool                     g_started = false;
+std::vector<Entry>&      g_tabs = g_registry.tabs;
+std::vector<Entry>&      g_overlays = g_registry.overlays;
+std::vector<Binding>&    g_keys = g_registry.keys;
+std::vector<std::string>& g_reserved = g_registry.reserved;
+Errors&                  g_errors = g_registry.errors;
 uint64_t                                         g_seq = 0;
 
 sco_result C(Result r) { return static_cast<sco_result>(static_cast<uint32_t>(r)); }

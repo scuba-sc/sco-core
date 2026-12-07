@@ -27,6 +27,7 @@
 #include "death_events.h"
 #include "mission_events.h"
 #include "offline_missions.h"
+#include "../../retained_static.h"
 #include "sco/caps.h"
 #include "sco/game/actors.h"
 #include "sco/game/events.h"
@@ -82,7 +83,9 @@ bool g_started = false;
 std::atomic<bool> g_active{ false };   // the detours record only while this is set
 
 // The ring: any thread writes (a hook), the game thread takes everything out.
-std::mutex g_ringLock;
+// Installed native detours can record while the process tears down retained state.
+struct RingLock { std::mutex lock; };
+std::mutex& g_ringLock = sco::detail::Held<RingLock, __LINE__>().lock;
 Record     g_ring[kRing];
 size_t     g_head = 0, g_count = 0;
 uint32_t   g_dropped = 0;

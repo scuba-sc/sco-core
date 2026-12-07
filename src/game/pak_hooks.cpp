@@ -9,6 +9,7 @@
 #include "sco/caps.h"
 #include "sco/game/pak.h"
 #include "../reserved_legacy_gate.h"
+#include "../retained_static.h"
 #include "datacore_live_lifecycle.h"
 #include "pak_retained.h"
 #include "sco/hook.h"
@@ -41,15 +42,24 @@ std::atomic<ReadFn>  g_read{ nullptr };
 std::atomic<SeekFn>  g_seek{ nullptr };
 std::atomic<CloseFn> g_close{ nullptr };
 
-std::mutex        g_mu;              // everything below except the load-window atomics
+// The retained loader can open and close a DataCoreLoad window during static teardown.
+struct LoadWindow {
+    std::mutex mutex;
+    hook::Transaction slots;
+    LoadReport last;
+    vfs::Reader reader;
+    LoadReport current;
+};
+LoadWindow& g_window = sco::detail::Held<LoadWindow, __LINE__>();
+std::mutex&       g_mu = g_window.mutex;   // everything below except the load-window atomics
 bool              g_enabled = false;
 std::atomic<bool> g_retained{ false };   // enabled by the process-retained host: never disabled
 Options           g_options;
 Targets           g_targets;
 LoaderFn          g_loaderOrig = nullptr;
-hook::Transaction g_slots;           // the four swaps of the current load window
+hook::Transaction& g_slots = g_window.slots;   // the four swaps of the current load window
 bool              g_swapped = false;
-LoadReport        g_last;
+LoadReport&       g_last = g_window.last;
 
 std::atomic<bool>            g_inLoad{ false };     // a load window is open
 std::atomic<std::thread::id> g_loaderThread{};      // its thread
@@ -57,11 +67,11 @@ std::atomic<uintptr_t>       g_tracked{ 0 };        // the tracked handle, 0 = n
 std::atomic<bool>            g_baseMoved{ false };  // another thread moved the tracked handle
 
 // Loader thread only (set in the open hook, used by read/seek, cleared at the end of the load).
-vfs::Reader g_reader;
+vfs::Reader& g_reader = g_window.reader;
 bool        g_served = false;        // g_reader serves the tracked handle
 std::shared_ptr<const vfs::Table> (*g_loadMounts)() = nullptr;   // Options.mounts of this load
 void (*g_loadOnLoad)(const LoadReport&) = nullptr;                // Options.onLoad of this load
-LoadReport  g_load;                  // the report being built
+LoadReport& g_load = g_window.current;   // the report being built
 
 bool OnLoaderThread() {
     return g_inLoad.load(std::memory_order_acquire) && g_loaderThread.load(std::memory_order_acquire) == std::this_thread::get_id();

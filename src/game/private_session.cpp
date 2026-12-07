@@ -7,6 +7,7 @@
 #include "../api/internal.h"
 #include "../api/owned_publication.h"
 #include "../net/leave_request.h"
+#include "../retained_static.h"
 #include <atomic>
 #include <chrono>
 #include <memory>
@@ -14,7 +15,10 @@
 
 namespace sco::game::private_session {
 namespace {
-std::unique_ptr<net::SessionControlV1> broker;
+// Close() leaves the session worker unjoined. Static destruction of a live broker would
+// call SessionControlV1::Stop and re-enter the network service to join it.
+struct BrokerState { std::unique_ptr<net::SessionControlV1> session; };
+std::unique_ptr<net::SessionControlV1>& broker = sco::detail::Held<BrokerState, __LINE__>().session;
 bool (*inspect)() = nullptr;
 std::atomic<bool> closed{false}; // process-retained closure: refuses every entry, frees nothing
 sco_plugin* owner = nullptr;

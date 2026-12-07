@@ -1,6 +1,7 @@
 #include "sco/log.h"
 #include "sco/status.h"
 #include "reserved_legacy_gate.h"
+#include "retained_static.h"
 #include <atomic>
 #include <cstdarg>
 #include <cstdio>
@@ -26,7 +27,9 @@ void Log(const char* fmt, ...) {
     Emit(buf);
 }
 
-static std::mutex g_statusLock;
+// The plugin table can still write status at exit; keep its lock with the status buffer.
+namespace { struct StatusLockState { std::mutex lock; }; }
+static std::mutex& g_statusLock = sco::detail::Held<StatusLockState, __LINE__>().lock;
 static char       g_status[256] = "";
 static bool       g_statusSet = false;
 

@@ -13,6 +13,7 @@
 #include "sco/ui.h"
 #include "../api/internal.h"
 #include "../api/owned_publication.h"
+#include "../retained_static.h"
 #include <algorithm>
 #include <cstring>
 #include <mutex>
@@ -34,10 +35,19 @@ struct Record {   // one plugin that declared settings
     std::vector<SettingValue> values;   // parallel to decls
 };
 
-std::mutex                                       g_lock;
-bool                                             g_started = false;
-std::vector<Record>                              g_records;   // declaration order
-std::vector<std::pair<const void*, std::string>> g_errors;    // owner -> last failed call
+// Held (retained_static.h): sco.settings getters and last_error can run on plugin
+// threads during static destruction.
+using Errors = std::vector<std::pair<const void*, std::string>>;
+struct Registry {
+    std::mutex lock;
+    std::vector<Record> records;   // declaration order
+    Errors errors;                 // owner -> last failed call
+};
+Registry& g_registry = sco::detail::Held<Registry, __LINE__>();
+std::mutex&          g_lock = g_registry.lock;
+bool                 g_started = false;
+std::vector<Record>& g_records = g_registry.records;
+Errors&              g_errors = g_registry.errors;
 
 sco_result C(Result r) { return static_cast<sco_result>(static_cast<uint32_t>(r)); }
 

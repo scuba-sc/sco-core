@@ -21,6 +21,7 @@
 #include "cvars.h"
 #include "loadout.h"
 #include "offline_missions.h"
+#include "../../retained_static.h"
 #include "sco/game/actors.h"
 #include "sco/game/reads.h"
 #include "sco/game/services.h"
@@ -272,8 +273,12 @@ bool MoveEntityLocal(uint64_t id, const double pos[3], const double rot[4]) {
 // Game thread only, like every service call and the runtime's Release.
 
 struct Owned { const void* owner; uint64_t id; };
-std::vector<Owned>    g_owned;            // spawns made through spawn_as, by plugin handle
-std::vector<uint64_t> g_playerVehicles;   // RegisterPlayerVehicle (the product)
+// Native quit dispatches game.exit before closing the runtime. Spawns and move ownership
+// checks are still callable there, and owner fault cleanup can forget recorded spawns.
+struct Ownership { std::vector<Owned> spawns; std::vector<uint64_t> playerVehicles; };
+Ownership& g_ownership = sco::detail::Held<Ownership, __LINE__>();
+std::vector<Owned>&    g_owned = g_ownership.spawns;                  // spawns made through spawn_as, by plugin handle
+std::vector<uint64_t>& g_playerVehicles = g_ownership.playerVehicles;  // RegisterPlayerVehicle (the product)
 constexpr size_t kMaxOwned = 4096;        // past it, ids that no longer resolve are dropped first
 
 void ForgetOwner(const void* owner) {
@@ -345,7 +350,8 @@ const char* SvcSpawnAs(sco_plugin* self, const char* cls, const double offset[3]
 // the 0s apart without mod.log filling up when a plugin retries every tick.
 enum class Refusal : uint8_t { BadArgument, NotYours, NotStreamedIn, NoZone, ZoneConversion, MoveFailed };
 struct Logged { uint64_t id; Refusal why; };
-std::vector<Logged> g_logged;
+struct RefusalLog { std::vector<Logged> entries; };
+std::vector<Logged>& g_logged = sco::detail::Held<RefusalLog, __LINE__>().entries;
 constexpr size_t kMaxLogged = 1024;   // forgotten all at once past it: at worst a reason is logged again
 
 int Refuse(uint64_t id, Refusal why) {

@@ -7,6 +7,13 @@
 #include "sco/signature_registry.h"
 #include "sco/host.h"
 #include "sco/log.h"
+#include "sco/datacore_service.h"
+#include "sco/settings.h"
+#include "sco/status.h"
+#include "sco/storage.h"
+#include "sco/surfaces.h"
+#include "sco/ui.h"
+#include "sco/widgets.h"
 #include "../src/api/internal.h"
 #include "../src/api/managed_service_gate.h"
 #include "../src/app/process_retained.h"
@@ -25,6 +32,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <memory>
@@ -600,6 +608,114 @@ static int ExitRegistryReaders() {
     return 0; // no Stop: the readers are still inside the registries while static destructors run
 }
 
+// Keep independent readers running so slow database work cannot hide the other service paths
+// during static destruction. Signal readiness only after checking a real value on each path.
+static std::atomic<int> g_subsystemReaders{0};
+template<class Probe>
+static void RunExitReader(const char* name, Probe probe) {
+    std::thread([name, probe]() mutable {
+        bool ready = false;
+        for (;;) {
+            if (!probe()) {
+                std::fprintf(stderr, "retained exit reader failed: %s\n", name);
+                std::abort();
+            }
+            if (!ready) {
+                ready = true;
+                g_subsystemReaders.fetch_add(1, std::memory_order_release);
+            }
+        }
+    }).detach();
+}
+
+static const sco_widgets_view_v1* g_exitView = nullptr;
+static sco_view_client* g_exitViewClient = nullptr;
+static void DrawExitProbe(void*, void*) {}
+static int ExitSubsystemReaders(const std::filesystem::path& root) {
+    auto o = Retained();
+    o.platform.dataRoot = root;
+    o.platform.dataCore = true; // publish the real service, without installing a native hook
+    o.platform.builtins = nullptr; // early DataCore cannot run built-ins
+    o.platform.nBuiltins = 0;
+    o.platform.hostMenu.load = [](const sco::app::HostMenuContext& context, void*) {
+        gApi = context.api;
+        return sco::app::HostWidgetsView(context, &g_exitView, &g_exitViewClient) ? SCO_OK : SCO_FAILED;
+    };
+    CHECK(Up(o));
+    CHECK(sco::detail::ProcessRetainedForever().load(std::memory_order_acquire));
+    gSelf = sco::host::NewPlugin("synthetic");
+    const auto* storage = sco::storage::Table();
+    const auto* settings = sco::settings::Table();
+    const auto* dc = sco::datacore::service::Table();
+    const auto* ui = sco::ui::Table();
+    const auto* surfaces = sco::surfaces::Table();
+    const auto* widgets = sco::widgets::Table();
+    CHECK(gSelf && gApi && storage && settings && dc && ui && surfaces && widgets && g_exitView && g_exitViewClient);
+    if (failures) return 1;
+
+    constexpr char key[] = "exit_probe";
+    constexpr char tabId[] = "synthetic.exit_tab";
+    constexpr char panelId[] = "synthetic.exit_panel";
+    constexpr uint32_t expected = 42;
+    CHECK(storage->put(gSelf, key, &expected, sizeof(expected)) == SCO_OK);
+    sco::plugins::Setting setting;
+    setting.name = key;
+    setting.type = sco::plugins::SettingType::Int;
+    setting.def.i = expected;
+    CHECK(sco::settings::Declare(gSelf, {setting}) == sco::Result::Ok);
+    uint64_t patch = 0;
+    CHECK(dc->begin(gSelf, 0, &patch) == SCO_OK);
+    CHECK(ui->register_tab(gSelf, tabId, "Exit probe", 0, DrawExitProbe, nullptr) == SCO_OK);
+    CHECK(ui->set_badge(gSelf, tabId, "ready") == SCO_OK);
+    sco_widget_node node{};
+    node.size = sizeof(node);
+    node.kind = SCO_WIDGET_LABEL;
+    node.id = 1;
+    node.label = "Exit probe";
+    CHECK(widgets->set_panel(gSelf, panelId, "Exit probe", &node, 1, sizeof(node), nullptr, nullptr) == SCO_OK);
+    sco_surface_pose pose{};
+    pose.size = sizeof(pose);
+    pose.width_m = pose.height_m = 0.5;
+    pose.panel_id = panelId;
+    const sco_surface_desc surface{sizeof(sco_surface_desc), SCO_SURFACE_HUD_2D, &pose};
+    uint32_t surfaceId = 0;
+    CHECK(surfaces->register_surface(gSelf, &surface, &surfaceId) == SCO_OK);
+    if (failures) return 1;
+
+    RunExitReader("storage", [storage, key] {
+        uint32_t value = 0, size = sizeof(value);
+        return storage->get(gSelf, key, &value, &size) == SCO_OK && size == sizeof(value) && value == expected;
+    });
+    RunExitReader("settings", [settings, key] {
+        int64_t value = 0;
+        return settings->get_int(gSelf, key, &value) == SCO_OK && value == expected;
+    });
+    RunExitReader("DataCore", [dc, patch] {
+        sco_dc_report report{};
+        report.size = sizeof(report);
+        return dc->report(patch, 0, &report) == SCO_OK && report.op_index == SCO_DC_OP_PATCH;
+    });
+    RunExitReader("UI", [tabId, panelId, surfaceId] {
+        const auto snapshot = sco::surfaces::Surfaces();
+        return sco::ui::Badge(tabId) == "ready" && snapshot.size() == 1 &&
+               snapshot.front().id == surfaceId && snapshot.front().pose.panelId == panelId;
+    });
+    RunExitReader("widget panel", [panelId, entered = false]() mutable {
+        if (!entered) entered = g_exitView->menu_thread_enter(g_exitViewClient) == SCO_OK;
+        sco_view_panel_entry panel{};
+        uint32_t count = 1;
+        return entered && g_exitView->list_panels(g_exitViewClient, &panel, sizeof(panel), &count) == SCO_OK &&
+               count == 1 && std::strcmp(panel.id, panelId) == 0;
+    });
+    RunExitReader("status", [] {
+        char message[64]{};
+        gApi->status(gSelf, "exit probe"); // stores status and writes its log line
+        return sco::GetStatus(message, sizeof(message)) && std::strcmp(message, "synthetic: exit probe") == 0;
+    });
+    while (g_subsystemReaders.load(std::memory_order_acquire) < 6) std::this_thread::yield();
+    return 0; // deliberately no Stop or join: every reader stays in its public entry points
+}
+
 static int ClosureRuntimeInspection() {
     auto admission = std::make_shared<std::atomic<sco::diagnostics::OfflineAdmission>>(sco::diagnostics::OfflineAdmission::Authorized);
     const auto dir = std::filesystem::temp_directory_path() / "sco-retained-closure";
@@ -823,8 +939,9 @@ static int RetryAfterRefusal() {
 }
 
 int main(int argc, char** argv) {
-    if (argc != 2) return 2;
+    if (argc < 2) return 2;
     const std::string mode = argv[1];
+    if (argc != (mode == "exit_subsystem_readers" ? 3 : 2)) return 2;
     if (mode == "app_entry_owned") { // before anything touches the runtime
         const int owned = AppEntryOwned();
         std::printf("game_host_retained %s: %d checks, %d failures\n", mode.c_str(), checks, failures);
@@ -845,6 +962,7 @@ int main(int argc, char** argv) {
     else if (mode == "exit_running") rc = ExitRunning();
     else if (mode == "exit_owner_worker") rc = ExitOwnerWorker();
     else if (mode == "exit_registry_readers") rc = ExitRegistryReaders();
+    else if (mode == "exit_subsystem_readers") rc = ExitSubsystemReaders(argv[2]);
     else if (mode == "app_entry_refusals") rc = AppEntryRefusals();
     else if (mode == "quit_in_tick") rc = QuitRefused(true);
     else if (mode == "quit_off_thread") rc = QuitRefused(false);

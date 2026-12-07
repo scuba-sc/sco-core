@@ -33,6 +33,7 @@
 #include "offline_missions.h"
 #include "world.h"
 #include "events.h"
+#include "../../retained_static.h"
 #include "sco/engine/zone.h"
 #include "sco/game/reads.h"
 #include "sco/host.h"
@@ -62,9 +63,13 @@ bool             g_cleanupFailed = false;
 bool             g_needsReadFinalization = false;
 bool             g_stopCompleted = true;
 void RememberCleanup(Result r) { if (r != Result::Ok) g_cleanupFailed = true; }
-engine::ZoneTree g_metadataZones; // strict, complete chains only, <= 256 observed IDs
+// Native quit dispatches game.exit on the game thread; live subscribers can still call the
+// spatial tables. ZoneTree has a dynamically initialized map; Snapshot has no destructor work.
+struct ZoneTrees { engine::ZoneTree metadata; engine::ZoneTree tick; };
+ZoneTrees& g_zoneTrees = sco::detail::Held<ZoneTrees, __LINE__>();
+engine::ZoneTree& g_metadataZones = g_zoneTrees.metadata; // strict, complete chains only, <= 256 observed IDs
 spatial::Snapshot g_metadata;
-engine::ZoneTree g_zones;          // cleared and refilled every tick; ids and transforms only
+engine::ZoneTree& g_zones = g_zoneTrees.tick; // cleared and refilled every tick; ids and transforms only
 constexpr int    kChainMax = 16;   // zones per chain; the game's run about 6 deep
 
 // Game reads under SEH, into plain structs. No C++ object with a destructor lives in these

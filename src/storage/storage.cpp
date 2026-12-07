@@ -9,6 +9,7 @@
 #include "sco/log.h"
 #include "../api/internal.h"
 #include "../api/owned_publication.h"
+#include "../retained_static.h"
 #include <sqlite3.h>
 #include <atomic>
 #include <chrono>
@@ -53,12 +54,20 @@ struct Db {
     std::string error;                           // the last failed call's message
 };
 
-std::mutex                       g_lock;
-bool                             g_started = false;
-bool                             g_metadataReady = false;
-uint64_t                         g_generation = 0;
-Options                          g_opts;
-std::vector<std::shared_ptr<Db>> g_dbs;          // one per owner that has called since Start
+// Held (retained_static.h): plugin threads enter through sco.storage and can still
+// acquire a database during static destruction. Keep its options and owner list alive with the lock.
+struct Registry {
+    std::mutex lock;
+    Options opts;
+    std::vector<std::shared_ptr<Db>> dbs; // one per owner that has called since Start
+};
+Registry& g_registry = sco::detail::Held<Registry, __LINE__>();
+std::mutex&                       g_lock = g_registry.lock;
+bool                              g_started = false;
+bool                              g_metadataReady = false;
+uint64_t                          g_generation = 0;
+Options&                          g_opts = g_registry.opts;
+std::vector<std::shared_ptr<Db>>& g_dbs = g_registry.dbs;
 std::atomic<uint64_t>            g_nextCursor{ 1 };
 
 sco_result C(Result r) { return static_cast<sco_result>(static_cast<uint32_t>(r)); }

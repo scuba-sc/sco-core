@@ -11,6 +11,7 @@
 #include "sco/log.h"
 #include "../api/internal.h"
 #include "../api/owned_publication.h"
+#include "../retained_static.h"
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
@@ -45,12 +46,20 @@ struct PatchRec {
     std::vector<Entry> results;                  // after the load: one per op, then the patch's
 };
 
-std::mutex g_lock;
-bool       g_started = false;
-Options    g_opts;
-uint32_t   g_state = SCO_DC_LOADED;
-uint64_t   g_next = 1;   // patch and instance ids; never reused in the process
-std::map<uint64_t, PatchRec> g_patches;
+// Held (retained_static.h): the PAK loader's transform and plugin threads can still
+// read or update the patch registry during static destruction.
+struct PatchRegistry {
+    std::mutex lock;
+    Options opts;
+    std::map<uint64_t, PatchRec> patches;
+};
+PatchRegistry& g_registry = sco::detail::Held<PatchRegistry, __LINE__>();
+std::mutex& g_lock = g_registry.lock;
+bool        g_started = false;
+Options&    g_opts = g_registry.opts;
+uint32_t    g_state = SCO_DC_LOADED;
+uint64_t    g_next = 1;   // patch and instance ids; never reused in the process
+std::map<uint64_t, PatchRec>& g_patches = g_registry.patches;
 
 bool Utf8(const char* s) {
     const auto* p = reinterpret_cast<const unsigned char*>(s);

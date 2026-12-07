@@ -3,6 +3,7 @@
 #include "sco/host.h"
 #include "../api/internal.h"
 #include "../api/owned_publication.h"
+#include "../retained_static.h"
 #include "view_internal.h"
 #include <algorithm>
 #include <atomic>
@@ -35,11 +36,15 @@ struct Entry {
     bool extended = false; // holds a 1.1-sized node: events are sco_widget_event_1_1
     bool taggedEvents = false; // sticky until complete set_panel replacement
 };
-std::mutex g_lock;
+// Held (retained_static.h): the menu thread reads the live panels through the host's
+// widgets view even though the plugin-facing widgets table is game-thread-only.
+struct Registry { std::mutex lock; std::vector<Entry> panels; };
+Registry& g_registry = sco::detail::Held<Registry, __LINE__>();
+std::mutex& g_lock = g_registry.lock;
 bool g_started = false;
 uint64_t g_generation = 0;
 uint64_t g_snapshot_builds = 0;
-std::vector<Entry> g_panels;
+std::vector<Entry>& g_panels = g_registry.panels;
 // One source for every revision and epoch, so a value is never reused. Bumped under g_lock;
 // the two published counters are atomics so stamps() never takes the lock.
 uint64_t g_counter = 0;
