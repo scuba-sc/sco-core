@@ -14,6 +14,7 @@
 #include "../src/retained_static.h"
 #include "sc_private_session.h"
 #include "sco_diagnostics_publisher.h"
+#include "sco_ipc.h"
 #include "sco/hook.h"
 #include "sco/game/pak.h"
 #include "sco/net/session.h"
@@ -31,6 +32,9 @@
 #include <string>
 #include <thread>
 #include <vector>
+#ifndef _WIN32
+#include <sys/mman.h>
+#endif
 
 namespace gh = sco::game::host;
 static int failures = 0, checks = 0;
@@ -529,11 +533,14 @@ static int ExitOwnerWorker() {
 // The retained runtime's threads (the diagnostics worker, a hosted session's network thread) and plugin
 // threads can still be inside the API registries when the process exits: exit() on Linux and macOS runs
 // static destructors without stopping other threads. These readers stay in the service, owner, task,
-// capability, event, raw-handler and command registries through exit, each through a call that reaches
-// its stored entries. Under AddressSanitizer, a read of registry storage that static destruction has
-// already released fails the run. CI repeats the exit modes (see cmake.yml).
+// capability, event, raw-handler, IPC and command registries through exit, each through a call that
+// reaches its stored entries (the task queue: its lock and count). Under AddressSanitizer, a read of
+// registry storage that static destruction has already released fails the run. CI repeats the exit
+// modes (see cmake.yml).
 static std::atomic<int> g_registryReaders{0};
-static int probeOwner = 0, probeTable = 0;
+static int probeOwner = 0, probeTable = 0, releasedOwner = 0;
+static const sco_ipc_v1* gIpc = nullptr;
+static uint64_t gIpcChannel = 0;
 static sco::Result ProbeRaw(const void*, uint32_t, void*, uint32_t*, void*) { return sco::Result::Ok; }
 static void ReadRegistries() {
     g_registryReaders.fetch_add(1, std::memory_order_release);
@@ -542,13 +549,15 @@ static void ReadRegistries() {
         (void)sco::ServiceExists("fixture.exit_probe");                     // lease, binding lock, service list
         const void* table = nullptr;
         (void)sco::QueryService("fixture.exit_probe", 1u << 16, &table);   // withdrawal and hand-out lists
-        (void)sco::detail::Released(&g_registryReaders);                    // the owner registry
-        (void)sco::QueuedTasks();                                           // the task queue
+        (void)sco::detail::Released(&releasedOwner);                        // the owner registry
+        (void)sco::QueuedTasks();                                           // the task queue's lock and count
         (void)sco::caps::Has("fixture.retained");                           // the capability table
         (void)sco::SubscriptionCount();                                     // the subscriber list
         (void)sco::RegisterRaw(&probeOwner, "fixture", "fixture.exit_raw", nullptr, ProbeRaw, nullptr); // a duplicate: the handler list
         const sco_command* commands[4];
         (void)gApi->list_commands(commands, 4);                             // the host table's command views
+        uint32_t age = 0;
+        (void)gIpc->peer_age_ms(gSelf, gIpcChannel, &age);                 // the IPC channel list
     }
 }
 static int ExitRegistryReaders() {
@@ -560,6 +569,14 @@ static int ExitRegistryReaders() {
     CHECK(sco::QueryService("fixture.exit_probe", 1u << 16, &found) == sco::Result::Ok && found == &probeTable);
     CHECK(sco::RegisterRaw(&probeOwner, "fixture", "fixture.exit_raw", nullptr, ProbeRaw, nullptr) == sco::Result::Ok);
     CHECK(sco::caps::Has("fixture.retained") && sco::SubscriptionCount() > 0 && gApi && gApi->list_commands);
+    CHECK(sco::Release(&releasedOwner) == sco::Result::Ok && sco::detail::Released(&releasedOwner));
+    const void* ipcTable = nullptr;
+    CHECK(gApi && gApi->query_service(SCO_IPC_NAME, SCO_IPC_VERSION_1_0, &ipcTable) == SCO_OK && ipcTable);
+    gIpc = static_cast<const sco_ipc_v1*>(ipcTable);
+#ifndef _WIN32
+    shm_unlink("/SCO_synthetic.exit_probe");   // a mapping left by an earlier run: retained exits never close theirs
+#endif
+    CHECK(gIpc && gIpc->create(gSelf, "exit_probe", SCO_IPC_MIN_CHANNEL_BYTES, 1, 1, &gIpcChannel) == SCO_OK);
     if (failures) return 1;
     constexpr int kReaders = 4;
     for (int i = 0; i < kReaders; ++i) std::thread(ReadRegistries).detach();

@@ -64,12 +64,22 @@ using ShutdownOwnerSlot = std::shared_ptr<OwnedShutdown>;
 // Held (retained_static.h): under the process-retained composition the runtime's threads (the
 // diagnostics worker, a hosted session's network thread) and plugin threads can still enter the
 // registry while the process runs static destructors, so its storage is never destroyed there;
-// otherwise it is destroyed at exit as plain statics are. The struct is local to this file, so its
-// Held instance cannot alias another file's. Scalars stay plain statics: they have no destructor.
-struct Registry {
-    std::mutex lock;
+// otherwise it is destroyed at exit as plain statics are. The structs are local to this file, so
+// their Held instances cannot alias another file's. Scalars stay plain statics: they have no
+// destructor.
+//
+// The runtime lease comes first in every entry point, including thread-identity queries that a
+// static constructor elsewhere may make before this file's dynamic initialization. Its binding lock
+// and shutdown-owner slot are therefore reached through a first-use accessor. The registry proper is
+// bound during this file's dynamic initialization, like the other state held this way.
+struct Lease {
     std::mutex bindingLock;
     ShutdownOwnerSlot shutdownOwner;
+};
+Lease& LeaseState() { return sco::detail::Held<Lease, __LINE__>(); }
+
+struct Registry {
+    std::mutex lock;
     std::vector<Service> services;
     // Only active pins need per-generation storage. Used owners remain until release.
     std::vector<ManagedState> managed;
@@ -92,15 +102,13 @@ Registry& g_registry = sco::detail::Held<Registry, __LINE__>();
 
 std::mutex&          g_lock = g_registry.lock;
 std::atomic<bool>    g_stopped{ false };
-ShutdownOwnerSlot&   g_shutdownOwner = g_registry.shutdownOwner;
 #if defined(__cpp_lib_atomic_shared_ptr) && __cpp_lib_atomic_shared_ptr >= 201711L && !defined(SCO_TEST_ATOMIC_SHARED_PTR_FALLBACK)
-std::shared_ptr<OwnedShutdown> LoadShutdownOwner() { return g_shutdownOwner.load(); }
-void StoreShutdownOwner(std::shared_ptr<OwnedShutdown> owner) { g_shutdownOwner.store(std::move(owner)); }
+std::shared_ptr<OwnedShutdown> LoadShutdownOwner() { return LeaseState().shutdownOwner.load(); }
+void StoreShutdownOwner(std::shared_ptr<OwnedShutdown> owner) { LeaseState().shutdownOwner.store(std::move(owner)); }
 #else
-std::shared_ptr<OwnedShutdown> LoadShutdownOwner() { return std::atomic_load(&g_shutdownOwner); }
-void StoreShutdownOwner(std::shared_ptr<OwnedShutdown> owner) { std::atomic_store(&g_shutdownOwner, std::move(owner)); }
+std::shared_ptr<OwnedShutdown> LoadShutdownOwner() { return std::atomic_load(&LeaseState().shutdownOwner); }
+void StoreShutdownOwner(std::shared_ptr<OwnedShutdown> owner) { std::atomic_store(&LeaseState().shutdownOwner, std::move(owner)); }
 #endif
-std::mutex& g_bindingLock = g_registry.bindingLock;
 size_t g_runtimeEntries = 0;
 bool g_legacyRuntimeTouched = false;
 #ifdef SCO_RUNTIME_OBSERVER_TESTING
@@ -214,21 +222,21 @@ bool ValidCategory(const char* category) {
 
 detail::RuntimeLease::Entry::Entry() : legacy_(true) {
     if (!legacy_) return;
-    std::lock_guard<std::mutex> lock(g_bindingLock);
+    std::lock_guard<std::mutex> lock(LeaseState().bindingLock);
     ++g_runtimeEntries;
     if (!LoadShutdownOwner()) g_legacyRuntimeTouched = true;
 }
 detail::RuntimeLease::Entry::Entry(ObserveOnly) : legacy_(false) {
     if (!legacy_) return;
     {
-        std::lock_guard<std::mutex> lock(g_bindingLock);
+        std::lock_guard<std::mutex> lock(LeaseState().bindingLock);
         ++g_runtimeEntries;
     }
 #ifdef SCO_RUNTIME_OBSERVER_TESTING
     try {
         if (g_observationEntryHook) g_observationEntryHook(g_observationEntryHookContext);
     } catch (...) {
-        std::lock_guard<std::mutex> lock(g_bindingLock);
+        std::lock_guard<std::mutex> lock(LeaseState().bindingLock);
         --g_runtimeEntries;
         throw;
     }
@@ -242,7 +250,7 @@ void detail::SetObservationEntryHookForTest(void (*hook)(void*), void* context) 
 #endif
 detail::RuntimeLease::Entry::~Entry() {
     if (!legacy_) return;
-    std::lock_guard<std::mutex> lock(g_bindingLock);
+    std::lock_guard<std::mutex> lock(LeaseState().bindingLock);
     --g_runtimeEntries;
 }
 bool detail::RuntimeStopping() {
@@ -267,7 +275,7 @@ bool detail::BindRuntimeStartup(const std::shared_ptr<OwnedShutdown>& owner,
                                 const OwnedShutdown::Transition& transition) {
     LegacyEntry entry;
     if (!entry) return false;
-    std::lock_guard<std::mutex> lock(g_bindingLock);
+    std::lock_guard<std::mutex> lock(LeaseState().bindingLock);
     if (!owner || !transition.valid_for(*owner) || LoadShutdownOwner() ||
         g_legacyRuntimeTouched || g_runtimeEntries) return false;
     StoreShutdownOwner(owner);
