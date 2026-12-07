@@ -2,6 +2,7 @@
 // thread (sco/runtime.h).
 #include "sco/runtime.h"
 #include "internal.h"
+#include "../retained_static.h"
 #include <cstring>
 #include <mutex>
 #include <string>
@@ -19,8 +20,12 @@ struct Handler {
     void*       ctx;
 };
 
-std::mutex           g_lock;
-std::vector<Handler> g_handlers;
+// Held (retained_static.h): never destroyed under the process-retained composition, where
+// plugin threads can still look a handler up while the process runs static destructors.
+struct RawRegistry { std::mutex lock; std::vector<Handler> handlers; };
+RawRegistry&          g_raw = sco::detail::Held<RawRegistry, __LINE__>();
+std::mutex&           g_lock = g_raw.lock;
+std::vector<Handler>& g_handlers = g_raw.handlers;
 
 // "<x>.<y>": segments of [a-z0-9_] joined by '.', at least two, none empty (the command name
 // rule); also the capability rule with one segment allowed.

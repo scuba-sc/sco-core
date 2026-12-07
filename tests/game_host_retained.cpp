@@ -526,9 +526,9 @@ static int ExitOwnerWorker() {
 
 // The retained runtime's threads (the diagnostics worker, a hosted session's network thread) and plugin
 // threads can still be inside the API registries when the process exits: exit() on Linux and macOS runs
-// static destructors without stopping other threads. These readers stay in the service and owner
-// registries through exit. Under AddressSanitizer, a read of registry storage that static destruction
-// has already released fails the run. CI repeats the exit modes (see cmake.yml).
+// static destructors without stopping other threads. These readers stay in the service, owner, task,
+// capability and command registries through exit. Under AddressSanitizer, a read of registry storage
+// that static destruction has already released fails the run. CI repeats the exit modes (see cmake.yml).
 static std::atomic<int> g_registryReaders{0};
 static void ReadRegistries() {
     g_registryReaders.fetch_add(1, std::memory_order_release);
@@ -538,6 +538,10 @@ static void ReadRegistries() {
         const void* table = nullptr;
         (void)sco::QueryService("sco.exit_probe", 0x00010000u, &table);  // withdrawal and hand-out lists
         (void)sco::detail::Released(&g_registryReaders);                  // the owner registry
+        (void)sco::QueuedTasks();                                         // the task queue
+        (void)sco::caps::Has("fixture.exit_probe");                       // the capability table
+        const sco::Command* commands[4];
+        (void)sco::ListCommands(commands, 4);                             // the command registry
     }
 }
 static int ExitRegistryReaders() {

@@ -2,6 +2,7 @@
 #include "sco/caps.h"
 #include "internal.h"
 #include "owned_publication.h"
+#include "../retained_static.h"
 #include "sco/signatures.h"
 #include "sco/signature_registry.h"
 #include <cstdio>
@@ -18,7 +19,11 @@ struct Cap {
     char reason[kMaxReasonLen + 1];
 };
 
-std::mutex g_lock;
+// Held (retained_static.h): never destroyed under the process-retained composition, where
+// a hosted session's network thread and plugin threads can still set or check a capability while
+// the process runs static destructors. The table itself has no destructor.
+struct CapsLock { std::mutex lock; };
+std::mutex& g_lock = sco::detail::Held<CapsLock, __LINE__>().lock;
 Cap        g_caps[kMaxCaps];
 size_t     g_count = 0;
 

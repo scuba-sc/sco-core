@@ -17,6 +17,7 @@
 #include "shm.h"
 #include "../api/internal.h"
 #include "../api/owned_publication.h"
+#include "../retained_static.h"
 #include <cstring>
 #include <memory>
 #include <mutex>
@@ -46,10 +47,14 @@ struct Channel {
     bool              loggedCorrupt = false;
 };
 
-std::mutex                            g_lock;
+// Held (retained_static.h): never destroyed under the process-retained composition, where
+// plugin threads can still use their channels while the process runs static destructors.
+struct ChannelRegistry { std::mutex lock; Options opts; std::vector<std::shared_ptr<Channel>> channels; };
+ChannelRegistry&                       g_ipc = sco::detail::Held<ChannelRegistry, __LINE__>();
+std::mutex&                            g_lock = g_ipc.lock;
 bool                                  g_started = false;
-Options                               g_opts;
-std::vector<std::shared_ptr<Channel>> g_channels;
+Options&                               g_opts = g_ipc.opts;
+std::vector<std::shared_ptr<Channel>>& g_channels = g_ipc.channels;
 uint64_t                              g_nextId = 1;
 
 constexpr int kBlockRetries = 64;   // a torn block read is retried this often, then SCO_FAILED
