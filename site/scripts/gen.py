@@ -973,8 +973,11 @@ def service_body(service, records, catalogue, entry, prose, doc_routes):
         parts[0] += ' Stability: ' + entry['stability'] + '.' if 'stability' in entry else ''
         capabilities = [cap for cap in entry['capabilities'] if cap.get('default') in ('ON', 'OFF')]
         if capabilities:
-            parts += ['\n## Capabilities',
-                      *['- `' + cap['name'] + '`: ' + cap['default'].lower() + ' by default' for cap in capabilities]]
+            parts.append('\n## Capabilities')
+            for cap in capabilities:
+                name = cap['name']
+                label = '`' + name + '`' if name is not None else prose(cap['display'])
+                parts.append('- ' + label + ': ' + cap['default'].lower() + ' by default')
     for name, table in tables:
         parts += ['\n## ' + name, 'Version ' + table_version(table['version']) + '.\n', prose(table['context']), '',
                   *method_list([r for r in mine if r['table'] == name], prose)]
