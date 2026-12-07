@@ -441,15 +441,15 @@ fn run(args: Arguments) -> io::Result<u8> {
 }
 
 fn main() -> ExitCode {
+    type HostCommand = fn(&[OsString]) -> Result<u8, String>;
     let mut args = std::env::args_os().skip(1).peekable();
-    let route: Option<fn(&[OsString]) -> Result<u8, String>> =
-        if args.next_if(|arg| arg == "wasm").is_some() {
-            Some(wasm::command)
-        } else if args.next_if(|arg| arg == "run").is_some() {
-            Some(wasm::run)
-        } else {
-            None
-        };
+    let route: Option<HostCommand> = if args.next_if(|arg| arg == "wasm").is_some() {
+        Some(wasm::command)
+    } else if args.next_if(|arg| arg == "run").is_some() {
+        Some(wasm::run)
+    } else {
+        None
+    };
     if let Some(route) = route {
         return match route(&args.collect::<Vec<_>>()) {
             Ok(exit) => ExitCode::from(exit),
