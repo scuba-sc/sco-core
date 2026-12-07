@@ -231,17 +231,23 @@ def run(root, target, profile_only):
     host_profile = "wasm-host-msvc" if suffix else "wasm-host"
     profile = "release" if profile_only else host_profile
     features = () if profile_only else ("--features", "wasm-qualification")
-    checked(CARGO, "build", "--locked", "--offline", "--profile", profile, "-p", "xtask", *features, env=tools)
+    # The scalar controller runs the same MSVC compiler code as the bundled host.
+    if suffix and not profile_only:
+        checked(CARGO, "rustc", "--locked", "--offline", "--profile", profile,
+                "-p", "xtask", "--bin", "xtask", *features, "--",
+                "-Clink-arg=/STACK:8388608", env=tools)
+    else:
+        checked(CARGO, "build", "--locked", "--offline", "--profile", profile, "-p", "xtask", *features, env=tools)
     tools_target = Path(tools["CARGO_TARGET_DIR"])
     xtask = tools_target / profile / f"xtask{suffix}"
     builds, native, bundle = clean_builds(
         workspace, root, env, target, xtask, suffix, 1 if profile_only else BUILD_REPEATS,
     )
+    receipt = {"source_commit": source, "target": target, "host_builds": builds}
+    (root / "host-build-profile.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
     if len({trial["bundle_sha256"] for trial in builds}) != 1:
         raise ValueError("clean build produced different Wasm bundle bytes")
     if profile_only:
-        receipt = {"source_commit": source, "target": target, "host_builds": builds}
-        (root / "host-build-profile.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
         return
     guest, audit, scalar = guest_builds(manifest, root, env)
     if len({trial["clean_sha256"] for trial in guest}) != 1:
