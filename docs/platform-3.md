@@ -1,10 +1,13 @@
 # Platform 3.0 and the ABI 2 preview
 
-Platform 3.0 is the Rust runtime and SDK preview for the SDK 2.5.0 development line. The root
-Cargo workspace adds a game-free headless host and a separate ABI 2 plugin boundary alongside
-the existing Plugin API 1.x and CMake SDK. These version labels describe the work in progress,
-not a published release or a support guarantee. ABI 1.x and ABI 2 plugins are not interchangeable.
-For the published ABI 1.1 kits, see the [SDK author guide](getting-started.md).
+Platform 3.0 is a source preview of the Rust runtime and SDK. The root Cargo workspace adds
+a game-free headless host and a separate ABI 2 plugin boundary alongside Plugin API 1.x and
+the existing CMake SDK. The preview is intended to integrate into the SDK 2.5.0 development
+line, but the Platform draft stack does not change SDK kit versions. Packaging reads
+[`sdk/VERSION`](../sdk/VERSION) and [`sdk/DEVELOPMENT_VERSION`](../sdk/DEVELOPMENT_VERSION)
+from the selected checkout. Version labels are informational, not release or support
+promises. ABI 1.x and ABI 2 plugins are not interchangeable. For published ABI 1.1 kits,
+see the [SDK author guide](getting-started.md).
 
 ## Set up a developer shell
 

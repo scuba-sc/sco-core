@@ -104,9 +104,9 @@ Client-specific instructions live in the integration guide, not in this index.
 ## Platform 3.0 and ABI 2 preview
 
 [Write and test a Platform 3.0 plugin](platform-3.md) with the Rust author CLI or the
-standalone C header. This SDK 2.5.0 source preview sits alongside, and does not replace,
-Plugin API 1.x. The guide links the ABI 2 contract and explains what the native pilot
-and experimental component qualification verify.
+standalone C header. The source preview targets integration into the SDK 2.5.0
+development line; it does not change the current Plugin API 1.x kits. The guide
+explains the ABI 2 contract and what the native pilot and component qualification verify.
 
 ## Maintainer — Build, contribute, release
 

@@ -1,8 +1,8 @@
 # Building SCO Platform 3.0
 
-Platform 3.0 lives in the root Cargo workspace as an ABI 2 preview for SDK 2.5.0. The
-preview builds alongside Plugin API 1.x without changing its CMake build or SDK packaging.
-The versions are informational, not release or support promises. No game install is needed.
+Platform 3.0 lives in the root Cargo workspace as a separate ABI 2 source preview. It
+targets integration into the SDK 2.5.0 development line without changing the current
+Plugin API 1.x CMake build, SDK kit version, or packaging. No game install is needed.
 Install Rust with rustup; the checked-in toolchain selects Rust 1.99.0, rustfmt and Clippy.
 On Windows install Visual Studio Build Tools with the x64 MSVC tools and Windows SDK. On
 Linux install the native C toolchain. The workspace baseline also needs Git, Python 3.12+,
