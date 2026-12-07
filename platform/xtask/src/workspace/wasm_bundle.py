@@ -217,18 +217,25 @@ def verify(root, target):
     sdk_target = root / "sdk"
     env = {**os.environ, "CARGO_TARGET_DIR": str(sdk_target), "SCO_WASM_HOME": str(root / "user")}
     env.pop("SCO_WASM_BUNDLE_INDEX", None)
+    env.pop("SCO_STOCK_HOST_SHA256", None)
     suffix = ".exe" if windows else ""
     stock = sdk_target / target / "debug" / f"sco-host{suffix}"
     sco = stock.with_name(f"sco{suffix}")
     tree = run(cargo, "tree", "--locked", "-p", "sco-host-headless", "-p", "sco-cli", "--edges", "normal", "--target", target, env=env)
     assert "wasmtime" not in tree
-    run(cargo, "build", "--locked", "-p", "sco-cli", "-p", "sco-host-headless", "--target", target, env=env)
+    run(cargo, "build", "--locked", "-p", "sco-host-headless", "--target", target, env=env)
+    stock_target = json.loads(run(stock, "--describe-target"))["target"]
+    assert "wasm" not in stock_target["kinds"]
+    env["SCO_STOCK_HOST_SHA256"] = sha256(stock)
+    assert stock_target["host_sha256"] == env["SCO_STOCK_HOST_SHA256"]
+    run(cargo, "build", "--locked", "-p", "sco-cli", "--target", target, env=env)
+    unpinned = root / "adjacent-wasm" / f"sco-unpinned{suffix}"
+    unpinned.parent.mkdir()
+    shutil.copy2(sco, unpinned)
     status = lambda: json.loads(run(sco, "wasm", "status", "--json", env=env))
     assert status()["status"] == "unavailable"
     run(sco, "wasm", "enable", "--yes", env=env, fail="no built-in Wasm bundle pin")
     assert not Path(env["SCO_WASM_HOME"]).exists()
-    stock_target = json.loads(run(stock, "--describe-target"))["target"]
-    assert "wasm" not in stock_target["kinds"]
     check_stock_profile(root, stock, stock_target, env)
     if windows:
         run(cargo, "xtask", "native-author", env=env)
@@ -343,11 +350,13 @@ def verify(root, target):
         assert host_target["host_sha256"] == sha256(Path(installed["host"]))
         assert host_target["host_sha256"] == pinned["host_sha256"]
         routing_env = {**env, "SCO_ROUTE_RECEIPTS": str(root / "host-routing"),
-                       "SCO_ROUTE_WASM_HOST": installed["host"]}
+                       "SCO_ROUTE_WASM_HOST": installed["host"],
+                       "SCO_ROUTE_UNPINNED_CLI": str(unpinned)}
         witness = "locked_host_selects_exact_binary_without_package_kind_heuristics"
         output = run(cargo, "test", "--locked", "-p", "sco-cli", "--target", target,
                      "--test", "wasm_routing", witness, "--", "--ignored", "--exact", env=routing_env)
         assert f"test {witness} ... ok" in output
+        assert len(requests) == 4
         notice_receipt = check_notices(outputs, installed, cargo, target, env)
         with Path(installed["host"]).open("ab") as corrupt:
             corrupt.write(b"tampered install")
@@ -372,6 +381,7 @@ def verify(root, target):
             "stock_profile_completed_without_bundle": True, "windows_native_plugin_loaded": windows,
             "notice_coverage": notice_receipt,
             "oversize_download_capped": True, "writable_store_refused": True, "stock_and_bundle_host_pins_replayed": True,
+            "adjacent_wasm_cannot_bypass_consent_or_pin": True,
         }
     finally:
         server.shutdown()

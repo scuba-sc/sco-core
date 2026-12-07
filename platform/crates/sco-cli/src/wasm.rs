@@ -11,6 +11,7 @@ use std::process::{Child, Command, Stdio};
 
 type Result<T, E = String> = std::result::Result<T, E>;
 const TARGET: &str = env!("SCO_BUILD_TARGET");
+const STOCK_HOST_SHA256: Option<&str> = option_env!("SCO_STOCK_HOST_SHA256");
 const USAGE: &str = "sco wasm status [--json]\nsco wasm enable [--yes]\nsco wasm import <bundle-file>\nsco wasm remove";
 include!(concat!(env!("OUT_DIR"), "/wasm_index.rs"));
 const RUN_USAGE: &str = "sco run [--yes] --profile <path> --install-root <directory> --lock <path> --report <path> [--admit-native <digest>]... [--deny-capability <extension-id>:<interface-id>]...";
@@ -305,25 +306,27 @@ pub fn run(args: &[OsString]) -> Result<u8> {
     if !TARGETS.contains(&TARGET) {
         return Err(format!("unsupported host target {TARGET}"));
     }
-    let host = env::current_exe()
-        .map_err(|e| e.to_string())?
-        .with_file_name(host_name(TARGET));
-    if sha256_file(&host).is_ok_and(|digest| digest == host_sha256) {
-        let child = Command::new(&host)
-            .args(pass)
-            .spawn()
-            .map_err(|e| format!("starting {}: {e}", host.display()))?;
-        return wait_host(child);
-    }
-
-    let pin = pin()?.ok_or_else(|| {
-        format!("locked host SHA-256 {host_sha256} does not match the sibling host; this SDK has no trusted Wasm bundle pin")
-    })?;
-    if host_sha256 != pin.host_sha256 {
-        return Err(format!(
-            "locked host SHA-256 {host_sha256} matches neither the sibling host nor the trusted Wasm bundle pin"
-        ));
-    }
+    let pin = match host_route(&host_sha256, STOCK_HOST_SHA256, pin()?)? {
+        HostRoute::Stock => {
+            let host = env::current_exe()
+                .map_err(|e| e.to_string())?
+                .with_file_name(host_name(TARGET));
+            let digest = sha256_file(&host)
+                .map_err(|e| format!("reading stock host {}: {e}", host.display()))?;
+            if digest != host_sha256 {
+                return Err(format!(
+                    "stock host {} does not match the built-in SHA-256 {host_sha256}",
+                    host.display()
+                ));
+            }
+            let child = Command::new(&host)
+                .args(pass)
+                .spawn()
+                .map_err(|e| format!("starting {}: {e}", host.display()))?;
+            return wait_host(child);
+        }
+        HostRoute::Wasm(pin) => pin,
+    };
     let store = Store::open(&home()?, &pin, TARGET, &abi())?;
     let child = match store.spawn(&pass)? {
         Some(child) => child,
@@ -338,10 +341,70 @@ pub fn run(args: &[OsString]) -> Result<u8> {
     wait_host(child)
 }
 
+#[derive(Debug)]
+enum HostRoute {
+    Stock,
+    Wasm(Pin),
+}
+
+fn host_route(locked: &str, stock: Option<&str>, bundle: Option<Pin>) -> Result<HostRoute> {
+    if let Some(pin) = bundle.filter(|pin| pin.host_sha256 == locked) {
+        return Ok(HostRoute::Wasm(pin));
+    }
+    if stock == Some(locked) {
+        return Ok(HostRoute::Stock);
+    }
+    Err(format!(
+        "locked host SHA-256 {locked} matches neither the trusted stock host nor the built-in Wasm bundle pin; use a matching SDK"
+    ))
+}
+
 fn wait_host(mut child: Child) -> Result<u8> {
     let status = child.wait().map_err(|e| format!("waiting for host: {e}"))?;
     Ok(status
         .code()
         .and_then(|code| code.try_into().ok())
         .unwrap_or(1))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const STOCK: &str = "1111111111111111111111111111111111111111111111111111111111111111";
+    const WASM: &str = "2222222222222222222222222222222222222222222222222222222222222222";
+
+    fn bundle_pin() -> Pin {
+        Pin {
+            schema: 2,
+            target: TARGET.into(),
+            host_abi: abi(),
+            bytes: 64,
+            sha256: "3".repeat(64),
+            host_sha256: WASM.into(),
+            source: None,
+        }
+    }
+
+    #[test]
+    fn matching_bundle_pin_takes_precedence_over_stock() {
+        assert!(matches!(
+            host_route(WASM, Some(WASM), Some(bundle_pin())).unwrap(),
+            HostRoute::Wasm(_)
+        ));
+    }
+
+    #[test]
+    fn stock_lock_uses_the_independently_pinned_stock_host() {
+        assert!(matches!(
+            host_route(STOCK, Some(STOCK), Some(bundle_pin())).unwrap(),
+            HostRoute::Stock
+        ));
+    }
+
+    #[test]
+    fn unpinned_wasm_lock_is_refused() {
+        let error = host_route(WASM, Some(STOCK), None).unwrap_err();
+        assert!(error.contains("built-in Wasm bundle pin"));
+    }
 }

@@ -70,8 +70,12 @@ If the status is `available`, it displays the size, source and digest, then call
 `sco wasm import <bundle-file>` instead. The returned `host` and `manifest` paths are
 informational. Launch with `sco run --profile ... --install-root ... --lock ... --report ...`
 so the SDK chooses the host named by the lock's host digest and keeps the verified executable
-bound through process creation. Stock locks never need a Wasm store or network; a bundle lock
-can select an empty profile. `sco wasm remove` deactivates the verified install.
+bound through process creation. Build the stock host first, then set the build-time
+`SCO_STOCK_HOST_SHA256` to the SHA-256 of that native-only executable when building its
+companion `sco`. A stock lock must match this pin and the sibling binary, and needs no Wasm
+store or network. A bundle lock can select an empty profile and always uses the guarded
+store, even when the same Wasm binary is beside `sco`. `sco wasm remove` deactivates the
+verified install.
 
 On Windows the SDK checks owner SID and write permissions and holds handles that deny executable
 replacement or namespace renames through spawn. On Linux it checks ownership and modes and
