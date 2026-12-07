@@ -2,7 +2,7 @@
 name: sco-report-sdk-gap
 description: "Prepare a minimal, privacy-safe report of a missing or broken public SCO SDK contract, documentation or tool encountered by a consumer. Use for SDK gaps, unsupported consumer features or upstream handoffs."
 metadata:
-  version: "0.2.10"
+  version: "0.2.11"
 ---
 
 # Report a public SDK gap
@@ -28,7 +28,7 @@ Tell the developer the observed state, the specific impact, evidence boundary, u
 Prepare a sanitized local Markdown draft using [the versioned report template](references/report-template.md). Its schema version is independent of the selected SDK and applies across releases; record actual identities or `unknown`, never infer them from this skill bundle. Include:
 
 - behavior requested, whether and how existing public APIs express it, and the observed limiting boundary;
-- plugin/language/platform/toolchain and independently pinned SDK source, archive, catalogue and workflow index hashes, host and product coordinates;
+- plugin/language/platform/toolchain, selected Core source revision and kit profile, archive/catalogue/workflow index hashes when present, and independent host and product coordinates;
 - minimal author-owned public source and manifest, exact commands/exit codes, expected/actual reply and sanitized log excerpts;
 - used contract IDs/declarations, required size/version checks and provider/capability observations;
 - evidence labels: static, synthetic, Windows build, launcher discovery, host load and game observation, including `not_run`;

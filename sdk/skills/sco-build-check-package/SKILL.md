@@ -2,7 +2,7 @@
 name: sco-build-check-package
 description: "Build or adapt an SCO SDK extension in C, C++, C# NativeAOT, experimental Rust, Lua or a data pack. Use for consumers choosing contracts, scaffolding, running static folder preflight and checking a plugin before distribution."
 metadata:
-  version: "0.2.10"
+  version: "0.2.11"
 ---
 
 # Build, check and package an SCO consumer
@@ -11,9 +11,11 @@ Start with [roadmap and SDK planning](../sco-plan-sdk-work/SKILL.md), retaining 
 
 Produce an author-owned extension with reproducible checks and an explicit target. Keep offline scope and public SDK boundaries; do not introduce raw offsets, private host headers, game material or account data.
 
-## Pin inputs and resolve contracts
+This is the ABI 1.x workflow. The [Platform 3.0 authoring preview](../sco-build-abi2-plugin/SKILL.md) requires a separate source revision with ABI 2 tools.
 
-Read [input and evidence rules](references/inputs.md) before running kit tools. Record behavior, unique plugin ID, language, target OS/architecture and product/host revision. When no feature is specified, a neutral command with an optional widgets panel is a useful bounded example. Data packs require an existing consumer for their format.
+## Select Core from source and resolve contracts
+
+Build a development kit from the selected Core checkout with `sdk/package.py --development`; follow the [input and evidence rules](references/inputs.md) for the consumer's Core submodule and local overrides. Record behavior, unique plugin ID, language, target OS/architecture and product/host revision. When no feature is specified, a neutral command with an optional widgets panel is a useful bounded example. Data packs require an existing consumer for their format.
 
 Use the selected kit's public headers, per-method contract records and contract rules. Plugin kits place these records in `contracts/`; source kits retain them in `sdk/contracts/`. References inside records to repository evidence and tests identify source context and may not be local to the kit. Use the matching `sdk-catalogue.json` when present; if a needed input is missing, report the gap. If MCP is available, inspect `tools/list` and its schemas before choosing tools: profiles and versions differ. Use available `list_services`, `get_service_status`, `search_api` (language tokens `c`, `cpp`, `csharp`, `lua`), `get_symbol`, `get_example`, `get_capability_status` and `check_compatibility`; resolve procedures with guide and workflow tools where offered. A service-status result is a static registry snapshot: require `source_binding.state == "matched"` for a schema-2 catalogue, preserve `unbound` for older schema-1 catalogues, and do not infer a live provider from it. Discovery grants no build or runtime access. Direct kit references and CLI tools remain valid when MCP is unavailable. Never mix a moving catalogue with a pinned kit.
 
@@ -31,7 +33,7 @@ Read [language and build routes](references/build.md) for exact commands and lan
 
 Validate the final manifest and widget nodes using `validate_manifest_and_widgets` when offered; inspect `valid` and all findings. This validates supplied text, not runtime pointers/providers. Otherwise inspect contracts and use the native checker, disclosing missing static validation. Keep negative fixtures outside the shipping tree.
 
-Build, run the applicable checks (including a generated check target when present) and stage the extension as described in the language reference. Find the actual checker executable, including configuration subdirectories. For a staged folder that should not be loaded yet, run `sco-plugin-check <folder> --no-load` for a static preflight that does not execute plugin code (what it checks and its limits are in [build routes](references/build.md)). Then recheck the staged folder in full and `--short-tables` root modes and explicitly invoke the feature command. Those normal native checks load and execute plugin code with the checker's user rights. Assert its exact semantic reply (`pong` for the default generated ping), not merely exit 0. Native and C# generated plugins declare API 1.1 to match their exported built-against version. Both root-table modes should pass defensively; a short root table does not establish admission by an API 1.0 host. A deliberately required appended member must disclose any short-mode refusal.
+Build, run the applicable checks (including a generated check target when present) and stage the extension as described in the language reference. Find the actual checker executable, including configuration subdirectories. For a staged folder that should not be loaded yet, run `sco-plugin-check <folder> --no-load` for a static preflight that does not execute plugin code. Then recheck in full and `--short-tables` root modes and explicitly invoke the feature command. These modes load and execute native code with the checker's user rights. Assert the exact semantic reply (`pong` for the default generated ping), not merely exit 0. Set the oldest required ABI 1.x minor as described in the [build routes](references/build.md), and keep `plugin.ini` and native exports consistent. A short-root check exercises optional-member handling; it does not prove admission by an older host. Check admission on the actual target host or a fixture that enforces that minor. Record any expected short-mode refusal when the extension requires a newer root member.
 
 Short-root mode exercises the no-query-service path. It does not simulate a present query returning absent, old, short or NULL-member providers: add focused public-provider fixtures when the feature uses services. Capability flags do not create providers. Use [debugging](../sco-debug-plugin/SKILL.md) for observed failures.
 

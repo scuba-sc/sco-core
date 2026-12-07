@@ -2247,6 +2247,12 @@ SPDX-FileCopyrightText = "2026 the sco-core contributors"
 SPDX-License-Identifier = "GPL-3.0-only"
 
 [[annotations]]
+path = "sdk/skills/sco-build-abi2-plugin/SKILL.md"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 the sco-core contributors"
+SPDX-License-Identifier = "GPL-3.0-only"
+
+[[annotations]]
 path = "tests/test_app.cpp"
 precedence = "override"
 SPDX-FileCopyrightText = "2026 the sco-core contributors"

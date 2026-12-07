@@ -1,8 +1,8 @@
 ---
 name: sco-build-launcher
-description: "Build, run and adapt the SDK reference launcher, or write a product launcher against the same contract: verify the kit, set the product config, build the Rust workspace, install a plugin from a zip, switch capabilities and connect an agent through the read-only mcp command. Use when a task needs a launcher, plugin folder manager or launcher-side MCP server for the sco-core host kit."
+description: "Build, run and adapt the ABI 1.x SDK reference launcher or write a product launcher against the same contract. Build the kit from selected Core source, configure the product, build the Rust workspace, and exercise local ZIP install, capability switches and read-only MCP."
 metadata:
-  version: "0.2.10"
+  version: "0.2.11"
 ---
 
 # Build a launcher for the SCO host kit
@@ -19,7 +19,7 @@ Never claim in-game behaviour. A built launcher, a passing test, a verified zip 
 
 ## Steps
 
-1. **Verify the kit.** Download the kit archives and `SHA256SUMS` from one release, check each hash before unpacking, and unpack each archive into its own new, empty folder. Record the version and hashes in the evidence record. A hash match identifies bytes only.
+1. **Build the kit.** From the selected Core source, build the `core` plugin kit with `sdk/package.py --development --profile core`; use the checkout selected by `SCO_CORE_DIR` if the consumer is configured with an override. Follow the input rules for standalone or submodule builds. Extract into an empty directory and record the source commit, profile and hashes. Published-asset checks are a separate human release step.
 2. **Set the product config.** Everything a product chooses is one `ProductConfig` in `crates/scl-contract/src/lib.rs`: name, slug, environment prefix, settings file, data folder, default packs, update source, version. Change `REFERENCE_PRODUCT` or build your own. Keep the slug short enough for the 63-character event-name limit. Do not change what the host kit fixes: capability switch names and the value `1`, the plugin folder rules and `disabled` marker, the settings key format, the zip rules.
 3. **Build and test.** From the launcher folder run `cargo build --release` and `cargo test` with the pinned Rust toolchain; use `--locked --offline` once the Cargo cache is filled. Prove a clean build by copying the folder without `target/` to a new location and building there. Report the exact commands and counts.
 4. **Run it on a scratch folder.** Use a new folder you made for the task, never a game folder. Run `status`, `capabilities`, `capabilities env`, `plugins list`. `status` must write nothing. Compare the printed environment block with the contract: five capability switches `1` and the diagnostic switch removed, unless the settings file says otherwise.
