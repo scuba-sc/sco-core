@@ -13,6 +13,10 @@
 //   - Tasks, event callbacks and commands always run on the game thread. While one runs, the
 //     game thread is "in a callout": GameThreadTick and DrainTasks refuse to nest.
 //   - Release() is game thread only; it may run inside a callout.
+//   - A host that links the runtime statically calls its entry points from main() or later, not
+//     from its own static constructors: the runtime binds its registries during its own static
+//     initialization, which may run after them. OnGameThread() is the exception and answers false
+//     at any time before SetGameThread().
 //
 // Owners: every subscription, command and task carries an owner, an opaque handle that is never
 // dereferenced (a plugin's sco_plugin*, or a host feature's own static). nullptr is the default

@@ -27,6 +27,12 @@ compiles the extracted tree and runs five host tests. It also checks that no
 game file is in `core-source`. See [host composition](game/host.md) for the
 lifecycle and its limits.
 
+A host that links the runtime statically calls its entry points from `main()`
+or later, never from its own static constructors. The runtime binds its
+registries during its own static initialization, which can run after them.
+`OnGameThread()` is the exception: it answers false at any time before
+`SetGameThread()`.
+
 ## Release archive
 
 The host adapter sources, private headers, tests and docs are in this profile

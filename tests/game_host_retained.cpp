@@ -573,10 +573,15 @@ static int ExitRegistryReaders() {
     const void* ipcTable = nullptr;
     CHECK(gApi && gApi->query_service(SCO_IPC_NAME, SCO_IPC_VERSION_1_0, &ipcTable) == SCO_OK && ipcTable);
     gIpc = static_cast<const sco_ipc_v1*>(ipcTable);
+    // A name of this process only. On POSIX it is unlinked as soon as the channel exists: the mapping stays
+    // usable until exit, and a retained exit (which never closes it) leaves no name behind.
+    char ipcName[SCO_IPC_MAX_NAME + 1];
+    std::snprintf(ipcName, sizeof ipcName, "exit_probe_%08x",
+                  static_cast<unsigned>(std::chrono::steady_clock::now().time_since_epoch().count()));
+    CHECK(gIpc && gIpc->create(gSelf, ipcName, SCO_IPC_MIN_CHANNEL_BYTES, 1, 1, &gIpcChannel) == SCO_OK);
 #ifndef _WIN32
-    shm_unlink("/SCO_synthetic.exit_probe");   // a mapping left by an earlier run: retained exits never close theirs
+    shm_unlink((std::string("/SCO_synthetic.") + ipcName).c_str());
 #endif
-    CHECK(gIpc && gIpc->create(gSelf, "exit_probe", SCO_IPC_MIN_CHANNEL_BYTES, 1, 1, &gIpcChannel) == SCO_OK);
     if (failures) return 1;
     constexpr int kReaders = 4;
     for (int i = 0; i < kReaders; ++i) std::thread(ReadRegistries).detach();
