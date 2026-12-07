@@ -8,6 +8,7 @@
 #include "sco/ui.h"
 #include "../api/internal.h"
 #include "../api/owned_publication.h"
+#include "../retained_static.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -28,10 +29,19 @@ struct Entry {
     Pose        pose;
 };
 
-std::mutex                                       g_lock;
-bool                                             g_started = false;
-std::vector<Entry>                               g_surfaces;   // ascending id
-std::vector<std::pair<const void*, std::string>> g_errors;     // owner -> last refused call
+// Held (retained_static.h): both plugin calls and product surface snapshots can run
+// during static destruction.
+using Errors = std::vector<std::pair<const void*, std::string>>;
+struct Registry {
+    std::mutex lock;
+    std::vector<Entry> surfaces;   // ascending id
+    Errors errors;                 // owner -> last refused call
+};
+Registry& g_registry = sco::detail::Held<Registry, __LINE__>();
+std::mutex&         g_lock = g_registry.lock;
+bool                g_started = false;
+std::vector<Entry>& g_surfaces = g_registry.surfaces;
+Errors&             g_errors = g_registry.errors;
 uint32_t                                         g_lastId = 0;
 uint64_t                                         g_revision = 0;
 

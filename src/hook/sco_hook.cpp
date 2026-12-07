@@ -1,5 +1,6 @@
 // sco/hook.h: near caves, code writes, instruction lengths and the detour registry.
 #include "sco/hook.h"
+#include "../retained_static.h"
 #include <atomic>
 #include <cstring>
 #include <mutex>
@@ -32,11 +33,23 @@ namespace {
 struct Cave { uint8_t* base; uint8_t* used; uint8_t* end; };
 struct Detour { uint8_t* target; size_t stolen; uint8_t saved[kMaxStolen]; };
 
-std::mutex          g_lock;     // caves, detours and the near allocator
-std::vector<Cave>   g_caves;
-std::vector<Detour> g_detours;
 struct Slot { void** slot; void* saved; };
-std::vector<Slot>   g_slots;    // SwapSlot registry
+// Held (retained_static.h): under the process-retained composition a retained loader window can still
+// commit or roll back slot swaps, and other retained threads can query them, while the process runs
+// static destructors; this bookkeeping is never destroyed there. Otherwise it is destroyed at exit as
+// plain statics are. The holder type is local to this file.
+struct HookState {
+    std::mutex          lock;     // caves, detours and the near allocator
+    std::vector<Cave>   caves;
+    std::vector<Detour> detours;
+    std::vector<Slot>   slots;    // SwapSlot registry
+};
+// Reached through a first-use accessor that caches its address: a standalone sco_hook client may query
+// hooks before this file's dynamic initialization, and a late call never re-enters the Held sentinel.
+HookState& Hooks() {
+    static HookState& state = sco::detail::Held<HookState, __LINE__>();
+    return state;
+}
 NearAllocator       g_nearAllocator = nullptr;   // SetNearAllocatorForTesting; nullptr = CarveNear
 thread_local uint32_t g_osError = 0;
 
@@ -73,7 +86,7 @@ void Unmap(uint8_t* p) {
 // A new cave in reach of anchor: tries addresses outward from it, 64 KiB apart (the Windows
 // allocation granularity). On POSIX the address is a hint; a mapping placed elsewhere is
 // released and the search goes on.
-Cave* NewCave(const uint8_t* anchor) {   // g_lock held
+Cave* NewCave(const uint8_t* anchor) {   // Hooks().lock held
     const uintptr_t a = reinterpret_cast<uintptr_t>(anchor) & ~static_cast<uintptr_t>(kCaveBytes - 1);
     for (uintptr_t d = kCaveBytes; d < static_cast<uintptr_t>(kReach) - 2 * kCaveBytes; d += kCaveBytes) {
         for (int side = 0; side < 2; ++side) {
@@ -82,8 +95,8 @@ Cave* NewCave(const uint8_t* anchor) {   // g_lock held
             uint8_t* p = MapAt(at);
             if (!p) continue;
             if (!InReach(anchor, p, p + kCaveBytes)) { Unmap(p); continue; }
-            g_caves.push_back({ p, p, p + kCaveBytes });
-            return &g_caves.back();
+            Hooks().caves.push_back({ p, p, p + kCaveBytes });
+            return &Hooks().caves.back();
         }
     }
     return nullptr;
@@ -91,11 +104,11 @@ Cave* NewCave(const uint8_t* anchor) {   // g_lock held
 
 size_t Rounded(size_t n) { return (n + 15) & ~static_cast<size_t>(15); }
 
-uint8_t* CarveNear(const void* anchorPtr, size_t n) {   // g_lock held
+uint8_t* CarveNear(const void* anchorPtr, size_t n) {   // Hooks().lock held
     const uint8_t* anchor = static_cast<const uint8_t*>(anchorPtr);
     if (!n || n > kCaveBytes) return nullptr;
     const size_t need = Rounded(n);
-    for (Cave& c : g_caves)
+    for (Cave& c : Hooks().caves)
         if (static_cast<size_t>(c.end - c.used) >= need && InReach(anchor, c.base, c.end)) {
             uint8_t* p = c.used;
             c.used += need;
@@ -110,10 +123,10 @@ uint8_t* CarveNear(const void* anchorPtr, size_t n) {   // g_lock held
 
 #if SCO_HOOK_X64
 // n bytes of executable memory anywhere (the far path's trampoline jumps back absolutely).
-uint8_t* CarveAny(size_t n) {   // g_lock held
+uint8_t* CarveAny(size_t n) {   // Hooks().lock held
     if (!n || n > kCaveBytes) return nullptr;
     const size_t need = Rounded(n);
-    for (Cave& c : g_caves)
+    for (Cave& c : Hooks().caves)
         if (static_cast<size_t>(c.end - c.used) >= need) {
             uint8_t* p = c.used;
             c.used += need;
@@ -121,13 +134,13 @@ uint8_t* CarveAny(size_t n) {   // g_lock held
         }
     uint8_t* p = MapAt(0);
     if (!p) return nullptr;
-    g_caves.push_back({ p, p + need, p + kCaveBytes });
+    Hooks().caves.push_back({ p, p + need, p + kCaveBytes });
     return p;
 }
 #endif
 
-Detour* Find(const void* target) {   // g_lock held
-    for (Detour& d : g_detours)
+Detour* Find(const void* target) {   // Hooks().lock held
+    for (Detour& d : Hooks().detours)
         if (d.target == target) return &d;
     return nullptr;
 }
@@ -260,7 +273,7 @@ uint32_t LastOsError() { return g_osError; }
 
 uint8_t* AllocateNear(const void* anchor, size_t n) {
     if (!anchor) return nullptr;
-    std::lock_guard<std::mutex> hold(g_lock);
+    std::lock_guard<std::mutex> hold(Hooks().lock);
     return CarveNear(anchor, n);
 }
 
@@ -334,11 +347,11 @@ Error InstallDetour(void* target, size_t stolen, void* detour, void** original) 
     if (!target || !detour || !original || (stolen && (stolen < kMinStolen || stolen > kMaxStolen)))
         return Error::BadArg;
     uint8_t* t = static_cast<uint8_t*>(target);
-    std::lock_guard<std::mutex> hold(g_lock);
+    std::lock_guard<std::mutex> hold(Hooks().lock);
     if (Find(t)) return Error::AlreadyHooked;   // before decoding: a hooked target starts with our jump
     size_t n = stolen ? stolen : StolenLength(t, kMinStolen);
     if (!n || n > kMaxStolen) return Error::BadArg;
-    g_detours.reserve(g_detours.size() + 1);   // the push below can't throw after target is patched
+    Hooks().detours.reserve(Hooks().detours.size() + 1);   // the push below can't throw after target is patched
 
     uint8_t patch[kMaxStolen];
     uint8_t* tramp = nullptr;
@@ -369,48 +382,48 @@ Error InstallDetour(void* target, size_t stolen, void* detour, void** original) 
     std::memcpy(d.saved, t, n);
     *original = tramp;
     if (!WriteCode(t, patch, n)) { *original = nullptr; return Error::Protect; }
-    g_detours.push_back(d);
+    Hooks().detours.push_back(d);
     return Error::None;
 #endif
 }
 
 Error RemoveDetour(void* target) {
-    std::lock_guard<std::mutex> hold(g_lock);
+    std::lock_guard<std::mutex> hold(Hooks().lock);
     Detour* d = Find(target);
     if (!d) return Error::NotHooked;
     if (!WriteCode(d->target, d->saved, d->stolen)) return Error::Protect;
-    g_detours.erase(g_detours.begin() + (d - g_detours.data()));
+    Hooks().detours.erase(Hooks().detours.begin() + (d - Hooks().detours.data()));
     return Error::None;
 }
 
 size_t RemoveAll() {
-    std::lock_guard<std::mutex> hold(g_lock);
+    std::lock_guard<std::mutex> hold(Hooks().lock);
     size_t removed = 0;
-    for (size_t i = g_detours.size(); i-- > 0;) {
-        const Detour& d = g_detours[i];
+    for (size_t i = Hooks().detours.size(); i-- > 0;) {
+        const Detour& d = Hooks().detours[i];
         if (!WriteCode(d.target, d.saved, d.stolen)) continue;   // stays installed; LastOsError()
-        g_detours.erase(g_detours.begin() + static_cast<std::ptrdiff_t>(i));
+        Hooks().detours.erase(Hooks().detours.begin() + static_cast<std::ptrdiff_t>(i));
         ++removed;
     }
     return removed;
 }
 
 bool IsHooked(const void* target) {
-    std::lock_guard<std::mutex> hold(g_lock);
+    std::lock_guard<std::mutex> hold(Hooks().lock);
     return Find(target) != nullptr;
 }
 
 size_t DetourCount() {
-    std::lock_guard<std::mutex> hold(g_lock);
-    return g_detours.size();
+    std::lock_guard<std::mutex> hold(Hooks().lock);
+    return Hooks().detours.size();
 }
 
 // ---- vtable slots -------------------------------------------------------------------------
 
 namespace {
 
-Slot* FindSlot(void* const* slot) {   // g_lock held
-    for (Slot& s : g_slots)
+Slot* FindSlot(void* const* slot) {   // Hooks().lock held
+    for (Slot& s : Hooks().slots)
         if (s.slot == slot) return &s;
     return nullptr;
 }
@@ -427,37 +440,37 @@ bool WriteSlot(void** slot, void* fn) {
 
 Error SwapSlot(void** slot, void* fn, void** original) {
     if (!slot || !fn || !original || reinterpret_cast<uintptr_t>(slot) % alignof(void*) != 0) return Error::BadArg;
-    std::lock_guard<std::mutex> hold(g_lock);
+    std::lock_guard<std::mutex> hold(Hooks().lock);
     if (FindSlot(slot)) return Error::AlreadyHooked;
-    g_slots.reserve(g_slots.size() + 1);   // the push below can't throw after the slot changed
+    Hooks().slots.reserve(Hooks().slots.size() + 1);   // the push below can't throw after the slot changed
     void* const saved = std::atomic_ref<void*>(*slot).load(std::memory_order_acquire);
     *original = saved;
     if (!WriteSlot(slot, fn)) { *original = nullptr; return Error::Protect; }
-    g_slots.push_back({ slot, saved });
+    Hooks().slots.push_back({ slot, saved });
     return Error::None;
 }
 
 Error RestoreSlot(void** slot) {
-    std::lock_guard<std::mutex> hold(g_lock);
+    std::lock_guard<std::mutex> hold(Hooks().lock);
     Slot* s = FindSlot(slot);
     if (!s) return Error::NotHooked;
     if (!WriteSlot(s->slot, s->saved)) return Error::Protect;
-    g_slots.erase(g_slots.begin() + (s - g_slots.data()));
+    Hooks().slots.erase(Hooks().slots.begin() + (s - Hooks().slots.data()));
     return Error::None;
 }
 
 bool IsSlotSwapped(void* const* slot) {
-    std::lock_guard<std::mutex> hold(g_lock);
+    std::lock_guard<std::mutex> hold(Hooks().lock);
     return FindSlot(slot) != nullptr;
 }
 
 size_t SlotCount() {
-    std::lock_guard<std::mutex> hold(g_lock);
-    return g_slots.size();
+    std::lock_guard<std::mutex> hold(Hooks().lock);
+    return Hooks().slots.size();
 }
 
 void SetNearAllocatorForTesting(NearAllocator allocator) {
-    std::lock_guard<std::mutex> hold(g_lock);
+    std::lock_guard<std::mutex> hold(Hooks().lock);
     g_nearAllocator = allocator;
 }
 

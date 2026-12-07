@@ -17,6 +17,7 @@
 #include "actors.h"
 #include "spawn.h"
 #include "../../api/internal.h"   // detail::Released
+#include "../../retained_static.h"
 #include "sco/caps.h"
 #include "sco/game/actors.h"
 #include "sco/game/events.h"
@@ -93,14 +94,20 @@ char g_whyLocal[128] = "", g_whySpawn[128] = "", g_whyDespawn[128] = "", g_whyHe
 struct Npc { const void* owner; uint64_t id; };
 enum class Stage : uint8_t { Waiting, Removed, Direct };
 struct Removal { uint64_t id; uint64_t at; Stage stage; };
-std::vector<Npc>     g_npcs;
-std::vector<Removal> g_removals;
+// The native quit callback can dispatch game.exit on the game thread while the runtime is
+// retained. Subscribers can still use the actor table, and fault cleanup can release NPCs.
+struct NpcState { std::vector<Npc> npcs; std::vector<Removal> removals; };
+NpcState& g_npcState = sco::detail::Held<NpcState, __LINE__>();
+std::vector<Npc>&     g_npcs = g_npcState.npcs;
+std::vector<Removal>& g_removals = g_npcState.removals;
 
 // Any thread (last_error, and the wrong-thread refusals). One entry per plugin handle plus the
 // no-handle slot (owner nullptr), reserved at start.
 struct Err { const void* owner; char text[160]; };
-std::mutex       g_errLock;
-std::vector<Err> g_errors;
+struct Errors { std::mutex lock; std::vector<Err> entries; };
+Errors& g_errorState = sco::detail::Held<Errors, __LINE__>();
+std::mutex&       g_errLock = g_errorState.lock;
+std::vector<Err>& g_errors = g_errorState.entries;
 
 template <typename T> T Rd(uintptr_t p) { return *reinterpret_cast<const T*>(p); }
 

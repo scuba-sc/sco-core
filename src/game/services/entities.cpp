@@ -26,6 +26,7 @@
 #include "actors.h"
 #include "spawn.h"
 #include "../../api/internal.h"   // detail::Released
+#include "../../retained_static.h"
 #include "sco/caps.h"
 #include "sco/game/actors.h"
 #include "sco/game/entities.h"
@@ -95,13 +96,17 @@ uint64_t g_startedAt = 0;
 
 // Game thread only. Reserved at start (SC_ENTITIES_MAX_OWNED), so nothing here allocates later.
 struct Owned { const void* owner; uint64_t id; uint64_t at; bool prefab = false; };
-std::vector<Owned> g_owned;
+// Native quit can still dispatch game.exit to clients of the entity tables, including fault cleanup.
+struct OwnedEntities { std::vector<Owned> entries; };
+std::vector<Owned>& g_owned = sco::detail::Held<OwnedEntities, __LINE__>().entries;
 
 // Any thread (last_error, and the wrong-thread refusals). One entry per plugin handle plus the
 // no-handle slot (owner nullptr), reserved at start.
 struct Err { const void* owner; char text[160]; };
-std::mutex       g_errLock;
-std::vector<Err> g_errors;
+struct Errors { std::mutex lock; std::vector<Err> entries; };
+Errors& g_errorState = sco::detail::Held<Errors, __LINE__>();
+std::mutex&       g_errLock = g_errorState.lock;
+std::vector<Err>& g_errors = g_errorState.entries;
 
 template <typename T> T Rd(uintptr_t p) { return *reinterpret_cast<const T*>(p); }
 
@@ -378,7 +383,9 @@ struct Watch {
 };
 
 Watch                 g_watches[SC_ENTITIES_MAX_WATCHES];
-std::mutex            g_wLock;
+// Unwatch and owner fault cleanup can take the lock during game.exit even with watches disabled.
+struct WatchLock { std::mutex lock; };
+std::mutex&           g_wLock = sco::detail::Held<WatchLock, __LINE__>().lock;
 std::atomic<uint32_t> g_active{ 0 };   // watches in use: the hooks' fast path
 uint32_t              g_nextGen = 0;
 

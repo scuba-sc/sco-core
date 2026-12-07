@@ -18,6 +18,7 @@
 #include "world_free_cam.h"
 #include "spawn.h"
 #include "../../api/internal.h"   // detail::Released
+#include "../../retained_static.h"
 #include "sco/caps.h"
 #include "sco/game/reads.h"
 #include "sco/game/services.h"
@@ -66,8 +67,9 @@ bool g_canRay = false, g_canCamera = false;
 char g_whyRay[128] = "", g_whyCamera[128] = "";
 int  g_raySlots = -1;   // the live-entity slot check: -1 not run, 0 failed, 1 passed
 
-// The last failure of any query, from any thread.
-std::mutex g_errLock;
+// The last failure of any query, from any thread, including a retained plugin thread.
+struct ErrorLock { std::mutex lock; };
+std::mutex& g_errLock = sco::detail::Held<ErrorLock, __LINE__>().lock;
 char       g_error[192] = "";
 
 FreeCamFlag    g_freeCam;

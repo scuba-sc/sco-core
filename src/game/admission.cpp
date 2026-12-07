@@ -3,6 +3,7 @@
 #include "admission.h"
 #include "sco/runtime.h"
 #include "../api/internal.h"
+#include "../retained_static.h"
 #include <atomic>
 namespace sco::game::host {
 namespace {
@@ -10,11 +11,17 @@ std::atomic<Admission (*)()> inspector{nullptr};
 std::atomic<bool> enabled{false};
 // Keep all owner access atomic even on C++20 libraries without the specialization.
 #if defined(__cpp_lib_atomic_shared_ptr) && __cpp_lib_atomic_shared_ptr >= 201711L && !defined(SCO_TEST_ATOMIC_SHARED_PTR_FALLBACK)
-std::atomic<std::shared_ptr<OwnedShutdown>> shutdownOwner;
+using ShutdownOwnerSlot = std::atomic<std::shared_ptr<OwnedShutdown>>;
+#else
+using ShutdownOwnerSlot = std::shared_ptr<OwnedShutdown>;
+#endif
+// Retained callers still load this slot, even when no shutdown owner was bound.
+struct AdmissionOwner { ShutdownOwnerSlot owner; };
+ShutdownOwnerSlot& shutdownOwner = sco::detail::Held<AdmissionOwner, __LINE__>().owner;
+#if defined(__cpp_lib_atomic_shared_ptr) && __cpp_lib_atomic_shared_ptr >= 201711L && !defined(SCO_TEST_ATOMIC_SHARED_PTR_FALLBACK)
 std::shared_ptr<OwnedShutdown> LoadShutdownOwner() { return shutdownOwner.load(); }
 void StoreShutdownOwner(std::shared_ptr<OwnedShutdown> owner) { shutdownOwner.store(std::move(owner)); }
 #else
-std::shared_ptr<OwnedShutdown> shutdownOwner;
 std::shared_ptr<OwnedShutdown> LoadShutdownOwner() { return std::atomic_load(&shutdownOwner); }
 void StoreShutdownOwner(std::shared_ptr<OwnedShutdown> owner) { std::atomic_store(&shutdownOwner, std::move(owner)); }
 #endif

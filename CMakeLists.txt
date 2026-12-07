@@ -2175,6 +2175,9 @@ if(SCO_BUILD_TESTS)
     add_test(NAME game_host_retained_${_mode} COMMAND test_game_host_retained ${_mode})
     set_tests_properties(game_host_retained_${_mode} PROPERTIES TIMEOUT 30)
   endforeach()
+  add_test(NAME game_host_retained_exit_subsystem_readers
+           COMMAND test_game_host_retained exit_subsystem_readers "${SCO_TEST_OUT}/retained-exit-subsystems")
+  set_tests_properties(game_host_retained_exit_subsystem_readers PROPERTIES TIMEOUT 30)
   set_tests_properties(game_host_retained_services_start game_host_retained_services_barrier_false game_host_retained_services_entry_refusals
                         game_host_retained_pak_barrier_false game_host_retained_pak_barrier_true PROPERTIES SKIP_RETURN_CODE 77)
   # The DataCore parser over tests/dcb_builder.h fixtures; it also writes the fixtures dcb_tool
