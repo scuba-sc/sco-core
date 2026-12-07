@@ -89,13 +89,13 @@ working directory, and set `SDK_DIR` to the absolute path of the folder holding
 **From a published release:** use an empty working directory, choose a tag from
 the [release list](https://github.com/scuba-sc/sco-core/releases) and get the core
 archive and `SHA256SUMS` from the same release. The walkthrough was last run on
-2026-11-11 with the SDK 2.4.0 core archive on Windows x64. This verification block
-uses SDK 2.4.0 as an example; change `TAG` and `ARCHIVE` together for another release.
+2026-11-11 with the SDK 2.4.0 core archive on Windows x64. Set `TAG` and
+`ARCHIVE` to the published tag and its exact core archive filename before running this block.
 
 <!-- release-block:download-core-verify -->
 ```sh
-TAG=sdk-v2.4.0
-ARCHIVE=sco-sdk-core-2.4.0.zip
+: "${TAG:?Set TAG to the published release tag}"
+: "${ARCHIVE:?Set ARCHIVE to the core archive name from that release}"
 env -u GITHUB_TOKEN -u GH_TOKEN gh release download "$TAG" -R scuba-sc/sco-core -p "$ARCHIVE" -p SHA256SUMS
 python3 - "$ARCHIVE" <<'PY'
 import hashlib
