@@ -40,9 +40,12 @@ The following host service tables under the reserved owner `sco` are **Stable**:
 | `sco.widgets` | 1.4 | [`sco_widgets.h`](../include/sco_widgets.h) |
 
 [`sco.local_endpoint` 1.0](api-v1.md#scolocal_endpoint-10) is a separate
-**Experimental** host service. Its [registry row](game/status.md#service-tables-and-capabilities)
-records SDK/provider evidence only; it is off by default and needs a host grant
-for each endpoint. The label is not a statement about live Rules support.
+**Experimental** host service on the development line. It is off by default;
+even when published it needs a trusted host grant for one exact loopback port
+per endpoint. This is not authenticated private-session traffic through
+`sco.net`. Its [registry row](game/status.md#service-tables-and-capabilities)
+records SDK layout and no-game provider fixture evidence only, not a loaded
+STAR Rules consumer or in-game support.
 
 A host service is still optional: a host or game build that does not offer one does not
 publish it, and `query_service` answers `SCO_NOT_FOUND`

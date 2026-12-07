@@ -47,7 +47,7 @@ build and check.
 
 ## Using an extracted SDK archive
 
-The current release:
+The selected source line has these coordinates:
 
 <!-- release-block:current-release-brief -->
 SDK **2.5.0** (candidate 1 designated for testing) uses Star Citizen game pack **0.8.1** (checked against Star Citizen
@@ -56,19 +56,23 @@ If published, the [`sdk-v2.5.0-rc.1` release page](https://github.com/scuba-sc/s
 The [release notes](../../docs/releases/sdk-v2.5.0.md) list what changed.
 <!-- /release-block:current-release-brief -->
 
-The release page lists the five profile archives, their SBOMs, `SHA256SUMS` and `release.json`.
-Use matching source, archive, catalogue and workflow identities for any supplied kit.
-Check `COMPATIBILITY.json` for the kit's versions, profile and source revisions
+The candidate designation above is not a published archive. For development,
+build the kit from your selected clean Core checkout, not from a release tag
+or archive. For the combined kit, run
+`python3 sdk/package.py --development --profile legacy --out dist` from that
+checkout. The kit takes its unpublished version from
+[`sdk/DEVELOPMENT_VERSION`](../../sdk/DEVELOPMENT_VERSION) and records its
+source commit. See the [development model](../../docs/development-model.md).
+
+For published kits, use the [release history](#previous-release-sdk-240) below
+and verify the archive against `SHA256SUMS` from the same release page. A
+development kit is not a release asset. For either kind, check
+`COMPATIBILITY.json` for the kit's versions, profile and source revisions
 (`COMPATIBILITY.json.game-sc` for the standalone game overlay). Where present,
 the SDK version is also in `VERSION`, or `sdk/VERSION` in source-layout kits.
-A development archive may have different coordinates from the release
-and is not itself a release asset.
-
-To use the combined kit, download the combined archive from the release page and check
-it against the release's `SHA256SUMS`. The combined kit,
-matching `game-sc` overlay and `host-source-sc` kit include the discovery launcher,
-compiler-built `sdk-catalogue.json` and matching `sdk-guides.json`. Earlier releases
-are covered under [Previous release](#previous-release-sdk-240) below.
+The combined kit, matching `game-sc` overlay and `host-source-sc` kit include
+the discovery launcher, compiler-built `sdk-catalogue.json` and matching
+`sdk-guides.json`.
 
 Use the combined kit directly, or compose the game overlay over the exact core
 kit required by its compatibility metadata ([archive composition](../../sdk/README.md#zips)).
@@ -93,7 +97,8 @@ On Windows use `py -3` instead of `python3`, with drive-qualified paths such as
 `C:/absolute/path/to/sco-sdk-<version>`. Default discovery includes scaffold, native,
 manifest/widget, guide and workflow tools. Guide tools read `sdk-guides.json`
 beside the catalogue; workflow tools use matching `sdk-workflows.json`. Compiler probes run during packaging, not when the client connects.
-Verify the zip against the release `SHA256SUMS`, and compare the first result's
+For a published kit, verify the zip against the release `SHA256SUMS`. For either
+kind of kit, compare the first result's
 `provenance` (`sdk_version`, `game_pack_version`, `source_sha`) with the kit's
 `COMPATIBILITY.json`, before relying on its catalogue; a version match does not
 establish matching source bytes, release approval, a loaded plugin or gameplay
@@ -169,6 +174,10 @@ unavailable, never served from the other layout. Results still report the
 recorded path.
 
 ### Previous release: SDK 2.4.0
+
+SDK 2.4.0 is the latest published stable SDK. SDK 2.4.1 is published only as
+[release candidate 1](../../docs/releases/sdk-v2.4.1.md#release-candidate-1);
+use that candidate's release page and digests if testing it.
 
 The 2.4.0 combined archive is `sco-sdk-2.4.0.zip` and unpacks to `sco-sdk-2.4.0`.
 This section describes that release and the candidates before it; their archives keep
@@ -854,6 +863,15 @@ reported only where a machine-readable or strictly parsed source exists; otherwi
 Neutral `sco.*` records, `sco_api` and the entrypoints have no game evidence:
 sigcheck and gameplay are `not_applicable`. A registry-labelled host service
 such as `sco.local_endpoint` can still have static service status.
+
+In the matching development catalogue, `get_service_status` for
+`sco.local_endpoint` describes an Experimental, default-off service with no
+independent capability bit and SDK layout and no-game provider fixture
+evidence. It cannot see whether a particular host published the table or
+granted a port to a live plugin load. A trusted host's exact `127.0.0.1` UDP
+port grant is not peer authentication and is unrelated to the configured
+private-session peers of `sco.net`. There is no loaded STAR Rules consumer
+qualification. Not run in game.
 
 Game-pack and registry-labelled host records carry `service_status`. It is **service-scoped**. When
 `sdk/status_registry.json` (`status_registry.json` in a kit) exists, its rows are the

@@ -339,16 +339,21 @@ its precise concurrency contract is unspecified. See [IPC](ipc.md).
 
 Source: [`sco_net.h`](../include/sco_net.h), [implementation](../src/net/service.cpp), [layout pin](../tests/abi_net.c).
 
-Publication also exposes `sco.net` capability. No active session is different
-from no service: registrations work offline, is_active/self_peer return 0,
-get_peers succeeds with zero peers, sends return UNAVAILABLE. No plugin method
-opens/joins/leaves a session. Session-scoped peer IDs are opaque; host ID is 1.
+Publication also exposes the `sco.net` capability. No active session is different
+from no service: registrations work offline, `is_active`/`self_peer` return 0,
+`get_peers` succeeds with zero peers, and sends return `SCO_UNAVAILABLE`.
+No method in this data table opens, joins or leaves a session. The separate
+[private-session broker](game/private-session.md) defaults to loopback; remote
+peers require host-configured exact private addresses, fresh local Host/Join
+consent and the session passphrase. Session-scoped peer IDs are opaque; host ID is 1.
 Channel name at most 64 bytes, under own plugin id; 32 channels/plugin. Payload
 max is 1,200 unreliable or 262,144 reliable bytes. Defaults: 256 messages and
 524,288 bytes/plugin/second, product-adjustable; quota overflow drops send.
 Reliable channel ordering/delivery semantics apply to an established session,
-not a guarantee that queued sends survive disconnection or unload. Messages are
-not encrypted: do not send secrets. See [network messages](net.md).
+not a guarantee that queued sends survive disconnection or unload. The session
+backend authenticates joins and checks message integrity; messages are not
+encrypted. Do not send secrets. This is not the local loopback grant service.
+See [network messages](net.md).
 
 | Method | Size / since | Inputs, outputs and buffer contract | Ownership / allocation | Thread / reentrancy | Errors / absent capability | Cancellation / cleanup |
 |---|---|---|---|---|---|---|
@@ -364,17 +369,22 @@ not encrypted: do not send secrets. See [network messages](net.md).
 
 Source: [`sco_local_endpoint.h`](../include/sco_local_endpoint.h),
 [provider](../src/local_endpoint.cpp), [layout pin](../tests/abi_local_endpoint.c).
-Optional, off by default; lookup does not imply a grant, and there is no separate
-`has()` capability. The product owns admission and grants one exact peer port
-to a live plugin load. Each grant or open endpoint occupies one of 16 host slots;
-the host can have at most one grant or endpoint per owner. No socket handle or
-queue pointer crosses the ABI. The provider pumps up to 16 outbound sends and 16 inbound reads per
-endpoint on each tick. It does not retry refused UDP sends; foreign, empty or
-oversize input or newest input when full is not admitted to the receive queue.
-Receipts omit payload, address and owner; counters exclude kernel UDP loss.
-Application admission, peer identity and protocol ACKs are separate. Native
-C/C++ only; no C# or Lua binding. SDK/provider fixtures only. Not run in game.
-See [API and adoption gates](api-v1.md#scolocal_endpoint-10).
+Experimental, off by default. Lookup does not imply a grant, and there is no
+separate `has()` capability. The product owns admission. Only trusted host code
+can grant a live plugin load one attach to an exact UDP port on `127.0.0.1`.
+Each pending grant or open endpoint occupies one of 16 host slots, at most one
+per owner. No socket handle or queue pointer crosses the ABI. The provider
+attempts up to 16 outbound sends and 16 inbound reads per endpoint on each tick.
+It does not retry refused UDP sends. It discards inbound datagrams from any
+other address or port, empty or oversize datagrams, and new datagrams when the
+receive queue is full. Receipts omit payload, address and owner; counters
+exclude kernel UDP loss.
+
+Source filtering is not peer authentication, and a grant does not join a
+`sco.net` session. Application admission and protocol ACKs are
+separate. C and C++ only; no C# or Lua binding. Evidence is limited to SDK
+layout and no-game provider fixtures, not a loaded STAR Rules consumer. Not
+run in game. See [the API](api-v1.md#scolocal_endpoint-10).
 
 | Method | Size / since | Inputs, outputs and buffer contract | Ownership / allocation | Thread / reentrancy | Errors / absent capability | Cancellation / cleanup |
 |---|---|---|---|---|---|---|
