@@ -30,9 +30,10 @@ const WARMUP: usize = 5;
 const TIMED: usize = 50;
 const ITERATIONS: u32 = 1_000;
 const MIN_SERVICE_TICKS: u64 = 100;
-const EXPECTED_SUM: u32 = 2 * ITERATIONS;
+const COUNT_RESULT: u32 = 2;
 
 type Result<T, E = String> = std::result::Result<T, E>;
+type TimedBatch = (std::result::Result<u32, ResultCode>, Option<u64>);
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -62,6 +63,7 @@ struct Run {
     route: Route,
     timer: Timer,
     setup_entries: Entries,
+    first_count: Batch,
     warmup: Vec<Batch>,
     service: Vec<Batch>,
     no_service: Batch,
@@ -147,7 +149,7 @@ fn compare(component: &Path, json: &Path) -> Result<()> {
     drop(bytes);
     let fixture = Inventory::fixture();
     let mut report = Report {
-        schema: 1,
+        schema: 2,
         lane: "synthetic_inventory_scalar_count",
         build_profile: if cfg!(debug_assertions) { "debug" } else { "optimized" },
         target_os: std::env::consts::OS,
@@ -160,7 +162,7 @@ fn compare(component: &Path, json: &Path) -> Result<()> {
         provider_initial_state_sha256: fixture.initial_state_digest(),
         engine: "workspace-locked Wasmtime/Cranelift; fuel and epoch interruption enabled",
         process_model: "sequential fresh same-executable process per route and block; native is an in-process checked ABI caller, not a DLL or shared-library load; no game or stock installed host",
-        timing_scope: "outer HOST callback including batch entry/exit, metered loop and identical provider counter increments; per-batch fuel/epoch arming immediately before the timer; no startup, other setup, verification, counter reads, warmups or retirements in service samples; no-service control not subtracted",
+        timing_scope: "outer HOST callback including batch entry/exit, metered loop and identical provider counter increments; fuel/epoch arming before the timer; first_count is one checked COUNT after committed setup, before warmups, and is excluded from service samples; no-service control not subtracted",
         timer_limitation: "native monotonic clock, nominal resolution only; elapsed includes descheduling; no OS pinning, boot-cold claim or watchdog around the child process",
         planned_paired_blocks: BLOCKS,
         valid_paired_blocks: 0,
@@ -168,7 +170,7 @@ fn compare(component: &Path, json: &Path) -> Result<()> {
         warmup_batches_per_run: WARMUP,
         service_batches_per_run: TIMED,
         minimum_service_ticks: MIN_SERVICE_TICKS,
-        expected_batch_sum: EXPECTED_SUM,
+        expected_batch_sum: COUNT_RESULT * ITERATIONS,
         runs: Vec::with_capacity(2 * (BLOCKS as usize + 1)),
         metrics: None,
         failed_run: None,
@@ -290,8 +292,8 @@ fn worker(block: u32, route: Route, component: &Path, digest: &str) -> Result<Ru
                             callback(&kernel, owner, || NativeCount::open(&kernel, owner))?,
                         )?;
                         abi("commit native consumer", kernel.commit(owner))?;
-                        let run = measure(block, route, timer, probe, |service, timed| {
-                            time_batch(&kernel, owner, timed, || native.batch(service))
+                        let run = measure(block, route, timer, probe, |iterations, service, timed| {
+                            time_batch(&kernel, owner, timed, || native.batch(iterations, service))
                         });
                         let closed = callback(&kernel, owner, || native.close())
                             .and_then(|code| abi("close starter and release lease", code));
@@ -317,12 +319,12 @@ fn worker(block: u32, route: Route, component: &Path, digest: &str) -> Result<Ru
                         // then retains one starter handle for every service batch in this run.
                         abi("component activation result", active)?;
                         abi("commit Wasm consumer", kernel.commit(owner))?;
-                        measure(block, route, timer, probe, |service, timed| {
+                        measure(block, route, timer, probe, |iterations, service, timed| {
                             let armed =
                                 guest.arm_batch().map_err(|e| format!("arm batch: {e:#}"))?;
                             let (guest_result, elapsed) =
                                 time_batch(&kernel, owner, timed, || {
-                                    armed.call(ITERATIONS, service)
+                                    armed.call(iterations, service)
                                 })?;
                             Ok((
                                 guest_result.map_err(|e| format!("batch failed: {e:#}"))?,
@@ -368,25 +370,25 @@ fn measure(
     route: Route,
     timer: Timer,
     entries: &Cell<Entries>,
-    mut batch: impl FnMut(bool, bool) -> Result<(std::result::Result<u32, ResultCode>, Option<u64>)>,
+    mut batch: impl FnMut(u32, bool, bool) -> Result<TimedBatch>,
 ) -> Result<Run> {
     let setup_entries = entries.get();
-    let mut sample = |service: bool, timed: bool| -> Result<Batch> {
+    let mut sample = |iterations: u32, service: bool, timed: bool| -> Result<Batch> {
         let before = entries.get();
-        let (observed, elapsed_ticks) = batch(service, timed)?;
+        let (observed, elapsed_ticks) = batch(iterations, service, timed)?;
         let sum = abi("batch result", observed)?;
         let after = entries.get();
         let count = after.count - before.count;
         let other = after.other - before.other;
-        let expected_entries = if service { ITERATIONS } else { 0 };
-        if sum != EXPECTED_SUM || count != u64::from(expected_entries) || other != 0 {
+        let expected_entries = if service { iterations } else { 0 };
+        if sum != COUNT_RESULT * iterations || count != u64::from(expected_entries) || other != 0 {
             return Err(format!(
                 "invalid batch: sum {sum}, COUNT entries {count}, other entries {other}"
             ));
         }
         let fewer_than_100_ticks =
             elapsed_ticks.map(|ticks| ticks < MIN_SERVICE_TICKS * timer.resolution_ticks);
-        if service && fewer_than_100_ticks == Some(true) {
+        if service && iterations == ITERATIONS && fewer_than_100_ticks == Some(true) {
             return Err("service batch spanned fewer than 100 timer ticks".into());
         }
         Ok(Batch {
@@ -397,15 +399,16 @@ fn measure(
             fewer_than_100_ticks,
         })
     };
+    let first_count = sample(1, true, block != 0)?;
     let mut warmup = Vec::with_capacity(WARMUP);
     for _ in 0..WARMUP {
-        warmup.push(sample(true, false)?);
+        warmup.push(sample(ITERATIONS, true, false)?);
     }
     let mut service = Vec::with_capacity(TIMED);
     for _ in 0..TIMED {
-        service.push(sample(true, block != 0)?);
+        service.push(sample(ITERATIONS, true, block != 0)?);
     }
-    let no_service = sample(false, block != 0)?;
+    let no_service = sample(ITERATIONS, false, block != 0)?;
     let service_mean_ns_per_call = (block != 0).then(|| {
         let ticks: u64 = service.iter().filter_map(|batch| batch.elapsed_ticks).sum();
         ticks as f64 * 1e9 / timer.ticks_per_second as f64 / (TIMED as f64 * f64::from(ITERATIONS))
@@ -415,6 +418,7 @@ fn measure(
         route,
         timer,
         setup_entries,
+        first_count,
         warmup,
         service,
         no_service,
@@ -502,18 +506,19 @@ impl NativeCount {
     }
 
     #[inline(never)]
-    fn batch(&self, service: bool) -> std::result::Result<u32, ResultCode> {
+    fn batch(&self, iterations: u32, service: bool) -> std::result::Result<u32, ResultCode> {
         fn sum_counts(
+            iterations: u32,
             mut count: impl FnMut() -> std::result::Result<u32, ResultCode>,
         ) -> std::result::Result<u32, ResultCode> {
             let mut sum = 0_u32;
-            for _ in 0..ITERATIONS {
+            for _ in 0..iterations {
                 sum = sum.checked_add(count()?).ok_or(LIMIT_EXCEEDED)?;
             }
             Ok(sum)
         }
         if service {
-            sum_counts(|| {
+            sum_counts(iterations, || {
                 let mut response = InventoryCountResult {
                     size: size_of::<InventoryCountResult>() as u32,
                     count: 0,
@@ -531,7 +536,7 @@ impl NativeCount {
                 Ok(response.count)
             })
         } else {
-            sum_counts(|| Ok(black_box(2)))
+            sum_counts(iterations, || Ok(black_box(COUNT_RESULT)))
         }
     }
 
