@@ -123,19 +123,36 @@ Open acceptance and implementation work:
    of the project owner, not a code change.
 4. **A Rust host.** Track Platform 3.0 separately from the ABI 1.x release line.
    The reference launcher is Rust; the current in-game host and menu are C++.
-5. **sc-mp:** qualify the relay and authority boundaries without broadening
-   the game process's offline admission; qualify co-presence in game separately.
-6. **Out-of-game certification:** a complete suite across the bundled plugins,
+5. **Out-of-game certification:** a complete suite across the bundled plugins,
    mock providers, scenario runner and refusal paths.
-7. **Core valid-input parity** for #302, then native expansion: container
+6. **Core valid-input parity** for #302, then native expansion: container
    traversal, spatial and zone conversion, multi-hit raycasts, mission and economy
    catalogues, and seated actor and crew persistence.
-8. **A first-time-contributor dry run:** follow the source-to-plugin and
+7. **A first-time-contributor dry run:** follow the source-to-plugin and
    published-kit-to-plugin instructions, then fix the friction they expose.
 
 Follow the linked issues; the project owner records and decides game acceptance.
 The [interactive 2.4.0 roadmap](https://scuba-sc.github.io/sco-core/roadmap/)
 is a historical view of that milestone.
+
+## Optional community multiplayer
+
+SDK <!--rv:sdk_version-->2.5.0<!--/rv--> is a development line. Its `sco.net`
+service provides bounded, authenticated private-session messaging under host
+control. It does not encrypt traffic, open a public socket for plugins, or
+establish a shared world. The optional local datagram work is separate:
+a host-selected same-PC endpoint is not a public connection or proof of delivery.
+Plugin API 1.x and the separate Platform 3.0 ABI 2 require their own qualification.
+
+The roadmap includes optional internet sessions on community-operated services
+without opening public network access for the game process. The SDK supplies
+reusable transport and lifecycle contracts; products own explicit Host/Join,
+server discovery and network policy. A relay forwards messages; only the rules
+host can commit a named shared outcome. Mode policy and world persistence stay
+outside the SDK. The offline profile must work without any network service.
+No connection to official game services, anti-cheat bypass, telemetry or
+account tampering is in scope. Current multiplayer evidence is synthetic or
+headless. Not run in game.
 
 ## Contribute
 
