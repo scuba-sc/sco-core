@@ -52,6 +52,8 @@ pub(crate) struct Plan<'a> {
     pub nodes: BTreeMap<String, Source>,
     pub order: Cow<'a, [String]>,
     pub bindings: BTreeMap<String, Binding>,
+    #[cfg(feature = "wasm")]
+    pub wasm_settings: BTreeMap<String, Vec<(String, String)>>,
 }
 
 pub(crate) fn prepare<'a>(
@@ -292,10 +294,30 @@ pub(crate) fn prepare<'a>(
         Some(lock) => Cow::Borrowed(replayed_order(lock, objects, &nodes, &bindings)?),
         None => Cow::Owned(lab_order(&nodes, &bindings)?),
     };
+    #[cfg(feature = "wasm")]
+    let wasm_settings = profile
+        .config
+        .iter()
+        .filter(|(id, _)| matches!(nodes.get(*id), Some(Source::Wasm(_))))
+        .map(|(id, values)| {
+            let strings = values
+                .iter()
+                .map(|(key, value)| {
+                    value
+                        .as_str()
+                        .map(|value| (key.clone(), value.to_owned()))
+                        .ok_or_else(|| format!("component setting {id}.{key} must be a string"))
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok::<_, String>((id.clone(), strings))
+        })
+        .collect::<Result<_, _>>()?;
     Ok(Plan {
         nodes,
         order,
         bindings,
+        #[cfg(feature = "wasm")]
+        wasm_settings,
     })
 }
 

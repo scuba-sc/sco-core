@@ -1,20 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-only
+use super::wasm_plugin::{call, Linked};
 use super::{describe, host_result, Backing, Instance, Session, Step};
-use crate::{ExtensionReport, RunOptions};
+use crate::{ExtensionReport, RunObservation, RunOptions};
 use sco_contracts::{
-    ResultCode, CAPABILITY_MISSING, EXTENSION_FAILED, INVENTORY, OK, VERSION_INCOMPATIBLE,
+    ResultCode, BAD_ARGUMENT, CAPABILITY_MISSING, EXTENSION_FAILED, INVENTORY, OK,
+    VERSION_INCOMPATIBLE,
 };
 use sco_package::Installed;
-use sco_plugin_wasm::{AcquireError, ComponentEngine};
+use sco_plugin_wasm::{AcquireError, ComponentEngine, OUTPUT};
 use std::mem::ManuallyDrop;
+use std::time::Instant;
 
 impl Session {
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn start_wasm(
         &mut self,
         id: &str,
         object: Box<Installed>,
         options: &RunOptions,
         engine: &mut Option<ComponentEngine>,
+        settings: &[(String, String)],
+        sample_first: bool,
+        first_wasm: &mut Option<RunObservation>,
     ) -> Step {
         let m = &object.manifest;
         let row = self.report.extensions.len();
@@ -24,19 +31,35 @@ impl Session {
             &object.digest,
             true,
         ));
-        let static_import = m
-            .requires
-            .get(INVENTORY.id)
-            .or_else(|| m.optional.get(INVENTORY.id));
+        // The output declaration selects the separate lifecycle world. It remains a static
+        // import, not an optional or ambient grant, even if a package puts it in [optional].
+        let lifecycle = m.requires.contains_key(OUTPUT.id) || m.optional.contains_key(OUTPUT.id);
+        let imports = if lifecycle {
+            &[INVENTORY.id, OUTPUT.id][..]
+        } else {
+            &[INVENTORY.id]
+        };
         let admission = self.required(options, m).and_then(|()| {
-            let range = static_import.ok_or((
-                CAPABILITY_MISSING,
-                format!(
-                    "static import {} does not have a binding declaration",
-                    INVENTORY.id
-                ),
-            ))?;
-            self.binding(options, m, INVENTORY.id, range)
+            for id in imports {
+                let range = m
+                    .requires
+                    .get(*id)
+                    .or_else(|| m.optional.get(*id))
+                    .ok_or_else(|| {
+                        (
+                            CAPABILITY_MISSING,
+                            format!("static import {id} does not have a binding declaration"),
+                        )
+                    })?;
+                self.binding(options, m, id, range)?;
+            }
+            if !lifecycle && !settings.is_empty() {
+                return Err((
+                    BAD_ARGUMENT,
+                    "the benchmark world does not accept settings".into(),
+                ));
+            }
+            Ok(())
         });
         if let Err((code, reason)) = admission {
             self.report.extensions[row].fail("refused", "bindings", code, &reason);
@@ -63,11 +86,12 @@ impl Session {
                 ComponentEngine::new().map_err(|e| format!("starting component engine: {e}"))?,
             );
         }
-        let prepared = match engine
-            .as_ref()
-            .expect("initialized component engine")
-            .prepare(&bytes)
-        {
+        let compile_started = sample_first.then(Instant::now);
+        let prepared = match Linked::new(
+            engine.as_ref().expect("initialized component engine"),
+            &bytes,
+            lifecycle,
+        ) {
             Ok(prepared) => prepared,
             Err(error) => {
                 self.report.extensions[row].fail(
@@ -79,13 +103,10 @@ impl Session {
                 return Ok(());
             }
         };
+        let compile_and_prelink = compile_started.map(|start| start.elapsed());
         let k = self.kernel.clone();
-        // This WIT world exposes only inventory.read. The static import is never
-        // silently degraded; its grant was checked above even if marked optional.
-        let owner = host_result(
-            "create component owner",
-            k.create_owner(id, &[INVENTORY.id], &[]),
-        )?;
+        // No capability outside the recognized world crosses the guest boundary.
+        let owner = host_result("create component owner", k.create_owner(id, imports, &[]))?;
         let i = self.instances.len();
         let r = &mut self.report.extensions[row];
         r.owner = Some(owner);
@@ -106,17 +127,30 @@ impl Session {
         host_result("begin component activation", k.begin_activation(owner))?;
         let mut guest = None;
         let mut error_detail = None;
-        let outcome = k.invoke_callback(owner, || match prepared.instantiate(&k, owner) {
-            Ok(value) => {
-                guest = Some(value);
-                OK
-            }
-            Err(error) => {
-                let code = error
-                    .downcast_ref::<AcquireError>()
-                    .map_or(EXTENSION_FAILED, |e| e.0);
-                error_detail = Some(format!("{error:#}"));
-                code
+        let outcome = k.invoke_callback(owner, || {
+            let instantiate_started = sample_first.then(Instant::now);
+            let instance = prepared.instantiate(&k, owner);
+            let instantiate = instantiate_started.map(|start| start.elapsed());
+            match instance {
+                Ok(value) => {
+                    if let Some((compile_and_prelink, instantiate)) =
+                        compile_and_prelink.zip(instantiate)
+                    {
+                        *first_wasm = Some(RunObservation::FirstWasmInstantiation {
+                            compile_and_prelink,
+                            instantiate,
+                        });
+                    }
+                    guest = Some(value);
+                    OK
+                }
+                Err(error) => {
+                    let code = error
+                        .downcast_ref::<AcquireError>()
+                        .map_or(EXTENSION_FAILED, |e| e.0);
+                    error_detail = Some(format!("{error:#}"));
+                    code
+                }
             }
         });
         if outcome.code != OK {
@@ -130,20 +164,8 @@ impl Session {
             guest.expect("instantiated component"),
         )));
         self.report.extensions[row].initialised = true;
-        let outcome = k.invoke_callback(owner, || match guest.activate() {
-            Ok(Ok(())) => OK,
-            Ok(Err(code)) => {
-                error_detail = Some(format!("guest returned error {code}"));
-                EXTENSION_FAILED
-            }
-            Err(error) => {
-                error_detail = Some(format!("{error:#}"));
-                EXTENSION_FAILED
-            }
-        });
-        if outcome.code != OK {
-            let detail = error_detail.unwrap_or_else(|| describe("activate", &outcome));
-            return self.fail_wasm(i, row, "activate", outcome.code, &detail);
+        if let Err((code, detail)) = call(&k, owner, "activate", || guest.activate(settings)) {
+            return self.fail_wasm(i, row, "activate", code, &detail);
         }
         if let Err(code) = k.commit(owner) {
             return self.fail_wasm(i, row, "commit", code, "component owner commit refused");

@@ -6,6 +6,8 @@ mod plan;
 mod report;
 mod retirement;
 mod session;
+#[cfg(feature = "wasm")]
+pub mod wasm_output;
 
 pub use plan::PLATFORM as PLATFORM_VERSION;
 pub use report::{ExtensionReport, ExtensionStatus, ProviderReport, RunReport, StatusKind};
@@ -22,6 +24,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::TryLockError;
+use std::time::Duration;
 
 #[cfg(feature = "native")]
 const LAB_TARGET: &str = if cfg!(target_os = "linux") {
@@ -58,6 +61,20 @@ pub struct RunOptions {
     pub retire_after_ready: Vec<String>,
 }
 
+/// In-process observations for the embedding host, not plugin callbacks.
+pub enum RunObservation {
+    /// The first successful component instantiation in this run. Instantiation includes checked
+    /// acquisitions and store construction, not compilation, prelink, or guest activation.
+    FirstWasmInstantiation {
+        compile_and_prelink: Duration,
+        instantiate: Duration,
+    },
+    /// All selected owners committed and remain live; no ready event has been dispatched.
+    ActivationCommitted,
+    /// Ready and the first tick completed with all selected owners still live, before stopping.
+    WorkloadComplete,
+}
+
 // Keep two runs from sharing native module state, and refuse all later runs after a retention.
 static RUN_RETAINED: Mutex<bool> = Mutex::new(false);
 
@@ -77,6 +94,57 @@ pub unsafe fn run(
     builtins: Vec<SelectedBuiltin>,
     contracts: &[&'static Contract],
     options: &RunOptions,
+) -> RunReport {
+    // SAFETY: uses the same store and native admission contract as this entry point.
+    unsafe {
+        run_inner(
+            profile, host_id, store, selection, builtins, contracts, options, None,
+        )
+    }
+}
+
+/// Like [`run`], with synchronous host observations on the calling thread, outside guest entries.
+/// The observer must return promptly and must not panic. A refused activation never emits
+/// [`RunObservation::ActivationCommitted`].
+///
+/// # Safety
+/// The safety requirements for [`run`] apply unchanged.
+#[allow(clippy::too_many_arguments)]
+pub unsafe fn run_observed(
+    profile: &Manifest,
+    host_id: &str,
+    store: &Store,
+    selection: Selection<'_>,
+    builtins: Vec<SelectedBuiltin>,
+    contracts: &[&'static Contract],
+    options: &RunOptions,
+    observer: &mut dyn FnMut(RunObservation),
+) -> RunReport {
+    // SAFETY: uses the same store and native admission contract as this entry point.
+    unsafe {
+        run_inner(
+            profile,
+            host_id,
+            store,
+            selection,
+            builtins,
+            contracts,
+            options,
+            Some(observer),
+        )
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe fn run_inner(
+    profile: &Manifest,
+    host_id: &str,
+    store: &Store,
+    selection: Selection<'_>,
+    builtins: Vec<SelectedBuiltin>,
+    contracts: &[&'static Contract],
+    options: &RunOptions,
+    observer: Option<&mut dyn FnMut(RunObservation)>,
 ) -> RunReport {
     let mut report = RunReport::preparing(&profile.plugin.id);
     let mut retained = match RUN_RETAINED.try_lock() {
@@ -100,7 +168,7 @@ pub unsafe fn run(
         }
     };
     // SAFETY: mapping is gated separately by exact-digest native admission at the use site.
-    let report = unsafe { session::execute(plan, store, contracts, options, report) };
+    let report = unsafe { session::execute(plan, store, contracts, options, report, observer) };
     *retained = report.state == "retained";
     report
 }

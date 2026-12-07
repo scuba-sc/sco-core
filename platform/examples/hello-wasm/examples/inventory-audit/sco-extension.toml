@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: GPL-3.0-only
+schema = 1
+
+[plugin]
+id = "inventory-audit"
+name = "Inventory Audit"
+description = "Report repeated catalogue keys and watch for a specific item in a container snapshot."
+version = "1.0.0"
+kind = "wasm"
+license = "GPL-3.0-only"
+entry = "payload/inventory_audit.wasm"
+
+[platform]
+sdk = ">=3.0, <4.0"
+target = "any"
+
+[requires]
+"game.inventory.read" = "2.0"
+"sco.plugin.output" = "1.0"
+
+[permissions]
+capabilities = ["game.inventory.read", "sco.plugin.output"]

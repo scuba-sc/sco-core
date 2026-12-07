@@ -2,7 +2,10 @@
 use super::plan::{Binding, Plan, Source};
 #[cfg(feature = "native")]
 use super::PrivateState;
-use super::{retire_owner, stage_provider, ProviderReport, RunOptions, RunReport, SelectedBuiltin};
+use super::{
+    retire_owner, stage_provider, ProviderReport, RunObservation, RunOptions, RunReport,
+    SelectedBuiltin,
+};
 use sco_abi::{REPORT_ERROR, REPORT_WARN};
 use sco_contracts::{
     runtime_event, Contract, Handle, ResultCode, CAPABILITY_MISSING, EXTENSION_FAILED, OK,
@@ -25,6 +28,8 @@ use std::mem::ManuallyDrop;
 mod native;
 #[cfg(feature = "wasm")]
 mod wasm;
+#[cfg(feature = "wasm")]
+mod wasm_plugin;
 
 #[cfg(feature = "native")]
 type Issue = (ResultCode, String);
@@ -42,7 +47,7 @@ enum Backing {
     #[cfg(feature = "wasm")]
     Wasm {
         object: Box<sco_package::Installed>,
-        guest: Option<ManuallyDrop<Box<sco_plugin_wasm::WasmPlugin>>>,
+        guest: Option<ManuallyDrop<Box<wasm_plugin::Guest>>>,
     },
 }
 
@@ -81,6 +86,7 @@ pub(crate) unsafe fn execute(
     contracts: &[&'static Contract],
     options: &RunOptions,
     mut report: RunReport,
+    mut observer: Option<&mut dyn FnMut(RunObservation)>,
 ) -> RunReport {
     #[cfg(not(feature = "native"))]
     let _ = store;
@@ -115,6 +121,8 @@ pub(crate) unsafe fn execute(
     };
     #[cfg(feature = "wasm")]
     let mut engine = None;
+    #[cfg(feature = "wasm")]
+    let mut first_wasm = None;
     let result = (|| -> Step {
         turn(&kernel, || {
             for contract in contracts {
@@ -135,13 +143,38 @@ pub(crate) unsafe fn execute(
                         session.start_native(id, candidate, store, options)?;
                     },
                     #[cfg(feature = "wasm")]
-                    Source::Wasm(object) => session.start_wasm(id, object, options, &mut engine)?,
+                    Source::Wasm(object) => {
+                        session.start_wasm(
+                            id,
+                            object,
+                            options,
+                            &mut engine,
+                            plan.wasm_settings.get(id).map_or(&[], Vec::as_slice),
+                            observer.is_some() && first_wasm.is_none(),
+                            &mut first_wasm,
+                        )?;
+                    }
                 }
                 session.reconcile_faults()
             })?;
         }
         session.report.transition("running");
+        if let Some(observe) = observer.as_mut() {
+            #[cfg(feature = "wasm")]
+            if let Some(phases) = first_wasm {
+                observe(phases);
+            }
+            if session.all_committed(plan.order.as_ref().len()) {
+                observe(RunObservation::ActivationCommitted);
+                session
+                    .report
+                    .phase_trace
+                    .push("observe:activation-committed".into());
+            }
+        }
         turn(&kernel, || session.event(runtime_event::READY.id, &[]))?;
+        #[cfg(feature = "wasm")]
+        turn(&kernel, || session.ready_wasm())?;
         for id in &options.retire_after_ready {
             if let Some(i) = session.live_index(id) {
                 turn(&kernel, || session.close_group(i, false))?;
@@ -156,6 +189,15 @@ pub(crate) unsafe fn execute(
         turn(&kernel, || {
             session.event(runtime_event::TICK.id, &0_u64.to_le_bytes())
         })?;
+        if let Some(observe) = observer.as_mut() {
+            if session.all_committed(plan.order.as_ref().len()) {
+                observe(RunObservation::WorkloadComplete);
+                session
+                    .report
+                    .phase_trace
+                    .push("observe:workload-complete".into());
+            }
+        }
         turn(&kernel, || {
             host_result("begin stopping", kernel.begin_stopping())?;
             session.report.transition("stopping");
@@ -296,6 +338,14 @@ impl Session {
             }
         }
         Ok(())
+    }
+
+    fn all_committed(&self, selected: usize) -> bool {
+        self.instances.len() == selected
+            && self
+                .instances
+                .iter()
+                .all(|i| i.committed && i.backing.is_some())
     }
     fn live_index(&self, id: &str) -> Option<usize> {
         self.instances
@@ -531,7 +581,12 @@ impl Session {
                 self.report.extensions[row.expect("native extension row")].unloaded = true;
             }
             #[cfg(feature = "wasm")]
-            Backing::Wasm { guest, .. } => drop(guest.map(ManuallyDrop::into_inner)),
+            Backing::Wasm { guest, .. } => {
+                if let Some(guest) = guest {
+                    drop(ManuallyDrop::into_inner(guest));
+                    self.report.extensions[row.expect("component extension row")].unloaded = true;
+                }
+            }
         }
         self.snapshot_usage(i);
         let faulted = self.kernel.fault_for(owner).is_some();

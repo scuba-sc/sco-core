@@ -4539,6 +4539,18 @@ SPDX-FileCopyrightText = "2026 the sco-core contributors"
 SPDX-License-Identifier = "GPL-3.0-only"
 
 [[annotations]]
+path = "platform/docs/wasm-optin-cost.json"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 the sco-core contributors"
+SPDX-License-Identifier = "GPL-3.0-only"
+
+[[annotations]]
+path = "platform/docs/wasm-optin-cost.md"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 the sco-core contributors"
+SPDX-License-Identifier = "GPL-3.0-only"
+
+[[annotations]]
 path = "platform/docs/building.md"
 precedence = "override"
 SPDX-FileCopyrightText = "2026 the sco-core contributors"
@@ -4762,6 +4774,12 @@ SPDX-License-Identifier = "GPL-3.0-only"
 
 [[annotations]]
 path = ".cargo/config.toml"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 the sco-core contributors"
+SPDX-License-Identifier = "GPL-3.0-only"
+
+[[annotations]]
+path = ".github/workflows/wasm-optin-cost.yml"
 precedence = "override"
 SPDX-FileCopyrightText = "2026 the sco-core contributors"
 SPDX-License-Identifier = "GPL-3.0-only"

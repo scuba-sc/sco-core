@@ -8,6 +8,7 @@ use std::fs::{self, File};
 use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::Instant;
 
 type Result<T, E = String> = std::result::Result<T, E>;
 const HOST: &str = "sco-host-headless";
@@ -314,7 +315,9 @@ pub(super) fn run(workspace: &Path, args: &[OsString]) -> Result<()> {
     let commit =
         String::from_utf8(git(&workspace, &["rev-parse", "HEAD"])?).map_err(|e| e.to_string())?;
     let metadata = metadata(&workspace, target)?;
+    let host_build_started = Instant::now();
     let (artifact, ids) = build(&workspace, target, &metadata)?;
+    let host_build_elapsed = host_build_started.elapsed();
     let mut packages = metadata
         .packages
         .iter()
@@ -370,6 +373,10 @@ pub(super) fn run(workspace: &Path, args: &[OsString]) -> Result<()> {
         println!(
             "Wasm host bundle {} bytes, SHA-256 {}",
             pin.bytes, pin.sha256
+        );
+        println!(
+            "Wasm host release build ns: {}",
+            host_build_elapsed.as_nanos()
         );
         Ok(())
     })();

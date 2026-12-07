@@ -2,7 +2,7 @@
 use std::collections::BTreeMap;
 
 use sco_contracts::{Contract, INVENTORY, KV};
-use sco_package::{Lock, Manifest, Origin, Profile};
+use sco_package::{Lock, Manifest, Profile};
 use sco_runtime::SelectedBuiltin;
 
 use crate::Result;
@@ -84,20 +84,10 @@ pub(super) fn offers() -> Result<Vec<Manifest>> {
 }
 
 pub(super) fn selected(profile: &Profile, lock: Option<&Lock>) -> Result<Vec<SelectedBuiltin>> {
-    let selected = |builtin: Builtin| match lock {
-        Some(lock) => {
-            lock.providers
-                .iter()
-                .any(|row| row.provider == builtin.id())
-                && lock
-                    .packages
-                    .iter()
-                    .any(|node| matches!(node.origin, Origin::Builtin) && node.id == builtin.id())
-        }
-        None => profile.providers.values().any(|id| id == builtin.id()),
-    };
+    let selected = |builtin: Builtin| super::selected_builtin(profile, lock, builtin.id());
     for (id, settings) in &profile.config {
         if !settings.is_empty()
+            && !super::component_config(lock, id)
             && (id != Builtin::Seeded.id()
                 || !selected(Builtin::Seeded)
                 || settings.keys().any(|key| key != "seed"))

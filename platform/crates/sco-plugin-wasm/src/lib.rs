@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Experimental component backend for the synthetic inventory world. The embedding host selects
-//! the provider, creates a kernel owner, and controls its lifetime and grants.
+//! Opt-in component backend. The embedding host selects checked providers and controls owners,
+//! lifecycle, and capability grants. The benchmark uses the same inventory route as plugins.
 #![cfg(feature = "component")]
 
 mod budget;
 mod inventory;
+mod lease;
+mod plugin;
 
 use std::sync::atomic::AtomicUsize;
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
@@ -20,9 +22,9 @@ use wasmtime::{Config, Engine, Error, Result, Store, Strategy};
 use budget::MemoryBudget;
 use inventory::Route;
 
-pub use inventory::AcquireError;
-#[cfg(feature = "qualification")]
-pub use wasmtime::Trap;
+pub use lease::AcquireError;
+pub use plugin::{EmitLine, PluginInstance, PreparedPlugin, OUTPUT};
+pub use wasmtime::{Error as GuestError, Trap};
 
 wasmtime::component::bindgen!({
     path: "../../examples/hello-wasm/wit",
@@ -79,6 +81,23 @@ impl ComponentEngine {
         })))
     }
 
+    fn store(&self, route: Route, output: Option<plugin::Output>) -> Result<Store<State>> {
+        let mut table = ResourceTable::new();
+        table.set_max_capacity(64);
+        let mut store = Store::new(
+            &self.0.engine,
+            State {
+                route,
+                table,
+                memory: MemoryBudget::new(self.0.memory.clone()),
+                output,
+            },
+        );
+        store.limiter(|state| &mut state.memory);
+        arm(&mut store)?;
+        Ok(store)
+    }
+
     /// Validate, compile and prelink the exact immutable installed bytes verified by the caller.
     /// Only the checked inventory imports are linked; there is no ambient WASI.
     pub fn prepare(&self, bytes: &[u8]) -> Result<Prepared<'_>> {
@@ -103,18 +122,7 @@ impl Prepared<'_> {
     /// owner's checked leases even if instantiation or a subsequent guest entry traps.
     pub fn instantiate(&self, kernel: &Kernel, owner: Handle) -> Result<WasmPlugin> {
         let route = Route::acquire(kernel, owner).map_err(Error::new)?;
-        let mut table = ResourceTable::new();
-        table.set_max_capacity(64);
-        let mut store = Store::new(
-            &self.engine.0.engine,
-            State {
-                route,
-                table,
-                memory: MemoryBudget::new(self.engine.0.memory.clone()),
-            },
-        );
-        store.limiter(|state| &mut state.memory);
-        arm(&mut store)?;
+        let mut store = self.engine.store(route, None)?;
         let guest = self.linked.instantiate(&mut store)?;
         Ok(WasmPlugin {
             guest,
@@ -137,6 +145,7 @@ struct State {
     route: Route,
     table: ResourceTable,
     memory: MemoryBudget,
+    output: Option<plugin::Output>,
 }
 
 fn arm(store: &mut Store<State>) -> Result<()> {
@@ -161,8 +170,13 @@ impl WasmPlugin {
     }
 
     pub fn batch(&mut self, iterations: u32, service: bool) -> Result<Result<u32, u32>> {
+        self.arm_batch()?.call(iterations, service)
+    }
+
+    /// Prepare one metered batch separately from its invocation for scalar timing.
+    pub fn arm_batch(&mut self) -> Result<ArmedBatch<'_>> {
         arm(&mut self.store)?;
-        self.guest.call_batch(&mut self.store, iterations, service)
+        Ok(ArmedBatch(self))
     }
 
     /// Isolate the epoch cutoff from the earlier fuel cutoff in a fixed long guest loop.
@@ -177,5 +191,16 @@ impl WasmPlugin {
     pub fn live_state(&self) -> (usize, usize) {
         let state = self.store.data();
         (state.table.len(), state.memory.charged())
+    }
+}
+
+/// Exclusive, single-use access to a store whose fuel and epoch deadline are set.
+pub struct ArmedBatch<'a>(&'a mut WasmPlugin);
+
+impl ArmedBatch<'_> {
+    pub fn call(self, iterations: u32, service: bool) -> Result<Result<u32, u32>> {
+        self.0
+            .guest
+            .call_batch(&mut self.0.store, iterations, service)
     }
 }
