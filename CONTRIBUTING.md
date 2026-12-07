@@ -22,11 +22,11 @@ you did not verify, including **not run in game** where applicable.
 3. Run `tools/test.sh` (or the CMake build and `ctest`; see [Building and testing](docs/building.md)). Every test binary must end with `0 failed`. New behavior gets a test next to its neighbors: registry and scanners in `tests/test_core.cpp`; tasks, events and commands in `tests/test_runtime.cpp`; capabilities and the `sco_api` table in `tests/test_host.cpp`; the C++ SDK layer (`include/scosdk/`) in `tests/test_sdk.cpp`; discovery, `plugin.ini`, the loader and the content index in `tests/test_plugins.cpp`; sco-lua in `tests/test_lua.cpp`. A new source file goes into both `tools/test.sh` and `CMakeLists.txt`.
 4. Run `tools/sigcheck.sh` against a real `StarCitizen.exe` if you touched a table, and paste the `[core]` lines and the game build into the PR.
 5. Update the docs your change affects (`README.md`, `docs/`, header comments) and add a line to [CHANGELOG.md](CHANGELOG.md).
-6. Open the PR against `main`. CI (`test`, `cmake` and `sdk`) must pass.
+6. Open the PR against `main`, or stack a draft on its prerequisite branch if the change needs it. Keep drafts unmerged until the maintainer reviews them. CI (`test`, `cmake` and `sdk`) must pass.
 
 ## Reaching consumers
 
-After a Core change merges, move the consumer pin with `python tools/update_core.py` in the consumer checkout. Review the gitlink and regenerated files together with any code that uses the change. The consumer PR verifies the pinned build; synthetic checks are not in-game acceptance.
+Move the consumer source pin with `python tools/update_core.py` in the consumer checkout. For joint development, `--rev <commit-or-branch>` selects the exact Core change and `SCO_CORE_DIR` lets you iterate locally before repinning. Review the gitlink and regenerated files together with any code that uses the change. Build the committed pin without the override in consumer CI. No published SDK archive is needed; synthetic checks are not in-game acceptance.
 
 ## Lessons flow back
 

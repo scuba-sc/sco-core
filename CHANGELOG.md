@@ -12,7 +12,8 @@ What each change means for plugin authors and products built on sco-core. Consum
 
 ## sdk-v2.5.0
 
-Development line notes: [SDK 2.5.0](docs/releases/sdk-v2.5.0.md).
+Unpublished development line: [SDK 2.5.0 notes](docs/releases/sdk-v2.5.0.md).
+Build development kits from the selected Core source using `sdk/package.py --development`.
 ABI 1.x plugins may declare their minimum host minor; existing plugins retain their default.
 
 ## sdk-v2.4.1

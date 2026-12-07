@@ -60,8 +60,8 @@ bounded by depth 16 and the existing 256-zone observation quota, and finds a zon
 `find_entity_by_name`. Row wanted: `teleport.zone_by_name`. It makes `find_zone_global` a single
 call plus the existing admission of the ancestry.
 
-Either row is a new reverse-engineered fact, so it comes from the private evidence process, not
-from this repository.
+Either row requires a separately established interoperability fact, recorded with
+its provenance before it is used here. See the [IP policy](../../IP_POLICY.md).
 
 ## How it would be verified
 

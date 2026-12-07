@@ -14,7 +14,7 @@ The game pack has its own version line, separate from the kernel's.
 
 A game patch that moves rows gets a game-pack patch release. A release that adds or grows a game service raises the minor version. The SDK zip states all three versions in its `VERSIONS.txt`, generated from `sdk/VERSION`, `sco_api.h` and `include/sc_game_pack.h`.
 
-SDK 2.4.1 ships game pack 0.8.1. Each SDK release and the game pack it carries are listed in [game builds](game/builds.md).
+This SDK <!--rv:sdk_version-->2.5.0<!--/rv--> checkout uses game pack <!--rv:game_pack_version-->0.8.1<!--/rv-->. For published or pre-release kits, see their recorded pack and build in [game builds](game/builds.md) and their own compatibility metadata.
 
 ## Verified game builds
 

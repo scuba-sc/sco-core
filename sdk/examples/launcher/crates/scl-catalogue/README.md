@@ -11,6 +11,8 @@ Not run in game. The tests are synthetic.
 2. `policy::check_entry` / `policy::offered`: id not reserved (`sco`, `host`, `menu`, `game`), review
    level `first-party` or `reviewed`, plugin api major equal and minor not newer, SDK range admits the
    host SDK (SemVer precedence: `2.4.1-dev.6` is older than `2.4.1`).
+   This is signed catalogue offer policy, not a build-time SDK pin. Develop
+   against the selected Core checkout; the plugin loader separately checks ABI compatibility.
 3. `fetch::Fetcher` (a trait the launcher implements), `fetch::fetch_index`, `fetch::download_zip`:
    HTTPS only, host on an allowed list, byte caps (the zip cap is the size the signed index declares).
 4. `install::verify_download`: size and SHA-256 from the index first, then the `scl-plugins` zip

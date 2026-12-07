@@ -1,8 +1,10 @@
 # sco-core SDK 2.5.0 release notes
 
-The combined archive is `sco-sdk-2.5.0.zip`. Once published, verify the archives against
-the selected release's `SHA256SUMS`. The release workflow promotes the archives built on
-`main` without rebuilding them.
+These notes describe the SDK 2.5.0 development line, not a published release.
+The current source kit is `2.5.0-dev.1`; `sdk-v2.5.0-rc.1` is a candidate
+designation, not a published tag. If released, verify the combined archive
+`sco-sdk-2.5.0.zip` against that release's `SHA256SUMS`. The release workflow
+promotes the archives built on `main` without rebuilding them.
 
 <!-- release-scope:start -->
 ```json
@@ -22,15 +24,19 @@ See [plugin compatibility](../api-v1.md#compatibility).
 - Core consumers build development packages from the source pin. The `-dev.N` suffix
   identifies an unpublished kit and does not imply a Git tag or release. See the
   [development model](../development-model.md).
-- Native C, C++ and C# authors can set a minimum plugin API minor. The scaffolder sets it
+- Native C, C++ and C# authors can set a minimum plugin API minor independently
+  of the SDK headers. The CLI's `--target-api 1.N` or MCP's `target_api` sets it
   consistently across native exports and manifests; Lua uses its manifest.
+  The plugin still checks host table sizes and service versions at runtime.
 
 The complete list is the [`## sdk-v2.5.0` section of the changelog](../../CHANGELOG.md).
 
 ## Evidence
 
-The game-pack and its last checked build are unchanged. This SDK change was not run in game.
+The game pack and its last statically checked build are unchanged on this branch.
+The SDK changes have synthetic checks only. Not run in game.
 
 ## Previous line
 
-[SDK 2.4.1 release notes](sdk-v2.4.1.md).
+[SDK 2.4.0](sdk-v2.4.0.md) is the latest stable release as of 2026-12-06.
+[SDK 2.4.1](sdk-v2.4.1.md) has a published pre-release, not a final release.

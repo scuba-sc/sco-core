@@ -1,7 +1,7 @@
 # SDK discovery in agents and IDEs
 
-Connect an agent or IDE to the SDK's local MCP server in four steps: [download the
-kit](#download-and-verify-the-kit), [find the SDK folder](#find-the-sdk-folder), [register the
+Connect an agent or IDE to the SDK's local MCP server in four steps: [get the
+kit](#getting-a-kit), [find the SDK folder](#find-the-sdk-folder), [register the
 server](#register-the-server-in-your-client) in your client, and [verify the connection](#verify-the-connection).
 For durable consumer procedures, see the [roadmap-driven workflow skills](agent-workflows.md).
 
@@ -31,7 +31,7 @@ Linux) and an MCP client that supports stdio. The SDK <!--rv:sdk_version-->2.5.0
 protocol `2025-11-25` and `2026-07-28`, and advertises both through `server/discover`; a client must complete
 the handshake for a version it speaks. The kit needs no compiler, Clang, network service or credentials.
 
-**Release identity.** The current release:
+**Source coordinates.** Check these against the kit you selected:
 
 <!-- release-block:current-release-brief -->
 SDK **2.5.0** (candidate 1 designated for testing) uses Star Citizen game pack **0.8.1** (checked against Star Citizen
@@ -40,17 +40,23 @@ If published, the [`sdk-v2.5.0-rc.1` release page](https://github.com/scuba-sc/s
 The [release notes](../docs/releases/sdk-v2.5.0.md) list what changed.
 <!-- /release-block:current-release-brief -->
 
-The release page lists the five profile archives, their SBOMs, `SHA256SUMS` and `release.json`. Later source
-edits do not alter any published archive.
+### Getting a kit
+
+For development, start with the selected clean Core checkout and build a
+combined kit with `python3 sdk/package.py --development --profile legacy --out dist`.
+Extract it and [find the SDK folder](#find-the-sdk-folder). No published SDK is
+needed. To use a published archive, choose a tag actually listed under
+[Releases](https://github.com/scuba-sc/sco-core/releases); the release lists its
+profile archives, SBOMs, `SHA256SUMS` and `release.json`.
 
 ### Download and verify the kit
 
-Download the combined kit, not the `core` archive, which has no catalogue, guides or server. (The `game-sc`
-overlay composed over its exact core archive also carries them; see
-[archive composition](../sdk/README.md#zips).) Work in a new, empty folder that you will keep, such as
-`~/sco-sdk` or `C:/sco-sdk`. The commands check the archive against `SHA256SUMS` before extraction. The
-`gh release download` line needs the GitHub CLI (`gh`), signed in with `gh auth login`; without it, download
-the archive and `SHA256SUMS` in a browser from the release page and run the lines after the `gh` line.
+These download commands apply only if the designated release is published.
+For another release, substitute its tag and every occurrence of the combined
+archive name; follow that release's notes for server capabilities. Work in a
+new, empty folder. The SDK `core` archive has no catalogue, guides or server.
+Without `gh`, fetch both the archive and `SHA256SUMS` in a browser and run the
+verification and extraction steps after the download line.
 
 macOS and Linux (on macOS use `shasum -a 256 -c -`):
 
@@ -90,8 +96,9 @@ The **SDK folder** is the folder that directly contains `sdk-catalogue.json`: fo
 folder where you extracted it: the client stores the absolute path, so after you move or delete it, replace
 the registration (see "Replacing a registration" under
 [Register the server in your client](#register-the-server-in-your-client)). Some extraction tools add one more
-folder level, so check the path. The download block above already extracted the kit and set `SDK`; run the
-block below only if you extracted the zip another way, or run just its last line to check.
+folder level, so check the path. If you used the download block above, it already
+set `SDK`. For a development kit use the actual extracted folder name instead of
+the release archive names in the examples below.
 
 macOS and Linux:
 
@@ -133,8 +140,8 @@ The `claude mcp add` and `codex mcp add` commands below can use `$SDK` because y
 ### Check the kit's identity
 
 Start with the extracted kit's own `COMPATIBILITY.json`, `VERSION`/`VERSIONS.txt` and checksums, and keep each
-kit's source, archive and host identities distinct. The current SDK archives use game pack <!--rv:game_pack_version-->0.8.1<!--/rv-->,
-which targets Star Citizen build <!--rv:game_build-->4.10.200.58746<!--/rv-->; see also the [SDK source context](../sdk/README.md) and
+kit's source, archive and host identities distinct. On this source line the game pack is
+<!--rv:game_pack_version-->0.8.1<!--/rv-->, targeting Star Citizen build <!--rv:game_build-->4.10.200.58746<!--/rv-->; see the [SDK source context](../sdk/README.md) and
 [game-pack status](game-pack.md).
 
 - The profile determines which indexes exist. `core` and `core-source` have a workflow index but no developer
@@ -559,9 +566,9 @@ The 2.4.0 kit ships bundled guides (`sdk-guides.json`, served by `search_guides`
 release" or "the final 2.4.0 release is pending". That describes the source snapshot, not release status; use
 the release page and its `SHA256SUMS`. Their guide links are out of date too: the `url` in a `search_guides`
 result for a `docs/` page names the previous docs-site address (`scubamount.github.io`), which now returns
-404. Replace that host with `scuba-sc.github.io` and keep the path. The docs site publishes release notes for
-2.4.0 and 2.4.1 only, so a result for the 2.1.0, 2.2.0 or 2.3.0 notes still gives a 404: read those under
-`docs/releases/` in the repository. For a guide under `sdk/docs` the `url` is a repository path, not a link;
+404. Replace that host with `scuba-sc.github.io` and keep the path. Older notes
+that the docs site doesn't mirror are in `docs/releases/` in the repository.
+For a guide under `sdk/docs` the `url` is a repository path, not a link;
 in the kit that guide is under `docs/` (see [Find the SDK folder](#find-the-sdk-folder)).
 
 ## Other MCP servers for the same work

@@ -47,7 +47,7 @@ build and check.
 
 ## Using an extracted SDK archive
 
-The current release:
+Source coordinates for this README:
 
 <!-- release-block:current-release-brief -->
 SDK **2.5.0** (candidate 1 designated for testing) uses Star Citizen game pack **0.8.1** (checked against Star Citizen
@@ -64,8 +64,9 @@ the SDK version is also in `VERSION`, or `sdk/VERSION` in source-layout kits.
 A development archive may have different coordinates from the release
 and is not itself a release asset.
 
-To use the combined kit, download the combined archive from the release page and check
-it against the release's `SHA256SUMS`. The combined kit,
+For development, build the combined kit from the selected clean Core source
+using `sdk/package.py --development --profile legacy`. Verify published kits
+instead against that release's `SHA256SUMS`. The combined kit,
 matching `game-sc` overlay and `host-source-sc` kit include the discovery launcher,
 compiler-built `sdk-catalogue.json` and matching `sdk-guides.json`. Earlier releases
 are covered under [Previous release](#previous-release-sdk-240) below.
@@ -93,7 +94,7 @@ On Windows use `py -3` instead of `python3`, with drive-qualified paths such as
 `C:/absolute/path/to/sco-sdk-<version>`. Default discovery includes scaffold, native,
 manifest/widget, guide and workflow tools. Guide tools read `sdk-guides.json`
 beside the catalogue; workflow tools use matching `sdk-workflows.json`. Compiler probes run during packaging, not when the client connects.
-Verify the zip against the release `SHA256SUMS`, and compare the first result's
+For a published kit, verify the zip against the release `SHA256SUMS`. For any kit, compare the first result's
 `provenance` (`sdk_version`, `game_pack_version`, `source_sha`) with the kit's
 `COMPATIBILITY.json`, before relying on its catalogue; a version match does not
 establish matching source bytes, release approval, a loaded plugin or gameplay

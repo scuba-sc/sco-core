@@ -127,7 +127,13 @@ admission/rate/bounds refusal and C layout pins. This is synthetic proof only: W
 
 For product authors (sc-offline); plugins never see this. `sco::net::Host(HostOptions)` binds UDP 64091 (by default) and accepts players who know the passphrase; `sco::net::Join(JoinOptions)` joins one by numeric IPv4 address; `sco::net::Leave(reason)` ends it. Nothing listens or connects until one of them is called.
 
-**LAN only by default.** A session exchanges datagrams only with loopback (`127.0.0.0/8`), private (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`) and link-local (`169.254.0.0/16`) IPv4 addresses (and `::1`, `fe80::/10`, `fc00::/7` for IPv6 once it is supported). Datagrams from anywhere else are dropped before they are parsed, nothing is sent there, and `Join` refuses such an address up front. A product may add ranges for the VPN the player chose through `Scope::allow`, a list of CIDRs:
+**LAN only by default.** The legacy scope allows loopback, private and link-local
+addresses. Datagrams from outside the configured scope are dropped before they
+are parsed; sends and joins outside the scope are refused. A trusted product can
+add explicitly configured peers or ranges through `Scope::allow`. This legacy
+transport can represent a configured public peer; it is not a permission to
+reach that address through the private-session broker or the game's offline
+sandbox. For example, a product can configure a VPN range:
 
 | VPN | Range to allow |
 |---|---|
@@ -136,7 +142,9 @@ For product authors (sc-offline); plugins never see this. `sco::net::Host(HostOp
 
 Allow the narrowest range the VPN really uses: every address in it can reach the session's port.
 
-`Scope::any` lifts the rule entirely. It exists as an explicit opt-in; sc-offline doesn't offer it by default. The firewall rule sc-offline adds should match (`remoteip=localsubnet`, plus the VPN range when the player picks one).
+`Scope::any` lifts the legacy address filter; it is not the broker's policy and
+does not override product admission or firewall rules. This is not support for
+public Internet sessions from the game process.
 
 **Threads.** One network thread per session owns the socket and the session (handshake, keys, resends, timeouts) and never calls plugin code. Plugin calls copy their data and queue it for that thread. What it receives is queued for the game thread and delivered by `sco::net::Tick()` (the host kit calls it from `sco::app::Tick`). `Host`, `Join`, `Leave` and `Stop` are for the game thread or one product thread; `Leave` waits for the network thread to finish.
 

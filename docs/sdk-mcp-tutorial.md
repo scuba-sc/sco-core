@@ -1,6 +1,6 @@
 # Build a plugin with an AI agent and the SDK MCP server
 
-You ask an AI agent to scaffold a plugin, validate its manifest and widgets, and check it, with the SDK's local MCP server supplying the contract facts. The tutorial works from the downloaded SDK kit and needs no other repository. It ends with a plugin folder that passes the SDK's checker.
+You ask an AI agent to scaffold a plugin, validate its manifest and widgets, and check it, with the SDK's local MCP server supplying the contract facts. Use a combined kit built from the selected Core checkout or verified from a published release. The tutorial ends with a plugin folder that passes the SDK's checker.
 
 <!-- release-block:current-release-brief -->
 SDK **2.5.0** (candidate 1 designated for testing) uses Star Citizen game pack **0.8.1** (checked against Star Citizen
@@ -13,7 +13,7 @@ The [release notes](../docs/releases/sdk-v2.5.0.md) list what changed.
 
 You need:
 
-- the combined developer kit from the release page, checked against the release's `SHA256SUMS` and extracted into an empty folder. The combined kit, a `game-sc` overlay composed over its matching `core` kit, and the `host-source-sc` kit carry the discovery server, `sdk-catalogue.json`, `sdk-guides.json` and the workflow index. The core-only profiles do not.
+- a combined developer kit (`legacy`), built with `python3 sdk/package.py --development --profile legacy --out dist` from clean Core source, or an archive from an actual release verified against that release's `SHA256SUMS`. Extract into an empty folder. The combined kit, a `game-sc` overlay composed over its exact core kit, and `host-source-sc` carry the discovery server, catalogue, guides and workflow index. The core-only profiles do not carry the server or catalogue.
 - Python 3.9 or newer and an MCP client that supports stdio. The SDK <!--rv:sdk_version-->2.5.0<!--/rv--> server speaks protocol `2025-11-25` and `2026-07-28`.
 - to build the scaffold: CMake 3.20 or newer and a 64-bit C or C++ compiler. A `csharp` scaffold needs the .NET 8 SDK and the NativeAOT toolchain. A `lua` scaffold builds only `sco-plugin-check`.
 
@@ -79,7 +79,7 @@ Every result carries catalogue provenance. Compare its SDK, game-pack and source
 
 Require `state: "available"` and read the returned `files` map. It holds `plugin.ini`, `CMakeLists.txt` and `my_probe.c`. The server has not written, built or checked anything. Review the code and notices, then save those exact relative files into a new empty project folder. Do not overwrite an existing project, and do not trust the source because it came through MCP.
 
-Generated native, C++ and C# manifests use `api = 1.1`, which matches the built-against version they export. Lua uses `api = 1.0`. The generated code still guards access to later root-table members. `services` requests optional lookups on `game.ready`. It does not supply an implementation or permission to call one.
+Generated C, C++ and C# manifests default to `api = 1.1`, matching the native export. Lua uses `api = 1.0` by default. On this SDK line, pass `target_api` (for example, `"1.0"`) to select an older supported host minor; the CLI calls it `--target-api 1.N`. The generated code still guards later root-table members. `services` requests optional lookups on `game.ready`. It supplies neither an implementation nor permission to call one.
 
 `lang` also takes `csharp` and `lua`:
 

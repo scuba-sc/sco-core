@@ -1018,14 +1018,15 @@ def versions_body(doc_routes, catalogue):
         'Every page of this site names the source commit it was built from, the SDK version and the game pack version.',
         '\n## Version numbers',
         '| Number | What it is |', '| --- | --- |',
-        '| SDK version | The sco-core release, for example `2.4.1`. Release tags are `sdk-v<version>`. |',
+        '| SDK version | The source line in `sdk/VERSION`. Development kits use `sdk/DEVELOPMENT_VERSION`; published versions use release tags `sdk-v<version>` or `sdk-v<version>-rc.<n>`. |',
         '| Game pack version | The Star Citizen extension, shipped as the `game-sc` archive. It has its own number. |',
-        '| Plugin ABI | The version of `sco_api.h`. Version 1 only grows, so a plugin built against 1.x keeps loading in later 1.x hosts. |',
+        '| Plugin ABI | The version of `sco_api.h`. ABI 1.x only grows; a plugin may declare its oldest required 1.x minor. ABI 2 is a separate Platform 3.0 interface. |',
         '| Game build | The Star Citizen build the game pack was checked against. See [game builds](' + builds + '). |',
         '\n## Development preview and releases',
         'A page marked **Development preview** describes a source commit that is not a release. '
-        'An archive built from that commit can carry another version. Read `COMPATIBILITY.json` inside the archive '
-        '(`COMPATIBILITY.json.game-sc` for the standalone game overlay), and `VERSION` or `sdk/VERSION` where present.',
+        'For development, build a kit from the selected Core source, not from a required release tag. '
+        'Read `COMPATIBILITY.json` inside the archive (`COMPATIBILITY.json.game-sc` for the standalone game overlay), '
+        'and `VERSION` or `sdk/VERSION` where present.',
         'When the source documents the latest release, the line at the top of the page says so and links the release. '
         'Releases and their checksums are on the [home page](' + route('index') + '#download).',
         '\n## Evidence',
