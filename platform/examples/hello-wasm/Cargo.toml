@@ -12,6 +12,14 @@ publish = false
 name = "hello_wasm"
 crate-type = ["cdylib"]
 
+[[example]]
+name = "inventory-audit"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "inventory-fault"
+crate-type = ["cdylib"]
+
 [dependencies]
 dlmalloc = { version = "=0.2.14", features = ["global"] }
 wit-bindgen = { version = "=0.63.0", default-features = false, features = ["macros"] }

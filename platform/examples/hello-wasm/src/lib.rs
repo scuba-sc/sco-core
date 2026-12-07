@@ -2,60 +2,10 @@
 
 #![no_std]
 
-use core::{
-    alloc::{GlobalAlloc, Layout},
-    cell::OnceCell,
-    hint::black_box,
-    mem,
-    panic::PanicInfo,
-};
+#[path = "guest_runtime.rs"]
+mod guest_runtime;
 
-// The qualification host gives each guest a single-threaded, unshared wasm32 instance.
-#[cfg(not(all(
-    target_arch = "wasm32",
-    target_env = "p2",
-    not(target_feature = "atomics")
-)))]
-compile_error!("build this guest for the single-threaded wasm32-wasip2 target");
-
-// Bindgen lifts strings into guest-owned allocations. Neither allocation nor a panic needs I/O.
-#[global_allocator]
-static ALLOCATOR: dlmalloc::GlobalDlmalloc = dlmalloc::GlobalDlmalloc;
-
-// wasm32-wasip2 normally gets this core canonical ABI export from std. Bindgen must
-// lower host-returned strings into the very allocator from which the guest frees them.
-#[unsafe(no_mangle)]
-unsafe extern "C" fn cabi_realloc(
-    old: *mut u8,
-    old_len: usize,
-    align: usize,
-    len: usize,
-) -> *mut u8 {
-    let layout =
-        |n| Layout::from_size_align(n, align).unwrap_or_else(|_| core::arch::wasm32::unreachable());
-    let new = layout(len);
-    if len == 0 {
-        if old_len != 0 {
-            unsafe { ALLOCATOR.dealloc(old, layout(old_len)) };
-        }
-        return new.dangling_ptr().as_ptr();
-    }
-    // SAFETY: the canonical ABI supplies the original allocation and layout when growing it.
-    let result = if old_len == 0 {
-        unsafe { ALLOCATOR.alloc(new) }
-    } else {
-        unsafe { ALLOCATOR.realloc(old, layout(old_len), len) }
-    };
-    if result.is_null() {
-        core::arch::wasm32::unreachable();
-    }
-    result
-}
-
-#[panic_handler]
-fn panic(_: &PanicInfo<'_>) -> ! {
-    core::arch::wasm32::unreachable()
-}
+use core::{cell::OnceCell, hint::black_box, mem};
 
 wit_bindgen::generate!({
     world: "benchmark",

@@ -5,8 +5,7 @@ use std::mem::size_of;
 use std::ptr;
 
 use sco_abi::{
-    Bytes, InterfaceCallFn, InterfaceRequest, InventoryContainer, InventoryCountResult,
-    InventoryIndex, InventoryOpenRequest, LeaseInfo, Out,
+    Bytes, InventoryContainer, InventoryCountResult, InventoryIndex, InventoryOpenRequest, Out,
 };
 use sco_contracts::{
     inventory, Handle, ResultCode, BAD_ARGUMENT, FAILED, INVENTORY, LIMIT_EXCEEDED, OK, RETIRED,
@@ -15,6 +14,7 @@ use sco_kernel::Kernel;
 use wasmtime::component::Resource;
 
 use crate::game::inventory::read::{Failure, Host, HostContainer};
+use crate::lease::{AcquireError, Lease};
 use crate::State;
 
 type Outcome<T> = Result<T, Failure>;
@@ -41,48 +41,11 @@ pub struct Backing {
     closed: bool,
 }
 
-#[derive(Debug)]
-pub struct AcquireError(pub ResultCode);
-
-impl std::fmt::Display for AcquireError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{} acquisition returned {}", INVENTORY.id, self.0)
-    }
-}
-impl std::error::Error for AcquireError {}
-
-pub(super) struct Route {
-    owner: Handle,
-    lease: Handle,
-    dispatch: InterfaceCallFn,
-}
+pub(super) struct Route(Lease);
 
 impl Route {
     pub fn acquire(kernel: &Kernel, owner: Handle) -> Result<Self, AcquireError> {
-        let table = kernel.host_table();
-        let acquire = table.interface_acquire.expect("complete base table");
-        let request = InterfaceRequest {
-            size: size_of::<InterfaceRequest>() as u32,
-            major: INVENTORY.major,
-            min_minor: INVENTORY.minor,
-            id: Bytes::new(INVENTORY.id.as_bytes()),
-        };
-        let mut info = LeaseInfo {
-            size: size_of::<LeaseInfo>() as u32,
-            major: 0,
-            minor: 0,
-            lease: 0,
-        };
-        // SAFETY: host-owned owner and exact, initialized ABI input and output extents.
-        let code = unsafe { acquire(owner, &request, &mut info) };
-        if code != OK {
-            return Err(AcquireError(code));
-        }
-        Ok(Self {
-            owner,
-            lease: info.lease,
-            dispatch: table.interface_call.expect("complete base table"),
-        })
+        Lease::acquire(kernel, owner, &INVENTORY).map(Self)
     }
 
     fn open(&self, key: &str) -> Outcome<Handle> {
@@ -94,9 +57,7 @@ impl Route {
         let mut out = container(0);
         // SAFETY: the matching records and borrowed UTF-8 bytes live for the entire call.
         result(unsafe {
-            (self.dispatch)(
-                self.owner,
-                self.lease,
+            self.0.call(
                 inventory::OPEN,
                 (&raw const req).cast(),
                 (&raw mut out).cast(),
@@ -113,9 +74,7 @@ impl Route {
         };
         // SAFETY: COUNT's records have the actual native extents; no guest pointer crosses this call.
         result(unsafe {
-            (self.dispatch)(
-                self.owner,
-                self.lease,
+            self.0.call(
                 inventory::COUNT,
                 (&raw const req).cast(),
                 (&raw mut out).cast(),
@@ -134,9 +93,7 @@ impl Route {
         let mut out = Out::new(&mut bytes);
         // SAFETY: index and bounded caller-owned output follow the inventory READ contract.
         result(unsafe {
-            (self.dispatch)(
-                self.owner,
-                self.lease,
+            self.0.call(
                 inventory::READ,
                 (&raw const req).cast(),
                 (&raw mut out).cast(),
@@ -155,13 +112,8 @@ impl Route {
         let req = container(token);
         // SAFETY: CLOSE takes this complete record and no output.
         result(unsafe {
-            (self.dispatch)(
-                self.owner,
-                self.lease,
-                inventory::CLOSE,
-                (&raw const req).cast(),
-                ptr::null_mut(),
-            )
+            self.0
+                .call(inventory::CLOSE, (&raw const req).cast(), ptr::null_mut())
         })
     }
 }

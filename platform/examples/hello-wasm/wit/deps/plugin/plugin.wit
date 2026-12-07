@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package sco:plugin@1.0.0;
+
+interface output {
+    emit: func(line: string) -> result<_, u32>;
+}
+
+world plugin {
+    import game:inventory/read@2.0.0;
+    import output;
+    export activate: func(settings: list<tuple<string, string>>) -> result<_, u32>;
+    export ready: func() -> result<_, u32>;
+}
