@@ -177,23 +177,29 @@ fn enable(store: &Store<'_>, pin: &Pin, yes: bool) -> Result<Installed> {
     let receipt = (|| {
         // System curl provides OS/distribution TLS trust. The compiled SHA-256, not the
         // transport or a fetched manifest, is the authority to execute these bytes.
-        let status = Command::new(curl)
-            .args([
-                "--disable",
-                "--globoff",
-                "--silent",
-                "--show-error",
-                "--fail",
-                "--proto",
-                "=https",
-                "--connect-timeout",
-                "15",
-                "--max-time",
-                "300",
-                "--max-filesize",
-                &pin.bytes.to_string(),
-                "--output",
-            ])
+        let mut command = Command::new(curl);
+        command.args([
+            "--disable",
+            "--globoff",
+            "--silent",
+            "--show-error",
+            "--fail",
+            "--proto",
+            "=https",
+            "--connect-timeout",
+            "15",
+            "--max-time",
+            "300",
+            "--max-filesize",
+            &pin.bytes.to_string(),
+        ]);
+        // Schannel ignores curl's usual CA-bundle environment variable unless
+        // passed explicitly. Keep this process-scoped; never modify trust stores.
+        if let Some(ca) = env::var_os("CURL_CA_BUNDLE").filter(|value| !value.is_empty()) {
+            command.arg("--cacert").arg(ca);
+        }
+        let status = command
+            .arg("--output")
             .arg(&path)
             .arg("--")
             .arg(source)

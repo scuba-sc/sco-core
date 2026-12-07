@@ -54,6 +54,9 @@ Qualification cross-checks the notices against the shipped lock and the selected
 The trusted SDK build embeds `sco-wasm-index.json` via `SCO_WASM_BUNDLE_INDEX` (an absolute
 build-time path). Without this pin the CLI cannot install a bundle. The producer may pass
 `--source HTTPS_URL` for consent-gated downloads; a pin without a URL supports offline import only.
+Downloads use the system TLS roots by default. If `CURL_CA_BUNDLE` is set, only that transfer
+uses its CA file; the embedded bundle digest still governs installation. No certificate store
+is changed.
 An installed bundle is kept per user under `sco/wasm/<bundle-sha256>` in Windows `LOCALAPPDATA`
 or Linux `XDG_DATA_HOME` (default `$HOME/.local/share`). There is no system install or PATH change.
 

@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Exercise the exact built SDK and bundle; never publish or contact a service."""
-from contextlib import contextmanager
 import hashlib
 import http.server
 import json
@@ -141,27 +140,6 @@ def check_bad_imports(root, archive, pin, sco, env, status):
     return [case[0] for case in cases]
 
 
-@contextmanager
-def trust_fixture(cert, env, windows):
-    if not windows:
-        yield
-        return
-    # The inbox Windows curl uses Schannel, not CURL_CA_BUNDLE. Only the disposable
-    # hosted runner's current user trusts this one localhost test certificate.
-    def change(verb):
-        run("pwsh", "-NoProfile", "-NonInteractive", "-Command",
-            "$ErrorActionPreference = 'Stop'; "
-            "$cert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($env:SCO_TEST_CA); "
-            "$store = [System.Security.Cryptography.X509Certificates.X509Store]::new('Root', 'CurrentUser'); "
-            f"$store.Open('ReadWrite'); try {{ $store.{verb}($cert) }} finally {{ $store.Dispose() }}",
-            env={**env, "SCO_TEST_CA": str(cert)})
-    change("Add")
-    try:
-        yield
-    finally:
-        change("Remove")
-
-
 def check_stock_profile(root, stock, abi, env):
     profile = root / "sco-extension.toml"
     graph = root / "native.json"
@@ -233,8 +211,6 @@ host="sco-host"
 
 def verify(root, target):
     windows = target.endswith("-msvc")
-    if windows and os.getenv("GITHUB_ACTIONS") != "true":
-        raise RuntimeError("the Windows TLS fixture is reserved for a disposable hosted CI runner")
     root.mkdir()
     cargo = os.getenv("CARGO", "cargo")
     sdk_target = root / "sdk"
@@ -285,10 +261,6 @@ def verify(root, target):
     run("openssl", "req", "-config", config, "-x509", "-newkey", "rsa:2048", "-nodes",
         "-days", "1", "-subj", "/CN=SCO hosted loopback", "-addext", "subjectAltName=IP:127.0.0.1",
         "-addext", "extendedKeyUsage=serverAuth", "-keyout", key, "-out", cert)
-    trusted_cert = cert
-    if windows:
-        trusted_cert = root / "localhost.cer"
-        run("openssl", "x509", "-in", cert, "-outform", "DER", "-out", trusted_cert)
     env["NO_PROXY"] = "127.0.0.1"
     env["CURL_CA_BUNDLE"] = str(cert)
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
@@ -324,20 +296,22 @@ def verify(root, target):
         refused_imports = check_bad_imports(root, archive, pinned, sco, env, status)
         home = Path(env["SCO_WASM_HOME"])
         served["payload"] = archive
-        with trust_fixture(trusted_cert, env, windows):
-            for kind, message in [("short", "truncated Wasm bundle"), ("wire", "Wasm bundle download failed")]:
-                served["truncate"] = kind
-                run(sco, "wasm", "enable", "--yes", env=env, fail=message)
-                assert status()["status"] == "available"
-                assert not (home / "download.part").exists()
-                assert not (home / first_sha).exists()
-            pending = home / "pending"
-            pending.mkdir()
-            (pending / stock.name).write_bytes(b"interrupted installation")
-            (home / "download.part").write_bytes(b"interrupted download")
+        untrusted_env = {k: v for k, v in env.items() if k != "CURL_CA_BUNDLE"}
+        run(sco, "wasm", "enable", "--yes", env=untrusted_env, fail="Wasm bundle download failed")
+        assert not requests and status()["status"] == "available"
+        for kind, message in [("short", "truncated Wasm bundle"), ("wire", "Wasm bundle download failed")]:
+            served["truncate"] = kind
+            run(sco, "wasm", "enable", "--yes", env=env, fail=message)
             assert status()["status"] == "available"
-            served["truncate"] = None
-            run(sco, "wasm", "enable", "--yes", env=env)
+            assert not (home / "download.part").exists()
+            assert not (home / first_sha).exists()
+        pending = home / "pending"
+        pending.mkdir()
+        (pending / stock.name).write_bytes(b"interrupted installation")
+        (home / "download.part").write_bytes(b"interrupted download")
+        assert status()["status"] == "available"
+        served["truncate"] = None
+        run(sco, "wasm", "enable", "--yes", env=env)
         assert requests == ["/sco-wasm.bundle"] * 3
         assert not pending.exists() and not (home / "download.part").exists()
         online = status()
@@ -369,6 +343,7 @@ def verify(root, target):
             "target": target, "sha256": first_sha, "bytes": pinned["bytes"],
             "equal_independent_builds": True, "offline_import_and_reuse": True,
             "consent_refusal": True, "https_source_requests": len(requests),
+            "untrusted_tls_rejected": True,
             "native_host_excludes_wasmtime": True, "installed_host_declares_wasm": True,
             "profile_start_requires_preflight": True, "stock_component_refusal": True,
             "refused_offline_imports": refused_imports, "truncated_download_refusals": 2,
