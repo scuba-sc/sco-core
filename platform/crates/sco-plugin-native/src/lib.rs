@@ -32,6 +32,10 @@ impl Candidate {
         &self.0.digest
     }
 
+    pub fn into_installed(self) -> Installed {
+        self.0
+    }
+
     pub fn admit(&self, id: &str, sdk: &str, runtime: &str) -> Result<Admission<'_>, LoadError> {
         let manifest = self.manifest();
         if manifest.plugin.id != id {

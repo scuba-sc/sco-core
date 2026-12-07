@@ -381,6 +381,7 @@ impl Manifest {
         )?;
         require(
             platform.target == "windows-x86_64"
+                || (platform.target == "linux-x86_64" && builtin)
                 || (platform.target == "any"
                     && matches!(
                         plugin.kind,

@@ -276,11 +276,7 @@ fn refuse(
     Ok(code)
 }
 
-fn start<'a>(
-    kernel: &Kernel,
-    prepared: &Prepared<'a>,
-    label: &str,
-) -> Result<(Handle, WasmPlugin<'a>)> {
+fn start(kernel: &Kernel, prepared: &Prepared<'_>, label: &str) -> Result<(Handle, WasmPlugin)> {
     let handle = owner(kernel, label, &[INVENTORY.id])?;
     let mut guest = acquire_callback(kernel, handle, || prepared.instantiate(kernel, handle))?
         .explain("instantiating the metered inventory world")?;

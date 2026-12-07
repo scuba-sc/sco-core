@@ -37,7 +37,10 @@ const FUEL: u64 = 1_000_000;
 
 /// A reusable compiler and shared store budget. The epoch clock runs independently of guest
 /// code; a blocking host import is not preemptible.
-pub struct ComponentEngine {
+#[derive(Clone)]
+pub struct ComponentEngine(Arc<EngineState>);
+
+struct EngineState {
     engine: Engine,
     stop: Option<Sender<()>>,
     clock: Option<JoinHandle<()>>,
@@ -68,19 +71,19 @@ impl ComponentEngine {
                 }
             })
             .map_err(Error::new)?;
-        Ok(Self {
+        Ok(Self(Arc::new(EngineState {
             engine,
             stop: Some(stop),
             clock: Some(clock),
             memory: Arc::default(),
-        })
+        })))
     }
 
     /// Validate, compile and prelink the exact immutable installed bytes verified by the caller.
     /// Only the checked inventory imports are linked; there is no ambient WASI.
     pub fn prepare(&self, bytes: &[u8]) -> Result<Prepared<'_>> {
-        let component = Component::from_binary(&self.engine, bytes)?;
-        let mut linker = Linker::new(&self.engine);
+        let component = Component::from_binary(&self.0.engine, bytes)?;
+        let mut linker = Linker::new(&self.0.engine);
         Benchmark::add_to_linker::<_, HasSelf<_>>(&mut linker, |data| data)?;
         let linked = BenchmarkPre::new(linker.instantiate_pre(&component)?)?;
         Ok(Prepared {
@@ -95,19 +98,19 @@ pub struct Prepared<'e> {
     linked: BenchmarkPre<State>,
 }
 
-impl<'e> Prepared<'e> {
+impl Prepared<'_> {
     /// Create a store under the owner's authenticated kernel callback. The host must sweep the
     /// owner's checked leases even if instantiation or a subsequent guest entry traps.
-    pub fn instantiate(&self, kernel: &Kernel, owner: Handle) -> Result<WasmPlugin<'e>> {
+    pub fn instantiate(&self, kernel: &Kernel, owner: Handle) -> Result<WasmPlugin> {
         let route = Route::acquire(kernel, owner).map_err(Error::new)?;
         let mut table = ResourceTable::new();
         table.set_max_capacity(64);
         let mut store = Store::new(
-            &self.engine.engine,
+            &self.engine.0.engine,
             State {
                 route,
                 table,
-                memory: MemoryBudget::new(self.engine.memory.clone()),
+                memory: MemoryBudget::new(self.engine.0.memory.clone()),
             },
         );
         store.limiter(|state| &mut state.memory);
@@ -116,12 +119,12 @@ impl<'e> Prepared<'e> {
         Ok(WasmPlugin {
             guest,
             store,
-            _engine: self.engine,
+            _engine: self.engine.clone(),
         })
     }
 }
 
-impl Drop for ComponentEngine {
+impl Drop for EngineState {
     fn drop(&mut self) {
         drop(self.stop.take());
         if let Some(clock) = self.clock.take() {
@@ -144,14 +147,14 @@ fn arm(store: &mut Store<State>) -> Result<()> {
 
 /// One owner's store. The host enters the kernel callback before invoking guest code and retires
 /// a faulted owner and store. Guest result codes stay separate from engine errors and traps.
-pub struct WasmPlugin<'engine> {
+pub struct WasmPlugin {
     guest: Benchmark,
     store: Store<State>,
     // The interruption clock must outlive every store using this engine.
-    _engine: &'engine ComponentEngine,
+    _engine: ComponentEngine,
 }
 
-impl WasmPlugin<'_> {
+impl WasmPlugin {
     pub fn activate(&mut self) -> Result<Result<(), u32>> {
         arm(&mut self.store)?;
         self.guest.call_activate(&mut self.store)

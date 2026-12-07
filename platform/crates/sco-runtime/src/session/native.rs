@@ -1,82 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 use super::{describe, Backing, Instance, Session, Step};
 use crate::{ExtensionReport, RunOptions, PLATFORM_VERSION};
-use sco_contracts::{
-    CAPABILITY_MISSING, EXTENSION_FAILED, OK, PERMISSION_DENIED, VERSION_INCOMPATIBLE,
-};
+use sco_contracts::{EXTENSION_FAILED, OK, PERMISSION_DENIED};
 use sco_kernel::CallbackOutcome;
-use sco_package::{interface_matches, Manifest, Store};
+use sco_package::Store;
 use sco_plugin_native::{Candidate, LoadError};
 use std::ptr;
 
-type Issue = (sco_contracts::ResultCode, String);
-
 impl Session {
-    fn binding(
-        &self,
-        options: &RunOptions,
-        m: &Manifest,
-        id: &str,
-        range: &str,
-    ) -> Result<(), Issue> {
-        let Some(selected) = self.bindings.get(id) else {
-            return Err((
-                CAPABILITY_MISSING,
-                format!("{id} {range}: no selected provider"),
-            ));
-        };
-        if !interface_matches(range, selected.major, selected.minor) {
-            return Err((
-                VERSION_INCOMPATIBLE,
-                format!(
-                    "{id} {range}: selected {} {}.{}",
-                    selected.provider, selected.major, selected.minor
-                ),
-            ));
-        }
-        self.kernel
-            .check_binding(id, selected.major, selected.minor)
-            .map_err(|code| {
-                (
-                    code,
-                    format!(
-                        "{id} {range}: live binding unavailable; selected {} {}.{}",
-                        selected.provider, selected.major, selected.minor
-                    ),
-                )
-            })?;
-        if !m.permissions.capabilities.iter().any(|cap| cap == id)
-            || options
-                .denied_capabilities
-                .get(&m.plugin.id)
-                .is_some_and(|denied| denied.contains(id))
-        {
-            return Err((
-                PERMISSION_DENIED,
-                format!(
-                    "{id} {range}: available from {}, permission denied for {}",
-                    selected.provider, m.plugin.id
-                ),
-            ));
-        }
-        Ok(())
-    }
-
-    fn required(&self, options: &RunOptions, m: &Manifest) -> Result<(), Issue> {
-        for (id, range) in &m.requires {
-            self.binding(options, m, id, range)?;
-        }
-        for id in m.dependencies.keys() {
-            if self.live_index(id).is_none() {
-                return Err((
-                    CAPABILITY_MISSING,
-                    format!("required extension {id} is not active"),
-                ));
-            }
-        }
-        Ok(())
-    }
-
     fn bootstrap_failure(&mut self, row: usize, id: &str, error: LoadError) -> Step {
         let r = &mut self.report.extensions[row];
         r.loaded_path = error.loaded_path;

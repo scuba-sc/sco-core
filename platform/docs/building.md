@@ -24,6 +24,65 @@ reported for review. These checks validate dependency policy, not permission to 
 The [third-party inventory](../../docs/legal/third-party-inventory.md#platform-3-cargo-workspace)
 records the Wasmtime redistribution approval and the notices a package must ship.
 
+## Wasm host by opt-in
+
+The owner decision of 2026-12-06:
+
+> Use the existing pinned Wasmtime adapter for that path; the point is portable third-party
+> plugins behind the host's capability boundary, not replacing native plugins or making Wasmtime
+> a default dependency. On first enable, offer a verified prebuilt bundle for the exact
+> platform/host ABI before the game starts; reuse it after install and support verified offline
+> import. Include the locked dependencies and notices, no player-side Cargo or system-wide install.
+> Qualify with a useful plugin end to end and measure the opt-in cost before promoting support.
+> The existing redistribution approval stands; it is not release approval.
+
+The stock `sco-host` runs its native profile without the optional host, Wasmtime, or a download.
+For this draft, produce a separate bundle from a clean commit:
+
+```sh
+cargo xtask wasm-bundle --target x86_64-pc-windows-msvc --out NEW_DIRECTORY
+# Or use x86_64-unknown-linux-gnu on Linux.
+```
+
+`sco-wasm.bundle` contains `manifest.json`, the committed `Cargo.lock`, the generated
+`THIRD-PARTY-NOTICES.txt`, and `sco-host.exe` on Windows or `sco-host` on Linux.
+The manifest records its schema, bundle version, exact target triple and host ABI major.minor,
+Wasmtime and adapter versions, source commit, lock digest, and each payload path, byte count and
+SHA-256. The producer resolves notices from the locked crates used to build the selected host.
+Qualification cross-checks the notices against the shipped lock and the selected Cargo graph.
+
+The trusted SDK build embeds the schema-2 `sco-wasm-index.json` via `SCO_WASM_BUNDLE_INDEX`
+(an absolute build-time path). The index pins both the bundle SHA-256 and the contained host
+executable SHA-256. Without this pin the CLI cannot install a bundle. The producer may pass
+`--source HTTPS_URL` for consent-gated downloads; a pin without a URL supports only offline import.
+Downloads use the system TLS roots by default. If `CURL_CA_BUNDLE` is set, only that transfer
+uses its CA file; the embedded bundle digest still governs installation. No certificate store
+is changed.
+The marked per-user store is `sco/wasm/bundles-v1` in Windows `LOCALAPPDATA` or Linux
+`XDG_DATA_HOME` (default `$HOME/.local/share`). `SCO_WASM_HOME` overrides the parent of
+`bundles-v1`; the installed bundle lives in that namespace's `<bundle-sha256>` directory.
+The SDK does not adopt an unmarked store or one writable by other accounts. There is no
+system install or PATH change.
+
+Before starting a profile with a Wasm component, the launcher calls `sco wasm status --json`.
+If the status is `available`, it displays the size, source and digest, then calls
+`sco wasm enable --yes` only after consent. A user-selected offline file uses
+`sco wasm import <bundle-file>` instead. The returned `host` and `manifest` paths are
+informational. Launch with `sco run --profile ... --install-root ... --lock ... --report ...`
+so the SDK chooses the host named by the lock's host digest and keeps the verified executable
+bound through process creation. Build the stock host first, then set the build-time
+`SCO_STOCK_HOST_SHA256` to the SHA-256 of that native-only executable when building its
+companion `sco`. A stock lock must match this pin and the sibling binary, and needs no Wasm
+store or network. A bundle lock can select an empty profile and always uses the guarded
+store, even when the same Wasm binary is beside `sco`. `sco wasm remove` deactivates the
+verified install.
+
+On Windows the SDK checks owner SID and write permissions and holds handles that deny executable
+replacement or namespace renames through spawn. On Linux it checks ownership and modes and
+executes through the verified file descriptor via `/proc/self/fd`. The SDK, operating-system
+administrators, and code running as the same user are trusted. No game start, support-tier
+selection, or release is authorized by this draft.
+
 ## Independent build inputs
 
 | Producer | Manifest | Lock owner |

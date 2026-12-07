@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #![forbid(unsafe_code)]
 
+mod wasm;
+
 use sco_project::{
     Action, Cause, Code, Diagnostic, Execution, NewProject, Outcome, ProjectRequest, TestRequest,
 };
@@ -20,6 +22,8 @@ Commands:
   build  Compile the project and stage the native artifact
   check  Validate source or staged build inputs without loading the extension
   test   Run the first-load case under the separate headless host
+  run    Start a locked profile under the native or opted-in Wasm host
+  wasm   Manage the optional prebuilt Wasm host (status, enable, import, remove)
 
 Execution options (before or after the command):
   --json                 Emit one JSON outcome
@@ -437,7 +441,25 @@ fn run(args: Arguments) -> io::Result<u8> {
 }
 
 fn main() -> ExitCode {
-    match run(Arguments::parse(std::env::args_os().skip(1))) {
+    type HostCommand = fn(&[OsString]) -> Result<u8, String>;
+    let mut args = std::env::args_os().skip(1).peekable();
+    let route: Option<HostCommand> = if args.next_if(|arg| arg == "wasm").is_some() {
+        Some(wasm::command)
+    } else if args.next_if(|arg| arg == "run").is_some() {
+        Some(wasm::run)
+    } else {
+        None
+    };
+    if let Some(route) = route {
+        return match route(&args.collect::<Vec<_>>()) {
+            Ok(exit) => ExitCode::from(exit),
+            Err(error) => {
+                eprintln!("sco: {error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    match run(Arguments::parse(args)) {
         Ok(exit) => ExitCode::from(exit),
         Err(error) => {
             let diagnostic = Diagnostic::new(Code::Receipt, "output", error);

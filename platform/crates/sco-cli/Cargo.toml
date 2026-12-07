@@ -12,5 +12,7 @@ name = "sco"
 path = "src/main.rs"
 
 [dependencies]
+sco-abi.workspace = true
+sco-package.workspace = true
 sco-project.workspace = true
 serde_json.workspace = true

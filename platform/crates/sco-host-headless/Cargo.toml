@@ -15,6 +15,7 @@ path = "src/main.rs"
 [features]
 synthetic = ["dep:sco-services", "dep:sco-sim"]
 conformance = ["dep:sco-abi", "dep:sco-conformance", "dep:sco-kernel"]
+wasm = ["sco-runtime/wasm"]
 
 [dependencies]
 sco-abi = { workspace = true, optional = true }

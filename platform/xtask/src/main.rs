@@ -8,6 +8,7 @@ mod receipt;
 mod scenarios;
 #[cfg(all(windows, target_arch = "x86_64"))]
 mod support;
+mod wasm_bundle;
 #[cfg(all(feature = "wasm-qualification", windows, target_arch = "x86_64"))]
 mod wasm_qualification;
 
@@ -61,6 +62,7 @@ fn run() -> Result<(), String> {
         #[cfg(not(all(windows, target_arch = "x86_64")))]
         [command, ..] if command == "pilot" => Err("installed native pilot requires Windows x64".into()),
         [command, options @ ..] if command == "bench" => native_bench::cli(options),
+        [command, options @ ..] if command == "wasm-bundle" => wasm_bundle::run(&workspace, options),
         #[cfg(all(feature = "wasm-qualification", windows, target_arch = "x86_64"))]
         [command] if command == "wasm-qualify" => wasm_qualification::run(None),
         #[cfg(all(feature = "wasm-qualification", windows, target_arch = "x86_64"))]
@@ -69,7 +71,7 @@ fn run() -> Result<(), String> {
         }
         #[cfg(not(all(feature = "wasm-qualification", windows, target_arch = "x86_64")))]
         [command, ..] if command == "wasm-qualify" => Err("experimental Wasm qualification requires Windows x64 and `cargo run -p xtask --features wasm-qualification -- wasm-qualify`".into()),
-        _ => Err("usage: cargo xtask <workspace-baseline [--move-original] | header [--check] | abi-layout | architecture | inventory [--check | --guest] | native-author | pilot [--json PATH | --public-json PATH] | bench [--calls N] [--json PATH] | wasm-qualify [--json PATH]>".into()),
+        _ => Err("usage: cargo xtask <workspace-baseline [--move-original] | header [--check] | abi-layout | architecture | inventory [--check | --guest] | native-author | pilot [--json PATH | --public-json PATH] | bench [--calls N] [--json PATH] | wasm-qualify [--json PATH] | wasm-bundle --target TRIPLE --out DIR [--source HTTPS-URL]>".into()),
     }
 }
 
