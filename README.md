@@ -64,13 +64,14 @@ Linux, macOS and Windows (MSVC). Sanitizer runs, options and CI: [Building and t
 | Start here | For |
 |---|---|
 | [Start your first plugin](docs/getting-started.md) | New author: download, verify, rename, build, check and deploy |
+| [Platform 3 and ABI 2](docs/platform-3.md) | Source development: Rust CLI, C header, headless tests and qualification limits |
 | [Use the API safely](docs/README.md#plugin-api-consumer--use-the-api-safely) | Plugin ABI, contract authority and language/service guides |
 | [Embed a host](docs/README.md#sdk-integrator--host--embed-a-host) | SDK integrator: host kit, lifecycle, simulator and controls |
 | [Check or update a game build](docs/README.md#game-pack-contributor--check-or-update-a-game-build) | Game-pack contributor: signatures, guards and evidence |
 | [Discover via MCP](docs/README.md#agent--ide-user--discover-the-sdk-via-mcp) | Agent/IDE user: read-only SDK discovery |
 | [Build, contribute, release](docs/README.md#maintainer--build-contribute-release) | Maintainer: tests, release/decision evidence and publication |
 | [Roadmap and direction](docs/roadmap.md) | Stable release status, current integration gaps, next horizon and how to contribute |
-| [Curated docs index](docs/README.md) | All six audience paths plus historical evidence |
+| [Curated docs index](docs/README.md) | Audience guides, the Platform 3 source line, and historical evidence |
 
 ## Scope
 

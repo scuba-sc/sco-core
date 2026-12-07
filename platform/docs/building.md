@@ -15,9 +15,10 @@ cargo test --workspace --locked
 cargo deny check
 ```
 
-Use cargo-deny 0.21.0. Policy applies to this workspace's all-features graph only. Unreviewed
-licences and unknown sources fail; duplicate versions are reported for review. This is a
-source-policy check, not clearance to distribute a build.
+Use cargo-deny 0.21.0. The root check covers this workspace's all-features graph.
+The separate experimental component qualifier also checks its own locked guest with
+the same policy. Unreviewed licences and unknown sources fail; duplicate versions are
+reported for review. This is a source-policy check, not clearance to distribute a build.
 
 ## Independent build inputs
 
@@ -48,3 +49,10 @@ incumbent C header layout test with the game pack disabled, and builds the pinne
 from its own exported source and lock. Set `SCO_PLATFORM_BASELINE_ROOT` to place its fresh scratch
 runs and JSON receipts on a particular disk. Set `PYTHON` or `CMAKE` to select an executable.
 The command does not install any built artifacts. These receipts are not kit or game qualification.
+
+Hosted Linux CI also checks the external consumer with the original checkout path temporarily
+unavailable. That guarded mode restores the original checkout and cannot run on a developer
+machine. The ordinary baseline above never moves the original checkout.
+
+For the native author commands, pilot receipts and the experimental Wasm route, see
+[Platform 3 and plugin ABI 2](../../docs/platform-3.md).
