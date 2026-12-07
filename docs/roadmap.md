@@ -123,6 +123,14 @@ Open acceptance and implementation work:
    of the project owner, not a code change.
 4. **A Rust host.** Track Platform 3.0 separately from the ABI 1.x release line.
    The reference launcher is Rust; the current in-game host and menu are C++.
+   Platform 3.0 will qualify portable third-party Wasm plugins behind the host's
+   capability boundary with the pinned Wasmtime adapter. Native plugins stay
+   supported; Wasmtime is not a default dependency. On first explicit enable, the launcher
+   will offer a verified prebuilt bundle for the exact platform and host ABI
+   before game startup, then reuse it. The same bundle can be verified and imported
+   offline, without player-side Cargo or a system-wide install. Support will not
+   be promoted until a useful plugin works end to end and the opt-in cost has been
+   measured. This is draft work, not a release.
 5. **Out-of-game certification:** a complete suite across the bundled plugins,
    mock providers, scenario runner and refusal paths.
 6. **Core valid-input parity** for #302, then native expansion: container
@@ -144,15 +152,21 @@ establish a shared world. The optional local datagram work is separate:
 a host-selected same-PC endpoint is not a public connection or proof of delivery.
 Plugin API 1.x and the separate Platform 3.0 ABI 2 require their own qualification.
 
-The roadmap includes optional internet sessions on community-operated services
-without opening public network access for the game process. The SDK supplies
-reusable transport and lifecycle contracts; products own explicit Host/Join,
-server discovery and network policy. A relay forwards messages; only the rules
-host can commit a named shared outcome. Mode policy and world persistence stay
-outside the SDK. The offline profile must work without any network service.
-No connection to official game services, anti-cheat bypass, telemetry or
-account tampering is in scope. Current multiplayer evidence is synthetic or
-headless. Not run in game.
+For optional community internet sessions, the project owner selected **route B**
+for design and lab qualification: a separate multiplayer program makes the
+authenticated, encrypted outside-game connection after explicit Join. The game
+stays confined to loopback, LAN and private/VPN ranges under Rule 11. LAN or a
+private VPN remains the private option; direct public game-process access
+(option A) stays deferred. No public service or wider playtest is authorized.
+Before proposing wider playtests, the lab must measure join and reconnect,
+tail latency, jitter, and queue/drop behavior under latency, loss and slow peers.
+
+The SDK supplies reusable transport and lifecycle contracts; products own
+Host/Join, discovery and network policy. A relay forwards messages; only the rules host can
+commit a named shared outcome. Mode policy and world persistence stay outside
+the SDK. The offline profile works without any network service. No connection to
+official game services, anti-cheat bypass, telemetry or account tampering is in
+scope. Current multiplayer evidence is synthetic or headless. Not run in game.
 
 ## Contribute
 
