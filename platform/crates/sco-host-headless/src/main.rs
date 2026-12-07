@@ -3,7 +3,7 @@
 mod locked;
 
 use sco_package::{read_manifest, Manifest, Store};
-use sco_runtime::{RunOptions, RunReport, Selection};
+use sco_runtime::{RunObservation, RunOptions, RunReport, Selection};
 use serde::de::{Error as _, MapAccess, Visitor};
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -11,12 +11,13 @@ use std::env;
 use std::ffi::OsString;
 use std::fmt;
 use std::fs::{self, File};
-use std::io::{BufReader, BufWriter, Read, Write};
+use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::Duration;
 
 const HOST: &str = "sco-host";
-const USAGE: &str = "sco-host --describe-target\nsco-host --profile <sco-extension.toml> --install-root <directory> (--lock <sco.lock.json> | --lab-selection <selection.json>) --report <report.json> [--admit-native <digest>]... [--deny-capability <extension-id>:<interface-id>]...";
+const USAGE: &str = "sco-host --describe-target\nsco-host --profile <sco-extension.toml> --install-root <directory> (--lock <sco.lock.json> | --lab-selection <selection.json>) --report <report.json> [--observe-cost] [--admit-native <digest>]... [--deny-capability <extension-id>:<interface-id>]...\n--observe-cost requires --lock";
 
 type Result<T, E = String> = std::result::Result<T, E>;
 
@@ -35,13 +36,22 @@ struct Launch {
     graph: GraphInput,
     report: PathBuf,
     options: RunOptions,
+    cost: Option<CostObservation>,
 }
 
 fn arguments(mut args: impl Iterator<Item = OsString>) -> Result<Launch> {
     let mut paths = BTreeMap::new();
     let mut options = RunOptions::default();
+    let mut cost = None;
     while let Some(flag) = args.next() {
         let flag = flag.into_string().map_err(|_| "non-UTF-8 option name")?;
+        if flag == "--observe-cost" {
+            if cost.is_some() {
+                return Err(format!("duplicate {flag}"));
+            }
+            cost = Some(CostObservation::default());
+            continue;
+        }
         let value = args
             .next()
             .filter(|v| !v.is_empty())
@@ -89,6 +99,9 @@ fn arguments(mut args: impl Iterator<Item = OsString>) -> Result<Launch> {
         (None, Some(path)) => GraphInput::LabSelection(path),
         _ => return Err("supply exactly one of --lock or --lab-selection".into()),
     };
+    if cost.is_some() && !matches!(graph, GraphInput::Lock(_)) {
+        return Err("--observe-cost requires --lock".into());
+    }
     let mut take = |name| paths.remove(name).ok_or_else(|| format!("missing {name}"));
     Ok(Launch {
         profile: take("--profile")?,
@@ -96,6 +109,7 @@ fn arguments(mut args: impl Iterator<Item = OsString>) -> Result<Launch> {
         graph,
         report: take("--report")?,
         options,
+        cost,
     })
 }
 
@@ -186,15 +200,28 @@ fn execute(launch: &mut Launch, manifest: &Manifest) -> Result<RunReport> {
     // SAFETY: this development host assumes an operator-controlled store and authorizes only
     // explicit digests, independently of selection. Native execution is not sandboxed.
     Ok(unsafe {
-        sco_runtime::run(
-            manifest,
-            HOST,
-            &store,
-            selection,
-            builtins,
-            locked::CONTRACTS,
-            &launch.options,
-        )
+        if let Some(cost) = &mut launch.cost {
+            sco_runtime::run_observed(
+                manifest,
+                HOST,
+                &store,
+                selection,
+                builtins,
+                locked::CONTRACTS,
+                &launch.options,
+                &mut |event| cost.observe(event),
+            )
+        } else {
+            sco_runtime::run(
+                manifest,
+                HOST,
+                &store,
+                selection,
+                builtins,
+                locked::CONTRACTS,
+                &launch.options,
+            )
+        }
     })
 }
 
@@ -248,7 +275,142 @@ fn launch(mut input: Launch) -> Result<bool> {
             eprintln!("{diagnostic}");
         }
     }
-    Ok(stopped)
+    match input.cost {
+        Some(cost) if stopped => cost.finish(),
+        _ => Ok(stopped),
+    }
+}
+
+#[derive(Default)]
+struct CostObservation {
+    marker: Option<io::Result<()>>,
+    wasm: Option<(Duration, Duration)>,
+    memory: Option<io::Result<ProcessMemory>>,
+}
+
+impl CostObservation {
+    fn observe(&mut self, event: RunObservation) {
+        match event {
+            RunObservation::FirstWasmInstantiation {
+                compile_and_prelink,
+                instantiate,
+            } => self.wasm = Some((compile_and_prelink, instantiate)),
+            RunObservation::ActivationCommitted => {
+                let mut stdout = io::stdout().lock();
+                self.marker = Some(
+                    stdout
+                        .write_all(b"SCO_COST_ACTIVATION_COMMITTED_V1\n")
+                        .and_then(|()| stdout.flush()),
+                );
+            }
+            RunObservation::WorkloadComplete => self.memory = Some(process_memory()),
+        }
+    }
+
+    fn finish(self) -> Result<bool> {
+        let Some(marker) = self.marker else {
+            return Ok(false);
+        };
+        marker.map_err(|e| format!("writing activation marker: {e}"))?;
+        let Some(memory) = self.memory else {
+            return Ok(false);
+        };
+        let memory = memory.map_err(|e| format!("reading process memory: {e}"))?;
+        let wasm = self.wasm.map(|(compile_and_prelink, instantiate)| {
+            serde_json::json!({
+                "compile_and_prelink_ns": compile_and_prelink.as_nanos(),
+                "instantiate_ns": instantiate.as_nanos(),
+            })
+        });
+        let mut stdout = io::stdout().lock();
+        serde_json::to_writer(
+            &mut stdout,
+            &serde_json::json!({
+                "schema": 1,
+                "wasm": wasm,
+                "peak_resident_bytes": memory.peak_bytes,
+                "current_resident_bytes": memory.current_bytes,
+            }),
+        )
+        .map_err(|e| format!("encoding cost observation: {e}"))?;
+        stdout
+            .write_all(b"\n")
+            .and_then(|()| stdout.flush())
+            .map_err(|e| format!("writing cost observation: {e}"))?;
+        Ok(true)
+    }
+}
+
+struct ProcessMemory {
+    peak_bytes: u64,
+    current_bytes: u64,
+}
+
+#[cfg(windows)]
+fn process_memory() -> io::Result<ProcessMemory> {
+    // Windows PROCESS_MEMORY_COUNTERS uses DWORD for the first two fields and SIZE_T thereafter.
+    #[repr(C)]
+    #[derive(Default)]
+    struct Counters {
+        cb: u32,
+        page_fault_count: u32,
+        peak_working_set_size: usize,
+        working_set_size: usize,
+        quota_peak_paged_pool_usage: usize,
+        quota_paged_pool_usage: usize,
+        quota_peak_non_paged_pool_usage: usize,
+        quota_non_paged_pool_usage: usize,
+        pagefile_usage: usize,
+        peak_pagefile_usage: usize,
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentProcess() -> *mut std::ffi::c_void;
+        fn K32GetProcessMemoryInfo(
+            process: *mut std::ffi::c_void,
+            counters: *mut Counters,
+            size: u32,
+        ) -> i32;
+    }
+    let size = std::mem::size_of::<Counters>() as u32;
+    let mut counters = Counters {
+        cb: size,
+        ..Counters::default()
+    };
+    // SAFETY: the pseudo-handle names this process and the output buffer has the declared layout.
+    if unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, size) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(ProcessMemory {
+        peak_bytes: counters.peak_working_set_size as u64,
+        current_bytes: counters.working_set_size as u64,
+    })
+}
+
+#[cfg(target_os = "linux")]
+fn process_memory() -> io::Result<ProcessMemory> {
+    let status = fs::read_to_string("/proc/self/status")?;
+    let bytes = |key: &str| {
+        status
+            .lines()
+            .find_map(|line| line.strip_prefix(key))
+            .and_then(|row| {
+                let mut fields = row.split_ascii_whitespace();
+                let kib: u64 = fields.next()?.parse().ok()?;
+                (fields.next()? == "kB").then_some(())?;
+                kib.checked_mul(1024)
+            })
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, format!("missing {key}")))
+    };
+    Ok(ProcessMemory {
+        peak_bytes: bytes("VmHWM:")?,
+        current_bytes: bytes("VmRSS:")?,
+    })
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+fn process_memory() -> io::Result<ProcessMemory> {
+    Err(io::ErrorKind::Unsupported.into())
 }
 
 fn print_target() -> Result<bool> {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 use super::wasm_plugin::{call, Linked};
 use super::{describe, host_result, Backing, Instance, Session, Step};
-use crate::{ExtensionReport, RunOptions};
+use crate::{ExtensionReport, RunObservation, RunOptions};
 use sco_contracts::{
     ResultCode, BAD_ARGUMENT, CAPABILITY_MISSING, EXTENSION_FAILED, INVENTORY, OK,
     VERSION_INCOMPATIBLE,
@@ -9,8 +9,10 @@ use sco_contracts::{
 use sco_package::Installed;
 use sco_plugin_wasm::{AcquireError, ComponentEngine, OUTPUT};
 use std::mem::ManuallyDrop;
+use std::time::Instant;
 
 impl Session {
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn start_wasm(
         &mut self,
         id: &str,
@@ -18,6 +20,8 @@ impl Session {
         options: &RunOptions,
         engine: &mut Option<ComponentEngine>,
         settings: &[(String, String)],
+        sample_first: bool,
+        first_wasm: &mut Option<RunObservation>,
     ) -> Step {
         let m = &object.manifest;
         let row = self.report.extensions.len();
@@ -82,6 +86,7 @@ impl Session {
                 ComponentEngine::new().map_err(|e| format!("starting component engine: {e}"))?,
             );
         }
+        let compile_started = sample_first.then(Instant::now);
         let prepared = match Linked::new(
             engine.as_ref().expect("initialized component engine"),
             &bytes,
@@ -98,6 +103,7 @@ impl Session {
                 return Ok(());
             }
         };
+        let compile_and_prelink = compile_started.map(|start| start.elapsed());
         let k = self.kernel.clone();
         // No capability outside the recognized world crosses the guest boundary.
         let owner = host_result("create component owner", k.create_owner(id, imports, &[]))?;
@@ -121,17 +127,30 @@ impl Session {
         host_result("begin component activation", k.begin_activation(owner))?;
         let mut guest = None;
         let mut error_detail = None;
-        let outcome = k.invoke_callback(owner, || match prepared.instantiate(&k, owner) {
-            Ok(value) => {
-                guest = Some(value);
-                OK
-            }
-            Err(error) => {
-                let code = error
-                    .downcast_ref::<AcquireError>()
-                    .map_or(EXTENSION_FAILED, |e| e.0);
-                error_detail = Some(format!("{error:#}"));
-                code
+        let outcome = k.invoke_callback(owner, || {
+            let instantiate_started = sample_first.then(Instant::now);
+            let instance = prepared.instantiate(&k, owner);
+            let instantiate = instantiate_started.map(|start| start.elapsed());
+            match instance {
+                Ok(value) => {
+                    if let Some((compile_and_prelink, instantiate)) =
+                        compile_and_prelink.zip(instantiate)
+                    {
+                        *first_wasm = Some(RunObservation::FirstWasmInstantiation {
+                            compile_and_prelink,
+                            instantiate,
+                        });
+                    }
+                    guest = Some(value);
+                    OK
+                }
+                Err(error) => {
+                    let code = error
+                        .downcast_ref::<AcquireError>()
+                        .map_or(EXTENSION_FAILED, |e| e.0);
+                    error_detail = Some(format!("{error:#}"));
+                    code
+                }
             }
         });
         if outcome.code != OK {

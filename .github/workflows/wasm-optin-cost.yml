@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: GPL-3.0-only
+name: Wasm opt-in cost
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/wasm-optin-cost.yml
+      - Cargo.lock
+      - platform/crates/sco-host-headless/src/**
+      - platform/crates/sco-host-headless/tests/wasm_cost.rs
+      - platform/crates/sco-runtime/src/**
+      - platform/crates/sco-plugin-wasm/**
+      - platform/examples/hello-wasm/**
+      - platform/xtask/src/main.rs
+      - platform/xtask/src/wasm_bundle.rs
+      - platform/xtask/src/wasm_cost_scalar.rs
+      - platform/xtask/src/workspace/wasm_cost.py
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    name: Wasm opt-in cost (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Capture hosted costs without publishing a bundle
+        env:
+          SCO_COST_RUNNER: ${{ matrix.os }}
+          SCO_COST_TARGET: ${{ matrix.target }}
+        shell: bash
+        run: python -B platform/xtask/src/workspace/wasm_cost.py "$RUNNER_TEMP/sco-wasm-cost" "$SCO_COST_TARGET"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: wasm-optin-cost-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/sco-wasm-cost/wasm-optin-cost.json
+            ${{ runner.temp }}/sco-wasm-cost/startup.json
+            ${{ runner.temp }}/sco-wasm-cost/scalar.json
+          if-no-files-found: ignore
