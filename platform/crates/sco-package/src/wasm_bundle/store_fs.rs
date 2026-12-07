@@ -98,9 +98,9 @@ mod platform {
         },
         Storage::FileSystem::{
             CreateDirectoryW, DELETE, FILE_APPEND_DATA, FILE_DELETE_CHILD,
-            FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES,
-            FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_WRITE_ATTRIBUTES, FILE_WRITE_DATA,
-            FILE_WRITE_EA, READ_CONTROL, WRITE_DAC, WRITE_OWNER,
+            FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_LIST_DIRECTORY,
+            FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_WRITE_ATTRIBUTES,
+            FILE_WRITE_DATA, FILE_WRITE_EA, READ_CONTROL, WRITE_DAC, WRITE_OWNER,
         },
         System::{
             SystemServices::{ACCESS_ALLOWED_ACE_TYPE, ACCESS_DENIED_ACE_TYPE},
@@ -316,7 +316,8 @@ mod platform {
 
     fn open_dir(path: &Path, access: u32) -> io::Result<File> {
         let file = OpenOptions::new()
-            .access_mode(access)
+            // Metadata-only handles need not participate in share enforcement.
+            .access_mode(access | FILE_LIST_DIRECTORY)
             .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
             .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
             .open(path)?;

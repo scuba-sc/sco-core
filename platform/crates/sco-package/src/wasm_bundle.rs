@@ -711,6 +711,11 @@ mod tests {
         assert_eq!(fs::read(collision.join("download.part")).unwrap(), b"keep");
         fs::remove_dir_all(collision).unwrap();
         let store = Store::open(&home, &pin, target, "2.0").unwrap();
+        #[cfg(windows)]
+        {
+            assert!(fs::rename(&home, dir.join("replaced-base")).is_err());
+            assert!(fs::rename(&store.root, home.join("replaced-namespace")).is_err());
+        }
         assert!(!store.remove().unwrap());
         let (test_download, test_writer) = store.download_file().unwrap();
         drop(test_writer);
@@ -800,5 +805,10 @@ mod tests {
         assert!(store.remove().unwrap());
         assert!(store.installed().unwrap().is_none());
         assert_eq!(store.import(&bundle).unwrap().sha256, pin.sha256);
+        #[cfg(windows)]
+        {
+            drop(store);
+            fs::rename(&home, dir.join("released-base")).unwrap();
+        }
     }
 }
