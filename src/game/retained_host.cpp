@@ -8,6 +8,7 @@
 #include "../api/internal.h"
 #include "../app/process_retained.h"
 #include "../owned_shutdown_access.h"
+#include "../retained_static.h"
 #include "sco/game/signatures.h"
 #include "sco/signatures.h"
 #include "sco/log.h"
@@ -396,6 +397,10 @@ Result Prepare(const Options& o) {
         }
         resolved = true;
         if (!timedAdmitted()) return Fail(Result::Unavailable);
+        // The quit and DataCore hooks installed from here let game threads enter the runtime at any
+        // time, exit included: retained storage (retained_static.h) is never destroyed from now on,
+        // even if this start then fails. Never cleared.
+        sco::detail::ProcessRetainedForever().store(true, std::memory_order_release);
         if (o.quit == QuitPolicy::Required) {
             mark = Clock::now();
             const Result q = InstallQuit();

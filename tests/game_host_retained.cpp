@@ -86,9 +86,11 @@ static const sco_plugin_info* Query() {
 static sco_plugin* gSelf = nullptr;
 static const sc_private_session_v1* gSession = nullptr;
 static const sco_diagnostics_publisher_v1* gPublisher = nullptr;
+static const sco_api* gApi = nullptr;
 static sco_result Load(const sco_api* api, sco_plugin* self) {
     ++loads;
     gSelf = self;
+    gApi = api;
     const void* table = nullptr;
     if (api->query_service(SC_PRIVATE_SESSION_NAME, SC_PRIVATE_SESSION_VERSION, &table) == SCO_OK)
         gSession = static_cast<const sc_private_session_v1*>(table);
@@ -527,26 +529,38 @@ static int ExitOwnerWorker() {
 // The retained runtime's threads (the diagnostics worker, a hosted session's network thread) and plugin
 // threads can still be inside the API registries when the process exits: exit() on Linux and macOS runs
 // static destructors without stopping other threads. These readers stay in the service, owner, task,
-// capability and command registries through exit. Under AddressSanitizer, a read of registry storage
-// that static destruction has already released fails the run. CI repeats the exit modes (see cmake.yml).
+// capability, event, raw-handler and command registries through exit, each through a call that reaches
+// its stored entries. Under AddressSanitizer, a read of registry storage that static destruction has
+// already released fails the run. CI repeats the exit modes (see cmake.yml).
 static std::atomic<int> g_registryReaders{0};
+static int probeOwner = 0, probeTable = 0;
+static sco::Result ProbeRaw(const void*, uint32_t, void*, uint32_t*, void*) { return sco::Result::Ok; }
 static void ReadRegistries() {
     g_registryReaders.fetch_add(1, std::memory_order_release);
     for (;;) {
-        (void)sco::host::HostOwner();                                     // the managed-owner deny list
-        (void)sco::ServiceExists("sco.exit_probe");                       // lease, binding lock, service list
+        (void)sco::host::HostOwner();                                       // the managed-owner deny list
+        (void)sco::ServiceExists("fixture.exit_probe");                     // lease, binding lock, service list
         const void* table = nullptr;
-        (void)sco::QueryService("sco.exit_probe", 0x00010000u, &table);  // withdrawal and hand-out lists
-        (void)sco::detail::Released(&g_registryReaders);                  // the owner registry
-        (void)sco::QueuedTasks();                                         // the task queue
-        (void)sco::caps::Has("fixture.exit_probe");                       // the capability table
-        const sco::Command* commands[4];
-        (void)sco::ListCommands(commands, 4);                             // the command registry
+        (void)sco::QueryService("fixture.exit_probe", 1u << 16, &table);   // withdrawal and hand-out lists
+        (void)sco::detail::Released(&g_registryReaders);                    // the owner registry
+        (void)sco::QueuedTasks();                                           // the task queue
+        (void)sco::caps::Has("fixture.retained");                           // the capability table
+        (void)sco::SubscriptionCount();                                     // the subscriber list
+        (void)sco::RegisterRaw(&probeOwner, "fixture", "fixture.exit_raw", nullptr, ProbeRaw, nullptr); // a duplicate: the handler list
+        const sco_command* commands[4];
+        (void)gApi->list_commands(commands, 4);                             // the host table's command views
     }
 }
 static int ExitRegistryReaders() {
     CHECK(Up(Retained()));
     CHECK(sco::detail::ProcessRetainedForever().load(std::memory_order_acquire));
+    // Every registry the readers visit holds entries, so their calls reach stored data.
+    const void* found = nullptr;
+    CHECK(sco::ProvideService(&probeOwner, "fixture", "fixture.exit_probe", 1u << 16, &probeTable) == sco::Result::Ok);
+    CHECK(sco::QueryService("fixture.exit_probe", 1u << 16, &found) == sco::Result::Ok && found == &probeTable);
+    CHECK(sco::RegisterRaw(&probeOwner, "fixture", "fixture.exit_raw", nullptr, ProbeRaw, nullptr) == sco::Result::Ok);
+    CHECK(sco::caps::Has("fixture.retained") && sco::SubscriptionCount() > 0 && gApi && gApi->list_commands);
+    if (failures) return 1;
     constexpr int kReaders = 4;
     for (int i = 0; i < kReaders; ++i) std::thread(ReadRegistries).detach();
     while (g_registryReaders.load(std::memory_order_acquire) < kReaders) std::this_thread::yield();
@@ -783,7 +797,8 @@ int main(int argc, char** argv) {
         std::printf("game_host_retained %s: %d checks, %d failures\n", mode.c_str(), checks, failures);
         return owned || failures ? 1 : 0;
     }
-    sco::SetLogSink(Sink);
+    // Exit modes never read the log, and their background threads may still write it while main returns.
+    if (mode.rfind("exit_", 0) != 0) sco::SetLogSink(Sink);
     int rc = 0;
     if (mode == "admission") rc = Admission();
     else if (mode == "barrier_null") rc = Barrier_("null");
