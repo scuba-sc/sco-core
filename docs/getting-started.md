@@ -95,10 +95,11 @@ and `SHA256SUMS` from that same release. The walkthrough was last run on
 
 <!-- release-block:download-core-verify -->
 ```sh
+unset SDK_DIR
 : "${TAG:?Set TAG to the published release tag}"
 : "${ARCHIVE:?Set ARCHIVE to the core archive name from that release}"
-env -u GITHUB_TOKEN -u GH_TOKEN gh release download "$TAG" -R scuba-sc/sco-core -p "$ARCHIVE" -p SHA256SUMS
-python3 - "$ARCHIVE" <<'PY'
+env -u GITHUB_TOKEN -u GH_TOKEN gh release download "$TAG" -R scuba-sc/sco-core -p "$ARCHIVE" -p SHA256SUMS &&
+python3 - "$ARCHIVE" <<'PY' &&
 import hashlib
 from pathlib import Path
 import zipfile
@@ -117,7 +118,9 @@ SDK_DIR="$PWD/${ARCHIVE%.zip}"
 ```
 <!-- /release-block:download-core-verify -->
 
-Expected: the archive name followed by `: SHA256 OK`.
+On success the block prints the archive name followed by `: SHA256 OK` and sets
+`SDK_DIR`. If any step fails, do not continue to the build. Correct the failure
+and verify a fresh extraction first.
 
 The release-level `SHA256SUMS` covers the archive bytes. The file of the same name
 inside the SDK covers the extracted files. A checksum downloaded next to an
@@ -132,6 +135,9 @@ With `SDK_DIR` set to the absolute path of the extracted kit, build and install
 
 <!-- release-block:build-core-kit -->
 ```sh
+(
+set -e
+: "${SDK_DIR:?Set SDK_DIR from a successful extraction before building}"
 cmake -S "$SDK_DIR" -B sdk-build -DCMAKE_BUILD_TYPE=Release
 cmake --build sdk-build --config Release
 cmake --install sdk-build --config Release --prefix sdk-out
@@ -147,6 +153,7 @@ PY
 cmake -S first_plugin -B first-plugin-build -DSCO_SDK="$SDK_DIR" -DCMAKE_BUILD_TYPE=Release
 cmake --build first-plugin-build --config Release
 cmake --install first-plugin-build --config Release --prefix first-plugin-out
+)
 ```
 <!-- /release-block:build-core-kit -->
 

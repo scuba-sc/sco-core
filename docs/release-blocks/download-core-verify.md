@@ -1,9 +1,10 @@
 <!-- Template for the release-block named download-core-verify; edit here, then run tools/release_docs.py --write. -->
 ```sh
+unset SDK_DIR
 : "${TAG:?Set TAG to the published release tag}"
 : "${ARCHIVE:?Set ARCHIVE to the core archive name from that release}"
-env -u GITHUB_TOKEN -u GH_TOKEN gh release download "$TAG" -R scuba-sc/sco-core -p "$ARCHIVE" -p SHA256SUMS
-python3 - "$ARCHIVE" <<'PY'
+env -u GITHUB_TOKEN -u GH_TOKEN gh release download "$TAG" -R scuba-sc/sco-core -p "$ARCHIVE" -p SHA256SUMS &&
+python3 - "$ARCHIVE" <<'PY' &&
 import hashlib
 from pathlib import Path
 import zipfile
