@@ -14,8 +14,8 @@ no service tables and are excluded. Callback contracts are included with the met
 that registers or invokes them. This scope is not a claim to cover every exported
 symbol in a built binary.
 
-The mechanically enumerated inventory is **232 table methods across 49 C table
-representations, plus 3 plugin entrypoints: 235 method rows**. Multiple minor-version
+The mechanically enumerated inventory is **237 table methods across 50 C table
+representations, plus 3 plugin entrypoints: 240 method rows**. Multiple minor-version
 representations can describe one service. The inventory below is the checklist;
 each method has exactly one row in its table's section, in header field order.
 
@@ -124,6 +124,7 @@ specified in the [lifetime audit](design/service-table-lifetime.md).
 | `sco_datacore_v1` | 10 | 88 | 1.1 |
 | `sco_ipc_v1` | 9 | 80 | 1.0 |
 | `sco_net_v1` | 7 | 64 | 1.0 |
+| `sco_local_endpoint_v1` | 5 | 48 | 1.0 |
 | `sco_settings_v1` | 5 | 48 | 1.0 |
 | `sco_content_v1` | 2 | 24 | 1.0 |
 | `sco_ui_v1` | 9 | 80 | 1.0 |
@@ -338,16 +339,21 @@ its precise concurrency contract is unspecified. See [IPC](ipc.md).
 
 Source: [`sco_net.h`](../include/sco_net.h), [implementation](../src/net/service.cpp), [layout pin](../tests/abi_net.c).
 
-Publication also exposes `sco.net` capability. No active session is different
-from no service: registrations work offline, is_active/self_peer return 0,
-get_peers succeeds with zero peers, sends return UNAVAILABLE. No plugin method
-opens/joins/leaves a session. Session-scoped peer IDs are opaque; host ID is 1.
+Publication also exposes the `sco.net` capability. No active session is different
+from no service: registrations work offline, `is_active`/`self_peer` return 0,
+`get_peers` succeeds with zero peers, and sends return `SCO_UNAVAILABLE`.
+No method in this data table opens, joins or leaves a session. The separate
+[private-session broker](game/private-session.md) defaults to loopback; remote
+peers require host-configured exact private addresses, fresh local Host/Join
+consent and the session passphrase. Session-scoped peer IDs are opaque; host ID is 1.
 Channel name at most 64 bytes, under own plugin id; 32 channels/plugin. Payload
 max is 1,200 unreliable or 262,144 reliable bytes. Defaults: 256 messages and
 524,288 bytes/plugin/second, product-adjustable; quota overflow drops send.
 Reliable channel ordering/delivery semantics apply to an established session,
-not a guarantee that queued sends survive disconnection or unload. Messages are
-not encrypted: do not send secrets. See [network messages](net.md).
+not a guarantee that queued sends survive disconnection or unload. The session
+backend authenticates joins and checks message integrity; messages are not
+encrypted. Do not send secrets. This is not the local loopback grant service.
+See [network messages](net.md).
 
 | Method | Size / since | Inputs, outputs and buffer contract | Ownership / allocation | Thread / reentrancy | Errors / absent capability | Cancellation / cleanup |
 |---|---|---|---|---|---|---|
@@ -358,6 +364,35 @@ not encrypted: do not send secrets. See [network messages](net.md).
 | `sco_net_v1.register_channel` | `size >= 48`; 1.0 | `sco_result (*register_channel)(sco_plugin* self, const char* channel_fqn, uint32_t flags, uint32_t max_len, sco_net_on_message cb, void* ctx);`<br>Registers channel_fqn ("&lt;this plugin id&gt;.&lt;name&gt;") with flags (SCO_NET_*) and the largest message this side accepts or sends, max_len (1..SCO_NET_MAX_UNREL, or 1..SCO_NET_MAX_RELIABLE with SCO_NET_RELIABLE); a longer incoming message is dropped before it is reassembled. cb runs on the game thread for each message; ctx is borrowed until unregister_channel or unload. Works with or without a session. | Name copied; cb/ctx borrowed until unregister/unload. Callback buf valid for call only; host registry allocation. | Any thread; callbacks game thread. Callbacks may call any method in this table. | Absent table: query_service NOT_FOUND. Stopped result methods: UNAVAILABLE; self-taking methods reject invalid/released self with BAD_ARG; allocation exceptions: TOO_MANY. Result codes: SCO_BAD_ARG: a bad name, a name outside this plugin's id, one already registered, bad flags (FROM_HOST with TO_HOST), a bad max_len or a NULL cb. SCO_TOO_MANY: SCO_NET_MAX_CHANNELS already. Additional failures/output state unspecified unless described here or in the buffer contract. | Ordinary unregister/unload/non-retained crash cleanup removes the channel; incoming oversized payload dropped before reassembly; no callback cancel token. Retained-provider faults skip owner resource-release hooks and require restart; backing resources remain retained, not safe for cached calls. |
 | `sco_net_v1.unregister_channel` | `size >= 56`; 1.0 | `sco_result (*unregister_channel)(sco_plugin* self, const char* channel_fqn);`<br>Removes one of this plugin's channels: no callback runs for it after this returns (on the game thread; from another thread, one already running may finish). SCO_NOT_FOUND: not registered by this plugin. | Host drops owned channel; caller ctx can be freed on game thread after return; off-thread an already running callback may finish. | Any thread; callbacks game thread. Callbacks may call any method in this table. | Absent table: query_service NOT_FOUND. Stopped result methods: UNAVAILABLE; self-taking methods reject invalid/released self with BAD_ARG; allocation exceptions: TOO_MANY. Additional failures/output state unspecified unless described in the buffer contract. | On game thread no later callback; off-thread callback already running may finish. Further transport timing unspecified. |
 | `sco_net_v1.self_peer` | `size >= 64`; 1.0 | `uint64_t (*self_peer)(void);`<br>This player's peer id in the active session (the host is 1), 0 when none. | Caller buffers; sends copied, callbacks borrow buf for call only. Host owns channels/messages; no allocation transfer. | Any thread; callbacks game thread. Callbacks may call any method in this table. | Absent table: query_service NOT_FOUND. Stopped result methods: UNAVAILABLE; self-taking methods reject invalid/released self with BAD_ARG; allocation exceptions: TOO_MANY. Additional failures/output state unspecified unless described in the buffer contract. | No delivery cancellation API; ordinary unload/non-retained crash cleanup drops channels and queued messages. Retained-provider faults skip owner resource-release hooks and require restart; backing resources remain retained, not safe for cached calls. |
+
+## sco.local_endpoint: `sco_local_endpoint_v1`
+
+Source: [`sco_local_endpoint.h`](../include/sco_local_endpoint.h),
+[provider](../src/local_endpoint.cpp), [layout pin](../tests/abi_local_endpoint.c).
+Experimental, off by default. Lookup does not imply a grant, and there is no
+separate `has()` capability. The product owns admission. Only trusted host code
+can grant a live plugin load one attach to an exact UDP port on `127.0.0.1`.
+Each pending grant or open endpoint occupies one of 16 host slots, at most one
+per owner. No socket handle or queue pointer crosses the ABI. The provider
+attempts up to 16 outbound sends and 16 inbound reads per endpoint on each tick.
+It does not retry refused UDP sends. It discards inbound datagrams from any
+other address or port, empty or oversize datagrams, and new datagrams when the
+receive queue is full. Receipts omit payload, address and owner; counters
+exclude kernel UDP loss.
+
+Source filtering is not peer authentication, and a grant does not join a
+`sco.net` session. Application admission and protocol ACKs are
+separate. C and C++ only; no C# or Lua binding. Evidence is limited to SDK
+layout and no-game provider fixtures, not a loaded STAR Rules consumer. Not
+run in game. See [the API](api-v1.md#scolocal_endpoint-10).
+
+| Method | Size / since | Inputs, outputs and buffer contract | Ownership / allocation | Thread / reentrancy | Errors / absent capability | Cancellation / cleanup |
+|---|---|---|---|---|---|---|
+| `sco_local_endpoint_v1.attach` | `size >= 16`; 1.0 | `sco_result (*attach)(sco_plugin* self, const sco_local_endpoint_target* target, uint64_t* out_endpoint);`<br>Set target size to at least 8 bytes and port to 1–65535 in host byte order. Attach to that exact granted port on IPv4 127.0.0.1. Output is a nonzero endpoint ID on success and zero on failure if the output pointer is provided. | Host owns the socket and queues. Caller retains both records; the ID is scoped to this plugin load. | Any thread; serialized with pump and owner release; no peer wait or callback. | BAD_ARG invalid or released self or malformed input; UNAVAILABLE stopped or no matching unused grant; FAILED socket setup refused; TOO_MANY endpoint allocation or ID capacity exhausted. | Consumes the grant only on success. Close, revoke, owner release and stop invalidate the handle and discard pending datagrams. |
+| `sco_local_endpoint_v1.send` | `size >= 24`; 1.0 | `sco_result (*send)(sco_plugin* self, uint64_t endpoint, const void* data, uint32_t bytes);`<br>Copy 1–8192 bytes as one datagram to the outbound queue. OK means locally queued only, not sent, delivered or acknowledged. | Caller retains input; the host queues a copy. | Any thread; serialized with pump and owner release; no peer wait or callback. | BAD_ARG invalid or released self or malformed input; UNAVAILABLE stopped; NOT_FOUND stale or non-owned endpoint; TOO_MANY outbound queue full. | A refused UDP send is dropped and counted. Close, revoke, owner release and stop discard, not flush, pending datagrams. |
+| `sco_local_endpoint_v1.receive` | `size >= 32`; 1.0 | `sco_result (*receive)(sco_plugin* self, uint64_t endpoint, void* out, uint32_t* inout_bytes);`<br>Pass capacity in inout_bytes; OK copies and consumes the oldest datagram and returns its length. A short buffer returns the required length without a copy or pop. Null out is valid with zero capacity. Other errors leave length unchanged. | Caller owns the output buffer and size; the host lends no queue memory. | Any thread; serialized with pump and owner release; no peer wait or callback. | BAD_ARG invalid or released self or malformed buffers; UNAVAILABLE stopped; NOT_FOUND stale or non-owned endpoint or empty queue; TOO_MANY short buffer. | Close, revoke, owner release and stop discard pending reads. |
+| `sco_local_endpoint_v1.poll` | `size >= 40`; 1.0 | `sco_result (*poll)(sco_plugin* self, uint64_t endpoint, sco_local_endpoint_receipt* out);`<br>Set out size to at least 32 bytes. Success writes that prefix (including size written) with OPEN and queue and drop counts; errors leave it unchanged. OPEN is local socket state, not peer readiness. | Caller owns the receipt; there is no borrowed view. | Any thread; serialized with pump and owner release; no peer wait or callback. | BAD_ARG invalid or released self or malformed receipt; UNAVAILABLE stopped; NOT_FOUND stale or non-owned endpoint. | No receipt can be read through a closed or revoked endpoint ID. |
+| `sco_local_endpoint_v1.close` | `size >= 48`; 1.0 | `sco_result (*close)(sco_plugin* self, uint64_t endpoint, sco_local_endpoint_receipt* out);`<br>Set out size to at least 32 bytes. Success closes the socket and writes that prefix (including size written) with CLOSED, zero queued counts and drops including discarded queues. Errors leave the receipt unchanged. | Caller owns the copied final receipt; the host destroys the socket and queues. | Any thread; serialized with pump and owner release; no peer wait or callback. | BAD_ARG invalid or released self or malformed receipt; UNAVAILABLE stopped; NOT_FOUND stale or non-owned endpoint. | Discards both queues without flushing. The ID is stale on success. Revoke, owner release and stop close without returning a receipt. |
 
 ## sco.settings: `sco_settings_v1`
 

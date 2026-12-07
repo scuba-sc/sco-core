@@ -412,6 +412,11 @@ endif()
 target_link_libraries(sco_net_service PUBLIC sco_net sco_host Threads::Threads)
 sco_project_target(sco_net_service)
 
+# Optional host-owned UDP transport for a single exact same-PC target.
+add_library(sco_local_endpoint STATIC src/local_endpoint.cpp)
+target_link_libraries(sco_local_endpoint PUBLIC sco_host sco_net_service)
+sco_project_target(sco_local_endpoint)
+
 # sco.datacore (sco/datacore_service.h, include/sco_datacore.h): plugins queue DataCore overrides; the
 # DataCore load applies data packs, saved patches and queued patches in plugin order.
 if(SCO_GAME_SC)   # sco.datacore is game pack
@@ -422,7 +427,7 @@ endif()
 
 # The host kit (sco/app.h): Start / Tick / Stop over the host table, caps, signatures and loader.
 add_library(sco_app STATIC src/app/sco_app.cpp src/app/plugin_startup_snapshot.cpp)
-target_link_libraries(sco_app PUBLIC sco_host sco_plugins sco_core sco_storage sco_ui sco_widgets sco_settings sco_content sco_ipc sco_net_service sco_diagnostics_ipc)
+target_link_libraries(sco_app PUBLIC sco_host sco_plugins sco_core sco_storage sco_ui sco_widgets sco_settings sco_content sco_ipc sco_net_service sco_local_endpoint sco_diagnostics_ipc)
 if(SCO_GAME_SC)
   # sco.datacore (Platform::dataCore) and the Star Citizen tables a product passes as
   # Platform::registerSignatures (sco::game::RegisterGameSignatures).
@@ -1232,6 +1237,27 @@ if(SCO_BUILD_TESTS)
   add_test(NAME abi_ipc
            COMMAND "${CMAKE_COMMAND}" --build "${CMAKE_BINARY_DIR}" ${_abi_config} --target ${_abi_ipc_targets})
 
+  set(_abi_local_endpoint_cxx "${SCO_TEST_OUT}/abi_local_endpoint.cpp")
+  file(CONFIGURE OUTPUT "${_abi_local_endpoint_cxx}"
+       CONTENT "#include \"${CMAKE_CURRENT_SOURCE_DIR}/tests/abi_local_endpoint.c\"\n")
+  add_library(sco_abi_local_endpoint_c OBJECT tests/abi_local_endpoint.c)
+  add_library(sco_abi_local_endpoint_cxx OBJECT "${_abi_local_endpoint_cxx}")
+  set(_abi_local_endpoint_targets sco_abi_local_endpoint_c sco_abi_local_endpoint_cxx)
+  if(NOT MSVC)
+    add_library(sco_abi_local_endpoint_short_enums OBJECT tests/abi_local_endpoint.c)
+    target_compile_options(sco_abi_local_endpoint_short_enums PRIVATE -fshort-enums)
+    list(APPEND _abi_local_endpoint_targets sco_abi_local_endpoint_short_enums)
+  endif()
+  foreach(t IN LISTS _abi_local_endpoint_targets)
+    target_include_directories(${t} PRIVATE "${SCO_INCLUDE_DIR}")
+    sco_warnings(${t})
+    if(NOT MSVC)
+      target_compile_options(${t} PRIVATE -Wpedantic)
+    endif()
+  endforeach()
+  add_test(NAME abi_local_endpoint
+           COMMAND "${CMAKE_COMMAND}" --build "${CMAKE_BINARY_DIR}" ${_abi_config} --target ${_abi_local_endpoint_targets})
+
   # The MIT wire of sco.net packets (tests/abi_sc_net.c, sc_net.h's constants, structs and helper
   # signatures), the same three ways.
   set(_abi_sc_net_cxx "${SCO_TEST_OUT}/abi_sc_net.cpp")
@@ -1870,6 +1896,11 @@ if(SCO_BUILD_TESTS)
   sco_project_target(test_ipc)
   add_test(NAME test_ipc COMMAND test_ipc)
 
+  add_executable(test_local_endpoint tests/test_local_endpoint.cpp)
+  target_link_libraries(test_local_endpoint PRIVATE sco_app)
+  sco_project_target(test_local_endpoint)
+  add_test(NAME test_local_endpoint COMMAND test_local_endpoint)
+
   # sco.net's core: crypto vectors, the parser against hostile input, replay, reliable delivery over
   # a seeded lossy in-memory network, several sessions in one process (virtual clock, no sleeps).
   add_executable(test_net tests/test_net.cpp)
@@ -2384,7 +2415,7 @@ if(SCO_BUILD_TESTS)
     add_executable(test_app_game_service_shutdown tests/test_app_game_service_shutdown.cpp src/app/sco_app.cpp src/app/plugin_startup_snapshot.cpp)
     target_compile_definitions(test_app_game_service_shutdown PRIVATE SCO_GAME_SERVICES=1 SCO_APP_TEST_SYNTHETIC_GAME_SERVICES=1)
     target_link_libraries(test_app_game_service_shutdown PRIVATE sco_host sco_plugins sco_core sco_storage
-      sco_ui sco_widgets sco_settings sco_content sco_ipc sco_net_service sco_diagnostics_ipc
+      sco_ui sco_widgets sco_settings sco_content sco_ipc sco_net_service sco_local_endpoint sco_diagnostics_ipc
       sco_datacore_service sco_game_sc sco_game_diagnostics sco_private_session)
     sco_project_target(test_app_game_service_shutdown)
     foreach(_mode phase-owner true false null throw stop-fail finalize-fail partial-fail partial-clean throw-stage-1 throw-stage-2 throw-log-start throw-log-summary throw-log-stop stop-false stop-throw dependent-retained dependent-throw)
@@ -2395,7 +2426,7 @@ if(SCO_BUILD_TESTS)
     add_executable(test_app_game_service_refusal tests/test_app_game_service_shutdown.cpp src/app/sco_app.cpp src/app/plugin_startup_snapshot.cpp)
     target_compile_definitions(test_app_game_service_refusal PRIVATE SCO_GAME_SERVICES=1)
     target_link_libraries(test_app_game_service_refusal PRIVATE sco_host sco_plugins sco_core sco_storage
-      sco_ui sco_widgets sco_settings sco_content sco_ipc sco_net_service sco_diagnostics_ipc
+      sco_ui sco_widgets sco_settings sco_content sco_ipc sco_net_service sco_local_endpoint sco_diagnostics_ipc
       sco_datacore_service sco_game_sc sco_game_diagnostics sco_private_session)
     sco_project_target(test_app_game_service_refusal)
     add_test(NAME app_native_service_refusal COMMAND test_app_game_service_refusal production-refusal)

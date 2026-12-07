@@ -1,7 +1,7 @@
 // sco-host-sim: the real host kit (sco::app), runtime, loader and sco-lua outside the game.
 //
 //   sco-host-sim <plugin root> [--exe StarCitizen.exe] [--cap NAME]... [--ticks N] [--no-lua]
-//                [--invoke NAME [ARG]...]
+//                [--local-endpoint PORT] [--invoke NAME [ARG]...]
 //
 // Loads the built-in demo plugin `sim` (command sim.ping) and every plugin under <plugin root>
 // with plugins on, runs N ticks (default 1, 100 ms apart), invokes one command (arguments parsed
@@ -12,6 +12,7 @@
 //   --exe    resolve the signature tables against a StarCitizen.exe on disk (as sco-sigcheck)
 //   --cap    set a capability ready (after the signatures, as a product would)
 //   --no-lua no script runtime: lua plugins are refused
+//   --local-endpoint   opt in to a loopback attach/poll/close probe for `sim` only (no traffic)
 // Exit 0 when every plugin ended loaded, off or disabled (none refused or crashed, at start or
 // stop) and the invoke, if any, answered OK; 1 otherwise; 2 for bad arguments or an unreadable
 // --exe.
@@ -22,11 +23,14 @@
 #include "sco/game/signatures.h"    // --exe: Star Citizen's tables (game pack)
 #include "sco_lua_game.h"           // sco.datacore and sco.game for scripts (game pack)
 #endif
+#include "sco/local_endpoint.h"
 #include "sco/log.h"
 #include "sco/pe_file.h"
 #include "sco/runtime.h"
 #include "sco_api.h"
 #include "sco_lua.h"
+#include "scosdk/local_endpoint.hpp"
+#include <charconv>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -48,6 +52,7 @@ void Sink(const char* line) {
 // ---- the built-in demo plugin `sim` ---------------------------------------------------------
 
 uint32_t g_ticks;
+const sco_api* g_simApi;
 
 const sco_plugin_info kSimInfo = { sizeof(sco_plugin_info), SCO_API_MAJOR, SCO_API_MINOR, "sim", "1.0.0", "sco-host-sim" };
 
@@ -62,6 +67,7 @@ const sco_plugin_info* SimQuery() { return &kSimInfo; }
 
 sco_result SimLoad(const sco_api* api, sco_plugin* self) {
     g_ticks = 0;
+    g_simApi = api;
     sco_command cmd{};
     cmd.size = sizeof(cmd);
     cmd.name = "sim.ping";
@@ -77,6 +83,32 @@ void SimUnload() {}
 
 const P::Builtin kBuiltins[] = { { "sim", SimQuery, SimLoad, SimUnload } };
 const P::ScriptRuntime kLua{ sco_lua_load, sco_lua_unload };
+
+bool ProbeLocalEndpoint(uint32_t port) {
+    for (const auto& plugin : sco::app::Plugins()) {
+        if (plugin.folder != "sim" || plugin.manifest.kind != P::Kind::Builtin ||
+            plugin.state != P::State::Loaded) continue;
+        if (const auto granted = sco::local_endpoint::Grant(plugin.self, port); granted != sco::Result::Ok) {
+            std::printf("[sim] local endpoint grant -> %s\n", sco::ResultName(granted));
+            return false;
+        }
+        sco::sdk::LocalEndpoint endpoint;
+        uint64_t handle = 0;
+        sco_local_endpoint_receipt opened{}, closed{};
+        if (endpoint.Open(g_simApi, plugin.self) == SCO_OK &&
+            endpoint.Attach(port, handle) == SCO_OK && handle != 0 &&
+            endpoint.Poll(handle, opened) == SCO_OK && opened.state == SCO_LOCAL_ENDPOINT_OPEN &&
+            opened.rx_queued == 0 && opened.tx_queued == 0 &&
+            endpoint.Close(handle, closed) == SCO_OK && closed.state == SCO_LOCAL_ENDPOINT_CLOSED &&
+            closed.rx_queued == 0 && closed.tx_queued == 0) {
+            std::printf("[sim] local endpoint: open and closed (no datagrams sent)\n");
+            return true;
+        }
+        break;
+    }
+    std::printf("[sim] local endpoint probe failed\n");
+    return false;
+}
 
 // ---- options --------------------------------------------------------------------------------
 
@@ -137,7 +169,7 @@ bool RunInvoke(const char* name, char** argv, int argc) {
 
 int Usage() {
     std::fprintf(stderr, "usage: sco-host-sim <plugin root> [--exe StarCitizen.exe] [--cap NAME]... [--ticks N] [--no-lua]\n"
-                         "                    [--invoke NAME [ARG]...]\n");
+                         "                    [--local-endpoint PORT] [--invoke NAME [ARG]...]\n");
     return 2;
 }
 
@@ -185,6 +217,7 @@ int main(int argc, char** argv) {
     int nInvokeArgs = 0;
     long ticks = 1;
     bool lua = true;
+    uint32_t localEndpointPort = 0;
     for (int i = 2; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--exe") && i + 1 < argc) exe = argv[++i];
         else if (!std::strcmp(argv[i], "--cap") && i + 1 < argc) g_caps.push_back(argv[++i]);
@@ -193,7 +226,13 @@ int main(int argc, char** argv) {
             ticks = std::strtol(argv[++i], &end, 10);
             if (!*argv[i] || *end || ticks < 0 || ticks > 1000000) return Usage();
         } else if (!std::strcmp(argv[i], "--no-lua")) lua = false;
-        else if (!std::strcmp(argv[i], "--invoke") && i + 1 < argc) {
+        else if (!std::strcmp(argv[i], "--local-endpoint") && i + 1 < argc && localEndpointPort == 0) {
+            const char* first = argv[++i];
+            const char* last = first + std::strlen(first);
+            const auto [end, error] = std::from_chars(first, last, localEndpointPort);
+            if (error != std::errc{} || end != last || localEndpointPort == 0 || localEndpointPort > 65535)
+                return Usage();
+        } else if (!std::strcmp(argv[i], "--invoke") && i + 1 < argc) {
             invokeName = argv[++i];
             invokeArgs = argv + i + 1;
             nInvokeArgs = argc - i - 1;
@@ -215,6 +254,7 @@ int main(int argc, char** argv) {
     pf.builtins = kBuiltins;
     pf.nBuiltins = sizeof(kBuiltins) / sizeof(kBuiltins[0]);
     pf.scripts = lua ? &kLua : nullptr;
+    pf.localEndpoint = localEndpointPort != 0;
 #ifndef SCO_KERNEL_ONLY
     if (lua) sco_lua_add_extension(&sco_lua_game_extension);
 #endif
@@ -226,6 +266,11 @@ int main(int argc, char** argv) {
     if (!sco::app::Start(pf)) return 1;
 
     bool ok = AllHealthy(false);
+    if (pf.localEndpoint) ok = ProbeLocalEndpoint(localEndpointPort) && ok;
+    else if (sco::ServiceExists(SCO_LOCAL_ENDPOINT_NAME)) {
+        std::printf("[sim] local endpoint was published without --local-endpoint\n");
+        ok = false;
+    }
 #ifndef SCO_KERNEL_ONLY
     ok = LintDataCore() && ok;
 #endif

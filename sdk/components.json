@@ -9977,6 +9977,13 @@
     {"id": "workflow.sdk.skills.sco-build-launcher.SKILL.md", "source": "sdk/skills/sco-build-launcher/SKILL.md", "destination": "skills/sco-build-launcher/SKILL.md", "profiles": ["core", "core-source"], "origin": "project-authored", "license": "GPL-3.0-only"},
     {"id": "docs.launcher-contract.md", "source": "docs/launcher-contract.md", "destination": "docs/launcher-contract.md", "profiles": ["core", "core-source"], "origin": "project-authored", "license": "GPL-3.0-only"},
     {"id": "docs.building-a-launcher.md", "source": "docs/building-a-launcher.md", "destination": "docs/building-a-launcher.md", "profiles": ["core", "core-source"], "origin": "project-authored", "license": "GPL-3.0-only"},
-    {"id": "source.src.api.managed_service_gate.h", "source": "src/api/managed_service_gate.h", "destination": "src/api/managed_service_gate.h", "profiles": ["core-source"], "origin": "project-authored", "license": "GPL-3.0-only", "public_header": false}
+    {"id": "source.src.api.managed_service_gate.h", "source": "src/api/managed_service_gate.h", "destination": "src/api/managed_service_gate.h", "profiles": ["core-source"], "origin": "project-authored", "license": "GPL-3.0-only", "public_header": false},
+    {"id": "include.sco_local_endpoint.h", "source": "include/sco_local_endpoint.h", "destination": "include/sco_local_endpoint.h", "profiles": ["core", "core-source"], "origin": "project-authored", "license": "GPL-3.0-only", "public_header": true},
+    {"id": "include.scosdk.local_endpoint.hpp", "source": "include/scosdk/local_endpoint.hpp", "destination": "include/scosdk/local_endpoint.hpp", "profiles": ["core", "core-source"], "origin": "project-authored", "license": "GPL-3.0-only", "public_header": true},
+    {"id": "source.include.sco.local_endpoint.h", "source": "include/sco/local_endpoint.h", "destination": "include/sco/local_endpoint.h", "profiles": ["core-source"], "origin": "project-authored", "license": "GPL-3.0-only", "public_header": false},
+    {"id": "source.src.local_endpoint.cpp", "source": "src/local_endpoint.cpp", "destination": "src/local_endpoint.cpp", "profiles": ["core-source"], "origin": "project-authored", "license": "GPL-3.0-only"},
+    {"id": "contract-record.sco_local_endpoint_v1", "source": "sdk/contracts/sco_local_endpoint_v1.json", "destination": "contracts/sco_local_endpoint_v1.json", "profiles": ["core", "core-source"], "origin": "project-authored", "license": "GPL-3.0-only"},
+    {"id": "source.tests.abi_local_endpoint.c", "source": "tests/abi_local_endpoint.c", "destination": "tests/abi_local_endpoint.c", "profiles": ["core-source"], "origin": "project-authored", "license": "GPL-3.0-only"},
+    {"id": "source.tests.test_local_endpoint.cpp", "source": "tests/test_local_endpoint.cpp", "destination": "tests/test_local_endpoint.cpp", "profiles": ["core-source"], "origin": "project-authored", "license": "GPL-3.0-only"}
   ]
 }

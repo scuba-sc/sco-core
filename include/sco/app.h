@@ -142,6 +142,8 @@ struct Platform {
     // Optional product-owned Menu client. Callback context and code outlive Stop.
     HostMenuClient hostMenu;
     HostService hostService;
+    // Optional host-owned same-PC UDP service. No socket or grant on startup.
+    bool localEndpoint = false;
 };
 
 // Describes whether this invocation exposed platform dependencies to the host.

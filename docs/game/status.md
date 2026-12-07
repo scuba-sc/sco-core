@@ -8,16 +8,17 @@ against its `SHA256SUMS`. See the [release notes](../../docs/releases/sdk-v2.5.0
 [SDK 2.4.1 notes](../../docs/releases/sdk-v2.4.1.md) for the preceding line.
 <!-- /release-block:current-release -->
 
-Game pack <!--rv:game_pack_version-->0.8.1<!--/rv--> pins game build **<!--rv:game_build-->4.10.200.58746<!--/rv-->** (PE timestamp `0x6af4861d`, [game pack](../game-pack.md#verified-game-builds)). Each evidence string below names the game build it was recorded on; most were recorded on 4.10.196.36804. A pin bump does not establish native or in-game behavior.
+Game pack <!--rv:game_pack_version-->0.8.1<!--/rv--> pins game build **<!--rv:game_build-->4.10.200.58746<!--/rv-->** (PE timestamp `0x6af4861d`, [game pack](../game-pack.md#verified-game-builds)). Signature evidence names its checked build; most entries with a build cite 4.10.196.36804. A pin bump does not establish native or in-game behavior.
 
 The table has one line per service table and per capability: its version, its [stability](../stability.md) label, whether it is on by default, and how far it has been checked.
 
 > ON records the default availability policy, subject to readiness, admission and product conditions. It does not certify gameplay. Some capabilities expose static metadata without signature rows.
 
 > **Startup is on hold.** Production game-service startup refuses before publishing
-> these tables. The defaults and evidence below describe contracts and provider
-> readiness, not current production availability. See [readiness](../defaults-readiness.md)
-> and [service-table lifetime](../design/service-table-lifetime.md).
+> the game-pack tables. This hold does not govern the neutral host service
+> `sco.local_endpoint`. Defaults and evidence do not establish current
+> production availability. See [readiness](../defaults-readiness.md) and
+> [service-table lifetime](../design/service-table-lifetime.md).
 
 ## How to read it
 
@@ -188,6 +189,7 @@ C++ direct routes; C# and Lua unsupported.
 | | | | `game.relocation.position` (`request_position`) | OFF | Explicit position-only request and shared provider/socket fixtures; no native position transport, independent target-instance/epoch producer or fresh readback adapter. Existing FullPose adapter does not supply this path. Portable and Windows/MSVC synthetic provider and ABI tests. Not run in game. |
 | `game.spatial` ([`sc_game_spatial.h`](../../include/sc_game_spatial.h)) | 1.0 | Experimental | no capability of its own: full-pose conversion and copied observed zones | none | Synthetic fixtures only; not verified on Windows. Not run in game. |
 | CryPak adapter rows ([`api.md`](../api.md)) | row | - | `game.pak.all_files` (`sco::game::pak` `Scope::AllFiles`: persistent CryPak slots, `files/` replacement mounts) | OFF | OFF pending in-game confirmation |
+| `sco.local_endpoint` ([`sco_local_endpoint.h`](../../include/sco_local_endpoint.h)) | 1.0 | Experimental | Host opt-in and per-owner port grant; no independent capability bit | OFF | SDK layout and provider fixtures only. No loaded STAR Rules consumer qualification. Not run in game. |
 <!-- status-registry:end -->
 
 Fields a published table leaves empty, because nothing in the game's code pins them:

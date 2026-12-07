@@ -28,6 +28,10 @@ Result Snapshot(std::vector<plugins::Plugin>& list, plugins::ContentIndex& index
 }
 namespace sco::storage::owned { Result Start(const Options& opts, const sco::detail::StartupPublish& cap); }
 namespace sco::ipc::owned { Result Start(const Options& opts, const sco::detail::StartupPublish& cap); }
+namespace sco::local_endpoint {
+void CloseAdmission();
+namespace owned { Result Start(const sco::detail::StartupPublish& cap); }
+}
 namespace sco::net::owned { Result Start(const ServiceOptions& opts, const sco::detail::StartupPublish& cap); }
 #ifndef SCO_KERNEL_ONLY
 namespace sco::datacore::service::owned { Result Start(const Options& opts, const sco::detail::StartupPublish& cap); }

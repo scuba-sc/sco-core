@@ -1350,6 +1350,27 @@ class RegistryEvidenceTests(ServerCase):
         self.assertEqual(result["service_status"]["scope"], "neutral")
         self.assertEqual(result["service_status"]["rows"], [])
 
+        registry = copy.deepcopy(SYNTHETIC_REGISTRY)
+        registry["services"].append(
+            {"id": "sco.sample", "kind": "service", "service": "sco.sample", "header": "include/sco_sample.h",
+             "version": "1.0", "stability": "experimental",
+             "capabilities": [{"name": None, "display": "host opt-in", "methods": ["read"], "default": "OFF",
+                               "evidence_level": "synthetic_only", "evidence": "Synthetic fixtures only"}]})
+        data, root, catalogue = self.bind_catalogue(*self.registry_root(registry))
+        client = self.start(catalogue=catalogue, repo_root=root, extended=True)
+        result = self.result(client.call("get_service_status", {"service": "sco.sample"}), data=data)
+        self.assertEqual(result["tables"][0]["stability"], "experimental")
+        status = result["service_status"]
+        self.assertEqual((status["scope"], status["state"], status["source_binding"]["state"]),
+                         ("neutral", "rows_found", "matched"))
+        self.assertEqual([(row["default"], row["registry_evidence_level"]) for row in status["rows"]],
+                         [("OFF", "synthetic_only")])
+        capability = self.result(client.call("get_capability_status", {"symbol_or_id": "sample-read"}), data=data)
+        self.assertEqual(capability["stability"], "experimental")
+        state = capability["evidence_state"]
+        self.assertEqual(state["gameplay_receipt"]["state"], "not_applicable")
+        self.assertEqual(state["service_status"]["rows"][0]["default"], "OFF")
+
     def test_get_service_status_rejects_unknown_services(self):
         result = self.result(self.start(extended=True).call(
             "get_service_status", {"service": "game.missing"}), is_error=True)
@@ -2348,8 +2369,8 @@ class BuildIntegrationTests(ServerCase):
         services = self.result(client.call("list_services"), data=data)
         for item in services["services"]:
             with self.subTest(table=item["table"]):
-                game = data["tables"][item["table"]]["source_header"].startswith("include/sc_")
-                self.assertEqual(item["stability"], labels.get(item["service"], "unknown") if game else "stable")
+                default = "unknown" if data["tables"][item["table"]]["source_header"].startswith("include/sc_") else "stable"
+                self.assertEqual(item["stability"], labels.get(item["service"], default))
         # One record per service keeps the session under the 120-call rate limit.
         for record in {r["service"]: r for r in data["records"]}.values():
             capability = self.result(client.call("get_capability_status", {"symbol_or_id": record["id"]}), data=data)
@@ -2364,7 +2385,10 @@ class BuildIntegrationTests(ServerCase):
                     self.assertIn(state["service_status"]["state"], {"rows_found", "no_rows"})
                 else:
                     self.assertEqual(state["sigcheck_receipt"]["state"], "not_applicable")
-                    self.assertNotIn("service_status", state)
+                    if record["service"] in labels:
+                        self.assertEqual(state["service_status"]["state"], "rows_found")
+                    else:
+                        self.assertNotIn("service_status", state)
         decisions = ROOT / "docs/legal/release-decisions"
         for record_path in sorted(decisions.glob("sdk-v*.json")):
             recorded = json.loads(record_path.read_text(encoding="utf-8"))

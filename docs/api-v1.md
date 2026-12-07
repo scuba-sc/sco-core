@@ -18,7 +18,7 @@ Plugins are native DLLs and run with the game's full rights. Only install plugin
 - [Events](#events)
 - [Capabilities](#capabilities)
 - [Services (1.1)](#services-11)
-- [Host-owned services](#host-owned-services), including [`sco.settings` 1.0](#scosettings-10) and [Host commands](#host-commands)
+- [Host-owned services](#host-owned-services), including [`sco.settings` 1.0](#scosettings-10), [`sco.local_endpoint` 1.0](#scolocal_endpoint-10) and [Host commands](#host-commands)
 - [Game pack services](#game-pack-services): [`teleport.spatial`](#teleportspatial-10-game-pack), [`spawn.entities`](#spawnentities-12-game-pack), [`game.actors`](#gameactors-11-game-pack), [`game.vehicles`](#gamevehicles-10-game-pack), [`game.creative`](#gamecreative-10-game-pack), [`game.world`](#gameworld-11-game-pack), [spatial and relocation](#spatial-and-relocation-tables-game-pack), [`game.*` events](#game-events-game-pack), [prefabs, world control and owned removal](#prefabs-world-control-and-owned-removal), [`game.entities`](#gameentities-12-game-pack), [`game.gamerules`](#gamegamerules-10-game-pack), [`game.build`](#gamebuild-10-game-pack), [`game.inventory`](#gameinventory-10-game-pack), [`game.loadout`](#gameloadout-13-game-pack)
 - [Raw handlers (1.1)](#raw-handlers-11)
 - [Threading](#threading)
@@ -303,7 +303,8 @@ Some services are published by the host itself rather than by a plugin. They liv
 | `sco.widgets` | 1.0–1.4 | [`sco_widgets.h`](../include/sco_widgets.h) | Optional renderer-neutral panels; later versions add features described [below](#renderer-neutral-widget-service). |
 | `sco.datacore` | 1.1 | [`sco_datacore.h`](../include/sco_datacore.h) | DataCore overrides from code: the operations of a data pack's `.toml` files, queued call by call (`add_record` needs 1.1); after the game's DataCore load they are saved and apply from the next launch. A game-pack service published under `sco` only when the product enables it (`sco::app::Platform::dataCore`). [The sco.datacore service](datacore.md#the-scodatacore-service) |
 | `sco.ipc` | 1.0 | [`sco_ipc.h`](../include/sco_ipc.h) | Local shared-memory channels to another program on the same PC (a bridge): `Local\SCO_<plugin id>.<name>`, a current-user-only DACL on new Windows mappings (reuse checks owner/size, not the existing DACL), rings and seqlock blocks laid out with the MIT wire [`sc_ipc.h`](../include/sc_ipc.h), which the other program includes alone. [IPC](ipc.md) |
-| `sco.net` | 1.0 | [`sco_net.h`](../include/sco_net.h) | Typed message channels between the players of a private session the product opened (`<plugin id>.<name>`, unreliable or reliable, per-plugin send quotas); callbacks on the game thread, `net.state` / `net.peer` events. Published with the capability `sco.net` (`requires = sco.net`); plugins can't open or join sessions. [Multiplayer messages](net.md) |
+| `sco.net` | 1.0 | [`sco_net.h`](../include/sco_net.h) | Typed message channels between authenticated peers in a private session managed by the product (`<plugin id>.<name>`, unreliable or reliable, per-plugin send quotas); callbacks on the game thread, `net.state` / `net.peer` events. Published with the capability `sco.net` (`requires = sco.net`); its data table can't open or join sessions. [Multiplayer messages](net.md) |
+| `sco.local_endpoint` | 1.0 | [`sco_local_endpoint.h`](../include/sco_local_endpoint.h) | Raw UDP to one exact port on `127.0.0.1` that trusted host code granted to the plugin load. No peer authentication; off by default and experimental. [Below](#scolocal_endpoint-10) |
 | `sco.settings` | 1.0 | [`sco_settings.h`](../include/sco_settings.h) | The typed `[settings]` of the plugin's `plugin.ini`, read-only: `get_bool` / `get_int` / `get_float` / `get_string`, and the event `settings.changed`. [Below](#scosettings-10), [plugin.ini](plugins.md#typed-settings-settings) |
 | `sco.ui` | 1.0 | [`sco_ui.h`](../include/sco_ui.h) | Tabs, overlays and badges in the product's menu, drawn by the product through the plugin's draw function, and hotkeys: key chords bound to commands. [UI](ui.md) |
 | `sco.ui.surfaces` | 1.0 | [`sco_ui_surfaces.h`](../include/sco_ui_surfaces.h) | Where a `sco.widgets` panel is shown: a 2D HUD rectangle, a camera-facing 3D billboard or a world-anchored 3D quad; the host validates and stores the poses, the product's renderer projects them. Published while `sco.ui` runs. [UI: Surfaces](ui.md#surfaces) |
@@ -340,6 +341,71 @@ if (api->size >= offsetof(sco_api, query_service) + sizeof(api->query_service) &
 - Values persist in the plugin's `sco.storage` namespace (keys `sco.settings.<name>`), in memory without storage. A write joins the plugin's open storage transaction if it has one, so a plugin that leaves a transaction open can lose a setting on rollback: commit or roll back before returning to the game loop.
 - Ordinary unload and non-retained crash cleanup withdraw the plugin's settings; retained-provider faults keep them until terminal shutdown. The table stays valid for the life of the host.
 - Wrappers: C++ [`scosdk/settings.hpp`](sdk-cpp.md#settings), C# [`Settings`](sdk-csharp.md#host-services-and-game-classes), Lua [`sco.settings.get`](../sdk/docs/lua.md#scosettings).
+
+### `sco.local_endpoint` 1.0
+
+This experimental service is available in development kits built from source
+containing it. It has a native C table and a C++ wrapper, but no C# or Lua binding.
+Query `SCO_LOCAL_ENDPOINT_NAME` at `SCO_LOCAL_ENDPOINT_VERSION_1_0` and check
+the full extent and non-null pointer of each member before calling it. This
+separate 48-byte x64 table does not change `sco_api` 1.1.
+
+A product opts in with `sco::app::Platform::localEndpoint` (default off).
+Publication opens no socket, gives no grant and exposes no separate capability
+bit. Trusted host code decides admission and calls
+[`sco::local_endpoint::Grant`](../include/sco/local_endpoint.h) for a live plugin
+load's `self` and one exact numeric UDP port (1–65535). The service itself does
+not check product admission or prompt for consent. `attach` must name that port;
+success consumes the grant and opens a host-owned socket on an ephemeral
+loopback port distinct from the selected peer port. The target and accepted
+reply source are exactly `127.0.0.1` at the selected port. There is no plugin
+address selection, hostname, wildcard or remote endpoint. A handle belongs to
+that load only; a later attach needs a new host grant.
+
+- `send` copies one nonempty datagram of at most 8192 bytes. `SCO_OK` means
+  queued, not sent, delivered or acknowledged. A full outbound queue returns
+  `SCO_TOO_MANY`.
+- `receive` copies one datagram. `SCO_NOT_FOUND` can mean an empty queue; a
+  short buffer returns `SCO_TOO_MANY` with the required size without consuming
+  the datagram. There are 16 datagrams per direction, per endpoint. The host
+  pumps nonblocking UDP and does not call back into the plugin.
+- Initialize a `sco_local_endpoint_receipt`'s `size` to `sizeof` the record
+  before `poll` or `close`. `poll` reports local socket state and queue and
+  drop counts, not peer readiness or kernel UDP loss. `close` discards both
+  queues and returns a final closed receipt with zero queued counts; the
+  discarded datagrams are included in its drop counts. Host revocation, owner
+  release and host stop also discard, not flush. They return no terminal
+  receipt; the old handle is invalid. Do not store handles across unload.
+
+On process-retained stop the host closes the socket and discards the queues
+without withdrawing the table; cached calls refuse. This does not show that
+the plugin's unload export ran or that its code was unmapped.
+
+See the [method contracts](contracts.md#scolocal_endpoint-sco_local_endpoint_v1).
+The [layout pins](../tests/abi_local_endpoint.c) and
+[no-game loopback fixture](../tests/test_local_endpoint.cpp) cover the C ABI,
+grant and owner checks, queue limits and receipts, and teardown. There is no
+loaded STAR Rules consumer qualification. Not run in game.
+
+#### Local grants, private sessions and STAR Rules
+
+A loopback grant authorizes transport to a port, not a peer process or
+identity. `attach`, `OPEN` and `SCO_OK` from `send` do not prove a peer is
+present, authenticated or ready, or that it received a datagram.
+
+[`sco.net`](net.md) is a separate typed-message service for private multiplayer
+sessions. The [private-session broker](game/private-session.md) defaults to
+loopback. Remote peers require host-configured exact private addresses, fresh
+local Host/Join consent and the session passphrase. The backend authenticates
+joins and integrity-checks frames; it does not encrypt messages. Neither
+service changes the offline networking rule: remote peers do not gate
+offline admission, and the game remains limited to LAN and private/VPN
+ranges. Neither a local grant nor private-session authentication permits
+public game endpoints or access to official servers.
+
+Core does not interpret STAR v1 datagrams. This service does not change the
+STAR bridge or either Rules host, and its receipts do not replace the Rules
+admission, membership, role or lease checks, or the HELLO/ACK handshake.
 
 ### Host commands
 

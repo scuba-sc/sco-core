@@ -36,6 +36,7 @@ The C++20 layer of the sco plugin SDK: header-only, over [`sco_api.h`](api-v1.md
 | [`scosdk/datacore.hpp`](../include/scosdk/datacore.hpp) | `DataCore`, `DataCorePatch`, `DataCoreInstance`, `DataCoreGuid`, `DataCoreEnum`, `DataCoreRef` (the host service `sco.datacore`, [`sco_datacore.h`](../include/sco_datacore.h)); not in `scosdk.hpp` |
 | [`scosdk/net.hpp`](../include/scosdk/net.hpp) | `Net`, `NetChannel`: typed message channels with the other players of a session the product opened, callbacks as lambdas on the game thread (the host service `sco.net`, [`sco_net.h`](../include/sco_net.h); [Multiplayer messages](net.md)) |
 | [`scosdk/ipc.hpp`](../include/scosdk/ipc.hpp) | `Ipc`, `IpcChannel`: shared-memory channels to another program on the same PC (the host service `sco.ipc`, [`sco_ipc.h`](../include/sco_ipc.h); [IPC](ipc.md)); `IpcChannel` closes its channel on destruction; not in `scosdk.hpp` |
+| [`scosdk/local_endpoint.hpp`](../include/scosdk/local_endpoint.hpp) | `LocalEndpoint`: experimental host-granted UDP to an exact `127.0.0.1` port, separate from `Net` ([API](api-v1.md#scolocal_endpoint-10)); include explicitly |
 | [`scosdk/game/vehicles.hpp`](../include/scosdk/game/vehicles.hpp) | `sco::sdk::game::Vehicles`: the ship you're aboard, its seats, `Seat` / `Eject` / `PowerOn` for your own actors and ships (the game service `game.vehicles`, [`sc_vehicles.h`](../include/sc_vehicles.h); [API](api-v1.md#gamevehicles-10-game-pack)); not in `scosdk.hpp` |
 | [`scosdk/game/creative.hpp`](../include/scosdk/game/creative.hpp) | `sco::sdk::game::Creative`: `SetGodMode`, `SetFlyMode`, `SetFlySpeed`, `SetInfiniteAmmo`, `SetInfiniteShipAmmo`, `State`, `LastError` (the game service `game.creative`, [`sc_creative.h`](../include/sc_creative.h); [API](api-v1.md#gamecreative-10-game-pack)); toggles you switch on go off when your plugin unloads; not in `scosdk.hpp` |
 | [`scosdk/settings.hpp`](../include/scosdk/settings.hpp) | `Settings`, `AsSettingsChanged`: read the typed `[settings]` of your `plugin.ini` (the host service `sco.settings`, [`sco_settings.h`](../include/sco_settings.h)); not in `scosdk.hpp`, include it when you use settings |
@@ -149,6 +150,19 @@ if (g.Query(*this, "hello.greeter", sco::sdk::ServiceVersion(1, 0)) == SCO_OK &&
 - `ServiceRef` is a borrowed pointer, not a lease. What keeps a provided table valid is in [Lifetimes](#lifetimes) and the [plugin rules](../sdk/docs/plugin-rules.md#native-trust-and-supported-usage).
 - Entity ids, never pointers: a service that deals with game objects takes and returns entity and zone ids (opaque `uint64_t` values, as the game's are), resolves them on every call on the game thread, and answers `SCO_NOT_FOUND` or `SCO_UNAVAILABLE` once the entity has streamed out. Never return a pointer into the game: objects stream out and a stored pointer dangles. See [the API rule](api-v1.md#services-11).
 - Zone ids (`zone_id`, as in [`teleport.spatial`](api-v1.md#game-pack-services)) are volatile streaming handles: the same place gets another id after it streams out and back in. Anything you persist or send keeps the zone name string plus `double` x, y, z in that zone, never the raw id; resolve the name back to an id when you need it.
+
+`sco::sdk::LocalEndpoint` queries [`sco.local_endpoint` 1.0](api-v1.md#scolocal_endpoint-10)
+with `Open(plugin)` or `Open(api, self)`. The wrapper checks each member before
+calling it; check each `sco_result`. `Open` does not grant access.
+`Attach(port, endpoint)` consumes the trusted host's exact loopback-port grant
+on success. `Send(endpoint, bytes)` and `Receive(endpoint, buffer, received)`
+take byte spans. A successful send means queued only; a short receive returns
+`SCO_TOO_MANY` and the required size in `received` without consuming the datagram.
+`Poll(endpoint, receipt)` and `Close(endpoint, receipt)` copy counts on success,
+not peer identity, readiness or application acknowledgment. Unlike `Net`, this
+wrapper does not use the authenticated private session. There is no RAII
+endpoint handle: close explicitly when done. The host also closes on
+revocation, owner release or stop. Never retain an endpoint past its owner load.
 
 ## Raw handlers
 

@@ -160,6 +160,7 @@ For variable-size data use `RegisterRawBytes` (`ScoResult (ReadOnlySpan<byte> in
 
 In the SDK zips: `Storage`, `Settings` and `Ui` are in the core SDK. `DataCore` and every `Sco.Sdk.Game` type come with the Star Citizen extension (`sco-sdk-game-sc`, `Sco.Sdk/DataCore*.cs` and `Sco.Sdk/Game/`); unpacked over the core SDK, `Sco.Sdk.csproj` compiles them with the rest. In this repository both are always there.
 
+The table below lists the services with C# wrappers, not every Core service.
 The host-owned services each have a class. `Open(plugin)` queries the service once and checks its table size; a host service outlives every plugin, so keep the object for the plugin's life. Calls that report a host-service result return `ScoResult`; convenience methods also return values or objects. Managed wrapper calls can throw, for example `ArgumentNullException` for invalid null arguments to `Ui.Open`, `Ui.AddTab` or `Ui.AddOverlay`, or exceptions from managed allocation. This is separate from the SDK's [callback exception boundary](#the-exception-boundary), which prevents managed exceptions escaping into the native host.
 
 `Storage.NextTable` and `NextColumn` retry schema strings when the host reports a larger required size, including when the schema changes between calls. Each buffer is limited to a 16 MiB UTF-8 payload plus its NUL. They return `TooMany` when the limit, retry bound, or allocation is exceeded; malformed successful sizes, missing terminators, invalid UTF-8, or a column index that does not advance by exactly one return `Failed`. Inputs containing NUL or unpaired UTF-16 surrogates return `BadArg` without calling the host. On any failure the string and flag outputs remain empty or zero, and `NextColumn` leaves its input index unchanged.
@@ -216,7 +217,12 @@ invalid or unmapped values become `ScItemType.Unknown` (`0xFFFFFFFF`) and `"UNDE
 losing the original integer. A 1.0 snapshot has zero detail fields and `HasDetails == false`;
 zero then means absent information.
 
-There are no C# wrappers for `sco.ipc` and `sco.net` yet (the C++ layer has `scosdk/ipc.hpp` and `scosdk/net.hpp`), and the layout test pins the tables the C# layer wraps, not those two.
+There are no C# wrappers for `sco.ipc` and `sco.net` yet.
+[`sco.local_endpoint` 1.0](api-v1.md#scolocal_endpoint-10) also has no C# binding.
+The C++ SDK has separate wrappers for shared memory (`scosdk/ipc.hpp`),
+authenticated private-session messages (`scosdk/net.hpp`), and experimental
+host-granted loopback UDP (`scosdk/local_endpoint.hpp`). A local endpoint is not
+a managed transport or a route into a multiplayer session.
 
 ```csharp
 var store = new Storage();

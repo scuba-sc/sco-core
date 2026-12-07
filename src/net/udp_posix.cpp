@@ -48,11 +48,23 @@ std::unique_ptr<Socket> Socket::Open(uint16_t port, const std::string& bindAddre
 }
 
 std::unique_ptr<Socket> Socket::OpenBound(uint16_t port, const Endpoint& bindEndpoint, std::string* why) {
+    std::unique_ptr<Socket> s(new Socket);
+#ifdef SOCK_CLOEXEC
+    const int fd = ::socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+#else
     const int fd = ::socket(AF_INET, SOCK_DGRAM, 0);
+#endif
     if (fd < 0) {
         if (why) *why = std::string("socket: ") + std::strerror(errno);
         return nullptr;
     }
+    s->fd_ = static_cast<uintptr_t>(fd);
+#ifndef SOCK_CLOEXEC
+    if (::fcntl(fd, F_SETFD, FD_CLOEXEC) < 0) {
+        if (why) *why = std::string("close-on-exec: ") + std::strerror(errno);
+        return nullptr;
+    }
+#endif
     const int flags = ::fcntl(fd, F_GETFL, 0);
     sockaddr_in sa{};
     sa.sin_family = AF_INET;
@@ -63,7 +75,6 @@ std::unique_ptr<Socket> Socket::OpenBound(uint16_t port, const Endpoint& bindEnd
         ::bind(fd, reinterpret_cast<const sockaddr*>(&sa), sizeof sa) < 0 ||
         ::getsockname(fd, reinterpret_cast<sockaddr*>(&sa), &n) < 0) {
         if (why) *why = std::string("bind: ") + std::strerror(errno);
-        ::close(fd);
         return nullptr;
     }
     // A burst between pumps overflows the 213KB Linux default rcvbuf, so the kernel
@@ -73,13 +84,11 @@ std::unique_ptr<Socket> Socket::OpenBound(uint16_t port, const Endpoint& bindEnd
     ::setsockopt(fd, SOL_SOCKET, SO_RCVBUFFORCE, &rcvbuf, sizeof rcvbuf);
 #endif
     ::setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &rcvbuf, sizeof rcvbuf);
-    std::unique_ptr<Socket> s(new Socket());
-    s->fd_ = static_cast<uintptr_t>(fd);
     s->port_ = ntohs(sa.sin_port);
     return s;
 }
 
-Socket::~Socket() { ::close(Fd(fd_)); }
+Socket::~Socket() { if (fd_ != UINTPTR_MAX) ::close(Fd(fd_)); }
 
 uint32_t Socket::RecvBufBytes() const {
     int v = 0;
@@ -98,7 +107,15 @@ bool Socket::Send(const Endpoint& to, const uint8_t* data, size_t len) {
 }
 
 bool Socket::Receive(Endpoint* from, uint8_t* buf, size_t cap, size_t* len) {
-    for (;;) {
+    return ReceiveImpl(from, buf, cap, len, true);
+}
+
+bool Socket::ReceiveOnce(Endpoint* from, uint8_t* buf, size_t cap, size_t* len) {
+    return ReceiveImpl(from, buf, cap, len, false);
+}
+
+bool Socket::ReceiveImpl(Endpoint* from, uint8_t* buf, size_t cap, size_t* len, bool retry) {
+    do {
         sockaddr_in sa{};
         iovec iov{ buf, cap };
         msghdr msg{};
@@ -115,7 +132,8 @@ bool Socket::Receive(Endpoint* from, uint8_t* buf, size_t cap, size_t* len) {
         ToEndpoint(sa, from);
         *len = (msg.msg_flags & MSG_TRUNC) ? cap + 1 : static_cast<size_t>(r);
         return true;
-    }
+    } while (retry);
+    return false;
 }
 
 bool Socket::Wait(uint32_t ms) {
