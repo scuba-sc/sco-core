@@ -2,12 +2,19 @@
 //! A deterministic stream: magic, little-endian manifest length, JSON, and the
 //! listed payloads in manifest order. No paths, times or compression headers
 //! come from the filesystem. The SDK's pin authenticates this entire stream.
+mod store_fs;
+
 use crate::{fs_guard, inventory::digest_ok, sha256_file};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
+use std::process::{Child, Command};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use store_fs::Owner;
 
 pub const ENABLE_HINT: &str =
     "this host is native-only; run `sco wasm enable`, then launch the profile with `sco run`";
@@ -16,6 +23,10 @@ pub const NOTICES: &str = "THIRD-PARTY-NOTICES.txt";
 pub const ARCHIVE: &str = "sco-wasm.bundle";
 pub const INDEX: &str = "sco-wasm-index.json";
 pub const TARGETS: &[&str] = &["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"];
+const STORE_DIR: &str = "bundles-v1";
+const MARKER: &str = "owner";
+const MARKER_BYTES: &[u8] = b"SCO Wasm bundle store v1\n";
+const PIN_SCHEMA: u32 = 2;
 const SCHEMA: u32 = 1;
 const MAGIC: [u8; 8] = *b"SCOWASM1";
 const MAX_MANIFEST: u64 = 64 * 1024;
@@ -32,13 +43,23 @@ pub struct Pin {
     pub host_abi: String,
     pub bytes: u64,
     pub sha256: String,
+    pub host_sha256: String,
     pub source: Option<String>,
 }
 
 impl Pin {
     pub fn validate(&self, target: &str, abi: &str) -> Result<()> {
-        coordinates(self.schema, &self.target, &self.host_abi, target, abi)?;
-        if !digest_ok(&self.sha256) || !(12..=MAX_BUNDLE).contains(&self.bytes) {
+        if self.schema != PIN_SCHEMA {
+            return Err(format!(
+                "unsupported Wasm trust index schema {}; expected {PIN_SCHEMA}",
+                self.schema
+            ));
+        }
+        coordinates(SCHEMA, &self.target, &self.host_abi, target, abi)?;
+        if !digest_ok(&self.sha256)
+            || !digest_ok(&self.host_sha256)
+            || !(12..=MAX_BUNDLE).contains(&self.bytes)
+        {
             return Err("invalid Wasm trust pin: expected SHA-256 and bounded bundle size".into());
         }
         if let Some(url) = &self.source {
@@ -160,6 +181,7 @@ impl Manifest {
                         && (1..=MAX_BUNDLE).contains(&file.bytes)
                 })
             || m.cargo_lock_sha256 != m.files[0].sha256
+            || pin.host_sha256 != m.files[2].sha256
         {
             return Err(
                 "bad Wasm bundle manifest: invalid release metadata or file inventory".into(),
@@ -213,11 +235,12 @@ pub fn create(
     };
     let raw = serde_json::to_vec(&m).map_err(|e| e.to_string())?;
     let mut pin = Pin {
-        schema: SCHEMA,
+        schema: PIN_SCHEMA,
         target: m.release.target.clone(),
         host_abi: m.release.host_abi.clone(),
         bytes: 12 + raw.len() as u64 + m.files.iter().map(|file| file.bytes).sum::<u64>(),
         sha256: "0".repeat(64),
+        host_sha256: m.files[2].sha256.clone(),
         source,
     };
     pin.validate(&pin.target, &pin.host_abi)?;
@@ -311,19 +334,100 @@ pub struct Installed {
     pub sha256: String,
 }
 
+struct VerifiedHost {
+    installed: Installed,
+    executable: File,
+    _directory: File,
+}
+
+impl VerifiedHost {
+    fn spawn(self, args: &[&OsString]) -> Result<Child> {
+        #[cfg(windows)]
+        let entry = self.installed.host.as_os_str();
+        #[cfg(target_os = "linux")]
+        let proc_entry = {
+            use std::os::fd::AsRawFd;
+            PathBuf::from(format!("/proc/self/fd/{}", self.executable.as_raw_fd()))
+        };
+        #[cfg(target_os = "linux")]
+        let entry = proc_entry.as_os_str();
+        #[cfg(not(any(windows, target_os = "linux")))]
+        return Err("guarded Wasm host launch requires Windows or Linux".into());
+        #[cfg(any(windows, target_os = "linux"))]
+        {
+            let child = Command::new(entry).args(args).spawn().map_err(|e| {
+                format!(
+                    "starting verified Wasm host {}: {e}",
+                    self.installed.host.display()
+                )
+            });
+            // Windows denies write/delete sharing through CreateProcess. On Linux the
+            // kernel resolves the retained fd at exec, not the previously verified path.
+            drop(self.executable);
+            child
+        }
+    }
+}
+
+fn namespace(base: &Path, root: &Path, owner: &Owner) -> Result<()> {
+    if exists(root)? {
+        return Ok(());
+    }
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let staging = loop {
+        let number = NEXT.fetch_add(1, Ordering::Relaxed);
+        let path = base.join(format!(".sco-wasm-init-{}-{number}", std::process::id()));
+        match owner.create(&path) {
+            Ok(()) => break path,
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(io_error(e)),
+        }
+    };
+    let publish = (|| {
+        let mut marker = File::create_new(staging.join(MARKER)).map_err(io_error)?;
+        marker
+            .write_all(MARKER_BYTES)
+            .and_then(|()| marker.sync_all())
+            .map_err(io_error)?;
+        drop(marker);
+        fs_guard::rename_new(&staging, root).map_err(io_error)
+    })();
+    if let Err(error) = publish {
+        // Only remove the directory this invocation created; never adopt a pre-existing one.
+        fs::remove_dir_all(&staging).map_err(io_error)?;
+        if !exists(root)? {
+            return Err(error);
+        }
+    }
+    Ok(())
+}
+
 /// One per-user store with serialized install/remove/launch, even across CLI processes.
 /// Only a fully checked digest directory is launchable. Pending work is never active.
 pub struct Store<'a> {
     root: PathBuf,
     pin: &'a Pin,
+    owner: Owner,
+    _directories: Vec<File>,
+    _namespace: File,
     _lock: File,
 }
 
 impl<'a> Store<'a> {
     pub fn open(root: &Path, pin: &'a Pin, target: &str, abi: &str) -> Result<Self> {
         pin.validate(target, abi)?;
-        let root = fs_guard::absolute(root).map_err(|e| e.to_string())?;
-        checked_dir(&root, true)?;
+        let base = fs_guard::absolute(root).map_err(|e| e.to_string())?;
+        let owner = Owner::new().map_err(io_error)?;
+        let directories = owner.guard_base(&base).map_err(io_error)?;
+        let root = base.join(STORE_DIR);
+        namespace(&base, &root, &owner)?;
+        let held = owner.directory(&root).map_err(io_error)?;
+        let marker = fs_guard::read_small(&root.join(MARKER), MARKER_BYTES.len() as u64, INVALID);
+        if !marker.is_ok_and(|marker| marker == MARKER_BYTES) {
+            return Err(
+                "Wasm store has no valid ownership marker; choose a fresh install root".into(),
+            );
+        }
         let path = root.join("install.lock");
         let mut options = fs::OpenOptions::new();
         options.read(true).write(true).create(true).truncate(false);
@@ -348,6 +452,9 @@ impl<'a> Store<'a> {
         Ok(Self {
             root,
             pin,
+            owner,
+            _directories: directories,
+            _namespace: held,
             _lock: lock,
         })
     }
@@ -357,11 +464,15 @@ impl<'a> Store<'a> {
     }
 
     pub fn installed(&self) -> Result<Option<Installed>> {
+        Ok(self.verified()?.map(|opened| opened.installed))
+    }
+
+    fn verified(&self) -> Result<Option<VerifiedHost>> {
         let root = self.active();
         if !exists(&root)? {
             return Ok(None);
         }
-        checked_dir(&root, false)?;
+        let directory = self.owner.directory(&root).map_err(io_error)?;
         let manifest = root.join(MANIFEST);
         let raw =
             fs_guard::read_small(&manifest, MAX_MANIFEST, INVALID).map_err(|e| e.to_string())?;
@@ -380,6 +491,7 @@ impl<'a> Store<'a> {
         let check_stream = fs_guard::stream_check(&root, INVALID).map_err(|e| e.to_string())?;
         let mut hash = Sha256::new();
         header(&raw, &mut hash).map_err(io_error)?;
+        let mut executable = None;
         for file in &m.files {
             let path = root.join(&file.path);
             check_stream(&path).map_err(|e| e.to_string())?;
@@ -393,23 +505,37 @@ impl<'a> Store<'a> {
             let mut source = BufReader::new(source);
             transfer(file, &mut source, &mut io::sink(), &mut hash)?;
             eof(&mut source)?;
+            if file.path == host_name(&self.pin.target) {
+                let handle = source.into_inner();
+                self.owner.check(&handle).map_err(io_error)?;
+                executable = Some(handle);
+            }
         }
         authenticate(hash, self.pin)?;
-        Ok(Some(Installed {
-            host: root.join(host_name(&self.pin.target)),
-            manifest,
-            sha256: self.pin.sha256.clone(),
+        Ok(Some(VerifiedHost {
+            installed: Installed {
+                host: root.join(host_name(&self.pin.target)),
+                manifest,
+                sha256: self.pin.sha256.clone(),
+            },
+            executable: executable.expect("the manifest requires a host executable"),
+            _directory: directory,
         }))
     }
 
+    /// Start an installed, verified host while the store and executable handles are live.
+    pub fn spawn(&self, args: &[&OsString]) -> Result<Option<Child>> {
+        self.verified()?.map(|host| host.spawn(args)).transpose()
+    }
+
     // The filename is private to this store and used only while the install lock is held.
-    pub fn download_path(&self) -> Result<PathBuf> {
+    pub fn download_file(&self) -> Result<(PathBuf, File)> {
         let path = self.root.join("download.part");
         if exists(&path)? {
             fs::remove_file(&path).map_err(io_error)?;
         }
-        File::create_new(&path).map_err(io_error)?;
-        Ok(path)
+        let file = File::create_new(&path).map_err(io_error)?;
+        Ok((path, file))
     }
 
     pub fn import(&self, path: &Path) -> Result<Installed> {
@@ -454,7 +580,7 @@ impl<'a> Store<'a> {
         }
         let stage = self.root.join("pending");
         clear_stage(&stage)?;
-        fs::create_dir(&stage).map_err(io_error)?;
+        self.owner.create(&stage).map_err(io_error)?;
         let checked = (|| {
             let mut manifest = File::create_new(stage.join(MANIFEST)).map_err(io_error)?;
             manifest
@@ -537,6 +663,8 @@ mod tests {
         for name in members(target) {
             fs::write(staged.join(name), format!("fixture payload: {name}")).unwrap();
         }
+        #[cfg(target_os = "linux")]
+        fs::copy("/bin/true", staged.join(host_name(target))).unwrap();
         let release = || Release {
             bundle_version: "3.0.0".into(),
             target: target.into(),
@@ -566,7 +694,29 @@ mod tests {
             .err()
             .unwrap()
             .contains("wrong Wasm bundle host ABI"));
+        // A base override can contain unrelated data. An existing, private but unmarked
+        // directory at the reserved store name must not be adopted or cleaned either.
+        Owner::new().unwrap().create(&home).unwrap();
+        fs::create_dir(home.join("pending")).unwrap();
+        fs::write(home.join("pending/keep"), b"unrelated").unwrap();
+        fs::write(home.join("download.part"), b"unrelated").unwrap();
+        let collision = home.join(STORE_DIR);
+        Owner::new().unwrap().create(&collision).unwrap();
+        fs::write(collision.join("download.part"), b"keep").unwrap();
+        assert!(Store::open(&home, &pin, target, "2.0")
+            .err()
+            .unwrap()
+            .contains("no valid ownership marker"));
+        assert!(!collision.join("install.lock").exists());
+        assert_eq!(fs::read(collision.join("download.part")).unwrap(), b"keep");
+        fs::remove_dir_all(collision).unwrap();
         let store = Store::open(&home, &pin, target, "2.0").unwrap();
+        assert!(!store.remove().unwrap());
+        let (test_download, test_writer) = store.download_file().unwrap();
+        drop(test_writer);
+        fs::remove_file(test_download).unwrap();
+        assert_eq!(fs::read(home.join("download.part")).unwrap(), b"unrelated");
+        assert_eq!(fs::read(home.join("pending/keep")).unwrap(), b"unrelated");
         let raw = fs::read(&bundle).unwrap();
         let rejected = dir.join("untrusted");
         let reject = |bytes: &[u8], reason: &str| {
@@ -609,7 +759,7 @@ mod tests {
             "Wasm bundle SHA-256 mismatch",
         );
 
-        let pending = home.join("pending");
+        let pending = home.join(STORE_DIR).join("pending");
         fs::create_dir(&pending).unwrap();
         fs::write(pending.join("partial"), b"interrupted").unwrap();
         assert!(store.installed().unwrap().is_none());
@@ -617,6 +767,34 @@ mod tests {
         assert_eq!(installed.sha256, pin.sha256);
         assert!(!pending.exists());
         assert_eq!(store.installed().unwrap().unwrap().host, installed.host);
+        #[cfg(windows)]
+        {
+            let held = store.verified().unwrap().unwrap();
+            assert!(fs::OpenOptions::new()
+                .write(true)
+                .open(&installed.host)
+                .is_err());
+            assert!(fs::rename(&installed.host, dir.join("replaced-host")).is_err());
+            drop(held);
+        }
+        #[cfg(target_os = "linux")]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let held = store.verified().unwrap().unwrap();
+            let saved = dir.join("saved-host");
+            fs::rename(&installed.host, &saved).unwrap();
+            fs::copy("/bin/false", &installed.host).unwrap();
+            assert!(held.spawn(&[]).unwrap().wait().unwrap().success());
+            fs::rename(saved, &installed.host).unwrap();
+            let install_dir = installed.host.parent().unwrap();
+            fs::set_permissions(install_dir, fs::Permissions::from_mode(0o777)).unwrap();
+            assert!(store
+                .installed()
+                .err()
+                .unwrap()
+                .contains("not writable by others"));
+            fs::set_permissions(install_dir, fs::Permissions::from_mode(0o700)).unwrap();
+        }
         fs::write(&installed.host, b"invalid").unwrap();
         assert!(store.installed().err().unwrap().contains("size mismatch"));
         assert!(store.remove().unwrap());

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
-use sco_package::wasm_bundle::{Installed, Pin, Store, ENABLE_HINT, TARGETS};
-use sco_package::{Kind, Lock};
+use sco_package::wasm_bundle::{host_name, Installed, Pin, Store, TARGETS};
+use sco_package::{sha256_file, Lock};
 use serde_json::{json, to_writer};
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::io::{self, IsTerminal, Write};
+use std::io::{self, IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 
 type Result<T, E = String> = std::result::Result<T, E>;
 const TARGET: &str = env!("SCO_BUILD_TARGET");
@@ -173,51 +173,77 @@ fn enable(store: &Store<'_>, pin: &Pin, yes: bool) -> Result<Installed> {
         }
     }
     let curl = system_curl()?;
-    let path = store.download_path()?;
-    let receipt = (|| {
-        // System curl provides OS/distribution TLS trust. The compiled SHA-256, not the
-        // transport or a fetched manifest, is the authority to execute these bytes.
-        let mut command = Command::new(curl);
-        command.args([
-            "--disable",
-            "--globoff",
-            "--silent",
-            "--show-error",
-            "--fail",
-            "--proto",
-            "=https",
-            "--connect-timeout",
-            "15",
-            "--max-time",
-            "300",
-            "--max-filesize",
-            &pin.bytes.to_string(),
-        ]);
-        // Schannel ignores curl's usual CA-bundle environment variable unless
-        // passed explicitly. Keep this process-scoped; never modify trust stores.
-        if let Some(ca) = env::var_os("CURL_CA_BUNDLE").filter(|value| !value.is_empty()) {
-            command.arg("--cacert").arg(ca);
-        }
-        let status = command
-            .arg("--output")
-            .arg(&path)
-            .arg("--")
-            .arg(source)
-            .stdin(Stdio::null())
-            .status()
-            .map_err(|e| {
-                format!(
-                    "cannot download with system curl: {e}; use `sco wasm import <bundle-file>`"
-                )
-            })?;
-        if !status.success() {
-            let received = path.metadata().map_or(0, |m| m.len());
-            return Err(format!("Wasm bundle download failed ({status}): received {received}/{} bytes; nothing installed", pin.bytes));
-        }
-        store.import(&path)
-    })();
+    let (path, mut file) = store.download_file()?;
+    let transfer = download(curl, source, pin.bytes, &mut file);
+    drop(file);
+    let receipt = transfer.and_then(|()| store.import(&path));
     fs::remove_file(path).map_err(|e| format!("clearing Wasm download staging: {e}"))?;
     receipt
+}
+
+fn download(curl: PathBuf, source: &str, expected: u64, file: &mut fs::File) -> Result<()> {
+    // System curl provides OS/distribution TLS trust. The compiled SHA-256, not the
+    // transport or a fetched manifest, is the authority to execute these bytes.
+    let mut command = Command::new(curl);
+    command.args([
+        "--disable",
+        "--globoff",
+        "--silent",
+        "--show-error",
+        "--fail",
+        "--proto",
+        "=https",
+        "--connect-timeout",
+        "15",
+        "--max-time",
+        "300",
+    ]);
+    // Schannel ignores curl's usual CA-bundle environment variable unless
+    // passed explicitly. Keep this process-scoped; never modify trust stores.
+    if let Some(ca) = env::var_os("CURL_CA_BUNDLE").filter(|value| !value.is_empty()) {
+        command.arg("--cacert").arg(ca);
+    }
+    let mut child = command
+        .arg("--")
+        .arg(source)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .spawn()
+        .map_err(|e| {
+            format!("cannot download with system curl: {e}; use `sco wasm import <bundle-file>`")
+        })?;
+    // The validated pin bounds `expected`. Read one extra byte to detect overflow
+    // even when the HTTP response does not declare its size.
+    let mut stdout = child.stdout.take().expect("curl stdout is piped");
+    let transfer = io::copy(&mut stdout.by_ref().take(expected + 1), file)
+        .map_err(|e| format!("Wasm bundle download failed while copying: {e}"))
+        .and_then(|received| {
+            if received > expected {
+                Err(format!(
+                    "Wasm bundle download exceeded SDK byte cap: expected {expected} bytes, received at least {received}; nothing installed"
+                ))
+            } else {
+                Ok(received)
+            }
+        });
+    if transfer.is_err() {
+        let _ = child.kill();
+    }
+    drop(stdout);
+    let status = child.wait();
+    let received = transfer?;
+    let status = status.map_err(|e| format!("waiting for system curl: {e}"))?;
+    if !status.success() {
+        return Err(format!(
+            "Wasm bundle download failed ({status}): received {received}/{expected} bytes; nothing installed"
+        ));
+    }
+    if received != expected {
+        return Err(format!(
+            "truncated Wasm bundle: expected {expected} bytes, observed {received}"
+        ));
+    }
+    Ok(())
 }
 
 fn system_curl() -> Result<PathBuf> {
@@ -272,30 +298,48 @@ pub fn run(args: &[OsString]) -> Result<u8> {
     let lock = lock
         .filter(|_| profile && root && report)
         .ok_or(RUN_USAGE)?;
-    let lock = Lock::read(lock).map_err(|e| e.to_string())?;
-    if lock.packages.iter().any(|p| p.kind == Kind::Wasm) {
-        let pin = pin()?
-            .ok_or_else(|| format!("{ENABLE_HINT}; this SDK has no trusted Wasm bundle pin"))?;
-        let store = Store::open(&home()?, &pin, TARGET, &abi())?;
-        let installed = enable(&store, &pin, yes)?;
-        // Keep the install lock for the entire child run, so another `sco` cannot remove it.
-        run_host(&installed.host, &pass)
-    } else {
-        let host = env::current_exe()
-            .map_err(|e| e.to_string())?
-            .with_file_name(sco_package::wasm_bundle::host_name(TARGET));
-        if !TARGETS.contains(&TARGET) {
-            return Err(format!("unsupported host target {TARGET}"));
-        }
-        run_host(&host, &pass)
+    let host_sha256 = Lock::read(lock)
+        .map_err(|e| e.to_string())?
+        .target
+        .host_sha256;
+    if !TARGETS.contains(&TARGET) {
+        return Err(format!("unsupported host target {TARGET}"));
     }
+    let host = env::current_exe()
+        .map_err(|e| e.to_string())?
+        .with_file_name(host_name(TARGET));
+    if sha256_file(&host).is_ok_and(|digest| digest == host_sha256) {
+        let child = Command::new(&host)
+            .args(pass)
+            .spawn()
+            .map_err(|e| format!("starting {}: {e}", host.display()))?;
+        return wait_host(child);
+    }
+
+    let pin = pin()?.ok_or_else(|| {
+        format!("locked host SHA-256 {host_sha256} does not match the sibling host; this SDK has no trusted Wasm bundle pin")
+    })?;
+    if host_sha256 != pin.host_sha256 {
+        return Err(format!(
+            "locked host SHA-256 {host_sha256} matches neither the sibling host nor the trusted Wasm bundle pin"
+        ));
+    }
+    let store = Store::open(&home()?, &pin, TARGET, &abi())?;
+    let child = match store.spawn(&pass)? {
+        Some(child) => child,
+        None => {
+            enable(&store, &pin, yes)?;
+            store
+                .spawn(&pass)?
+                .ok_or("verified Wasm bundle disappeared before launch")?
+        }
+    };
+    // Keep the install lock for the entire child run, so another `sco` cannot remove it.
+    wait_host(child)
 }
 
-fn run_host(host: &Path, args: &[&OsString]) -> Result<u8> {
-    let status = Command::new(host)
-        .args(args)
-        .status()
-        .map_err(|e| format!("starting {}: {e}", host.display()))?;
+fn wait_host(mut child: Child) -> Result<u8> {
+    let status = child.wait().map_err(|e| format!("waiting for host: {e}"))?;
     Ok(status
         .code()
         .and_then(|code| code.try_into().ok())

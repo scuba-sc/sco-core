@@ -12,6 +12,10 @@ import sys
 import threading
 import tomllib
 
+from wasm_bundle_notices import check_missing_unicode_notice, check_notice_bytes
+
+STORE_DIR = "bundles-v1"
+
 
 def run(*args, env=None, fail=None):
     result = subprocess.run(args, env=env, stdin=subprocess.DEVNULL, capture_output=True,
@@ -68,34 +72,13 @@ def check_notices(outputs, installed, cargo, target, env):
     metadata = json.loads(run(cargo, "metadata", "--locked", "--format-version", "1",
                               "--filter-platform", target,
                               "--features", "sco-host-headless/wasm,sco-host-headless/synthetic", env=env))
-    declared_terms = {
-        (row["name"], row["version"], row["source"] or "SCO workspace"): row["license"]
-        for row in metadata["packages"]
-    }
-    header, *stored = (root / "THIRD-PARTY-NOTICES.txt").read_bytes().split(b"\n=== SHA-256 ")
-    texts = set()
-    for section in stored:
-        digest, text = section.split(b" ===\n", 1)
-        assert hashlib.sha256(text.removesuffix(b"\n")).hexdigest() == digest.decode()
-        assert digest not in texts
-        texts.add(digest)
-    crates, references, current = {}, set(), None
-    for line in header.splitlines()[2:]:
-        if line.startswith(b"  "):
-            filename, digest = line.rsplit(b": SHA-256 ", 1)
-            assert filename.strip() and current is not None and digest in texts
-            crates[current] += 1
-            references.add(digest)
-        else:
-            coordinate, source, expression = line.decode().split(" | ")
-            name, version = coordinate.split()
-            current = name, version, source
-            assert current not in crates and expression and declared_terms[current] == expression
-            crates[current] = 0
-    assert crates.keys() == expected_crates, (expected_crates - crates.keys(), crates.keys() - expected_crates)
-    assert all(crates.values()) and references == texts
+    notices = (root / "THIRD-PARTY-NOTICES.txt").read_bytes()
+    scope = notices, expected_crates, metadata["packages"], Path.cwd(), manifest["release"]["wasmtime_version"]
+    crates, texts = check_notice_bytes(*scope)
+    check_missing_unicode_notice(*scope)
     return {"source_commit": revision, "lock_sha256": manifest["cargo_lock_sha256"],
-            "documented_crates": len(crates), "verified_notice_texts": len(texts)}
+            "documented_crates": crates, "verified_notice_texts": texts,
+            "rejects_missing_unicode_license": True}
 
 
 def check_bad_imports(root, archive, pin, sco, env, status):
@@ -135,7 +118,7 @@ def check_bad_imports(root, archive, pin, sco, env, status):
                 stream.write(replacement)
         run(sco, "wasm", "import", tampered, env=env, fail=message)
         assert status()["status"] == "available", case
-        assert not (Path(env["SCO_WASM_HOME"]) / pin["sha256"]).exists(), case
+        assert not (Path(env["SCO_WASM_HOME"]) / STORE_DIR / pin["sha256"]).exists(), case
     tampered.unlink()
     return [case[0] for case in cases]
 
@@ -163,6 +146,24 @@ host="sco-host"
     result = json.loads(report.read_bytes())
     assert result["state"] == "stopped" and not result["extensions"] and not result["providers"]
     assert not Path(env["SCO_WASM_HOME"]).exists()
+
+
+def check_unsafe_store(sco, home, env, windows, status):
+    if windows:
+        # This is a throwaway fixture owned by this test. Grant a write ACE only
+        # for the negative, then restore the precise default before continuing.
+        run("icacls.exe", home, "/grant", "*S-1-1-0:(WD)")
+    else:
+        mode = home.stat().st_mode & 0o777
+        home.chmod(mode | 0o020)
+    try:
+        run(sco, "wasm", "status", "--json", env=env, fail="not writable by others")
+    finally:
+        if windows:
+            run("icacls.exe", home, "/remove:g", "*S-1-1-0")
+        else:
+            home.chmod(mode)
+    assert status()["status"] == "available"
 
 
 def profile_start_refusal(root, sco, stock, target, env):
@@ -244,8 +245,10 @@ def verify(root, target):
                 return
             with served["payload"].open("rb") as stream:
                 size = os.fstat(stream.fileno()).st_size
-                remaining = size - (served["truncate"] is not None)
-                advertised = remaining if served["truncate"] == "short" else size
+                mode = served["truncate"]
+                remaining = size - (mode in ("short", "wire"))
+                extra = 65536 if mode == "oversize" else 0
+                advertised = remaining if mode == "short" else size + extra
                 self.send_response(200)
                 self.send_header("Content-Length", str(advertised))
                 self.end_headers()
@@ -253,6 +256,11 @@ def verify(root, target):
                     block = stream.read(min(remaining, 65536))
                     self.wfile.write(block)
                     remaining -= len(block)
+                if extra:
+                    try:
+                        self.wfile.write(b"x" * extra)
+                    except (BrokenPipeError, ConnectionResetError, ssl.SSLEOFError):
+                        pass  # The SDK may close the pipe after its single overflow byte.
 
     cert = root / "cert.pem"
     key = root / "key.pem"
@@ -294,12 +302,18 @@ def verify(root, target):
         assert status()["status"] == "available"
 
         refused_imports = check_bad_imports(root, archive, pinned, sco, env, status)
-        home = Path(env["SCO_WASM_HOME"])
+        home = Path(env["SCO_WASM_HOME"]) / STORE_DIR
+        check_unsafe_store(sco, home, env, windows, status)
         served["payload"] = archive
         untrusted_env = {k: v for k, v in env.items() if k != "CURL_CA_BUNDLE"}
         run(sco, "wasm", "enable", "--yes", env=untrusted_env, fail="Wasm bundle download failed")
         assert not requests and status()["status"] == "available"
-        for kind, message in [("short", "truncated Wasm bundle"), ("wire", "Wasm bundle download failed")]:
+        negative = [
+            ("short", "truncated Wasm bundle"),
+            ("wire", "Wasm bundle download failed"),
+            ("oversize", f"received at least {pinned['bytes'] + 1}; nothing installed"),
+        ]
+        for kind, message in negative:
             served["truncate"] = kind
             run(sco, "wasm", "enable", "--yes", env=env, fail=message)
             assert status()["status"] == "available"
@@ -312,7 +326,7 @@ def verify(root, target):
         assert status()["status"] == "available"
         served["truncate"] = None
         run(sco, "wasm", "enable", "--yes", env=env)
-        assert requests == ["/sco-wasm.bundle"] * 3
+        assert requests == ["/sco-wasm.bundle"] * 4
         assert not pending.exists() and not (home / "download.part").exists()
         online = status()
         run(sco, "wasm", "remove", env=env)
@@ -321,12 +335,19 @@ def verify(root, target):
         assert installed == online
         assert installed["status"] == "installed" and installed["sha256"] == first_sha
         run(sco, "wasm", "enable", env=env)
-        assert len(requests) == 3
+        assert len(requests) == 4
         manifest = json.loads(Path(installed["manifest"]).read_text(encoding="utf-8"))
         assert manifest["release"]["host_abi"] == pinned["host_abi"]
         host_target = json.loads(run(installed["host"], "--describe-target"))["target"]
         assert "wasm" in host_target["kinds"] and host_target["abi"] == pinned["host_abi"]
         assert host_target["host_sha256"] == sha256(Path(installed["host"]))
+        assert host_target["host_sha256"] == pinned["host_sha256"]
+        routing_env = {**env, "SCO_ROUTE_RECEIPTS": str(root / "host-routing"),
+                       "SCO_ROUTE_WASM_HOST": installed["host"]}
+        witness = "locked_host_selects_exact_binary_without_package_kind_heuristics"
+        output = run(cargo, "test", "--locked", "-p", "sco-cli", "--target", target,
+                     "--test", "wasm_routing", witness, "--", "--ignored", "--exact", env=routing_env)
+        assert f"test {witness} ... ok" in output
         notice_receipt = check_notices(outputs, installed, cargo, target, env)
         with Path(installed["host"]).open("ab") as corrupt:
             corrupt.write(b"tampered install")
@@ -338,7 +359,7 @@ def verify(root, target):
         run(sco, "wasm", "remove", env=env)
         assert not Path(installed["host"]).exists()
         profile_start_refusal(root, sco, stock, host_target, env)
-        assert len(requests) == 3
+        assert len(requests) == 4
         return {
             "target": target, "sha256": first_sha, "bytes": pinned["bytes"],
             "equal_independent_builds": True, "offline_import_and_reuse": True,
@@ -350,6 +371,7 @@ def verify(root, target):
             "interrupted_install_recovery": True, "tampered_install_recovery": True,
             "stock_profile_completed_without_bundle": True, "windows_native_plugin_loaded": windows,
             "notice_coverage": notice_receipt,
+            "oversize_download_capped": True, "writable_store_refused": True, "stock_and_bundle_host_pins_replayed": True,
         }
     finally:
         server.shutdown()
