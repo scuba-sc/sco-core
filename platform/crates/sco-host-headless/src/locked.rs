@@ -141,7 +141,7 @@ pub(crate) fn providers(
     let providers = if profile.providers.values().any(|id| id == wasm_output::ID) {
         let mut providers = providers;
         providers.push(SelectedBuiltin {
-            provider: Box::new(wasm_output::OutputProvider::default()),
+            provider: Box::new(wasm_output::OutputProvider),
             version: wasm_output::VERSION,
             configuration: BTreeMap::new(),
         });

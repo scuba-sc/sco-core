@@ -53,6 +53,10 @@ impl Lease {
         })
     }
 
+    pub(super) fn owner(&self) -> Handle {
+        self.owner
+    }
+
     // SAFETY: callers supply live records with the declared extent or the declared null.
     pub(super) unsafe fn call(
         &self,

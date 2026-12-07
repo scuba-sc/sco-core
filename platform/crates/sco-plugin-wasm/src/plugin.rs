@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 use std::ptr;
 
-use sco_abi::Bytes;
+use sco_abi::{Bytes, ReportFn, REPORT_INFO};
 use sco_contracts::{Contract, Handle, Method, BAD_ARGUMENT, CONTEXT_HOST, LIMIT_EXCEEDED, OK};
 use sco_kernel::Kernel;
 use wasmtime::component::{Component, HasSelf, Linker};
@@ -35,13 +35,14 @@ pub static OUTPUT: Contract = Contract {
         since_minor: 0,
         request_min_size: size_of::<EmitLine>() as u32,
         response_min_size: 0,
-        results: &[OK, BAD_ARGUMENT, LIMIT_EXCEEDED],
+        results: &[OK, BAD_ARGUMENT],
     }],
     resource_limits: &[],
 };
 
 pub(super) struct Output {
     lease: Lease,
+    report: ReportFn,
     lines: u8,
 }
 
@@ -51,9 +52,6 @@ impl sco::plugin::output::Host for State {
             .output
             .as_mut()
             .expect("linked output has an admitted lease");
-        if line.is_empty() || line.len() > 4096 || line.chars().any(char::is_control) {
-            return Ok(Err(BAD_ARGUMENT));
-        }
         if output.lines == 16 {
             return Ok(Err(LIMIT_EXCEEDED));
         }
@@ -68,6 +66,13 @@ impl sco::plugin::output::Host for State {
                 .lease
                 .call(0, (&raw const req).cast(), ptr::null_mut())
         };
+        if code != OK {
+            return Ok(Err(code));
+        }
+        // The provider frame has returned and the kernel restored the consumer callback.
+        // Reporting inside the provider frame would use someone else's owner token.
+        // SAFETY: this owner came from the authenticated lease, and line remains borrowed.
+        let code = unsafe { (output.report)(output.lease.owner(), REPORT_INFO, &req.line) };
         if code != OK {
             return Ok(Err(code));
         }
@@ -100,6 +105,7 @@ impl PreparedPlugin {
     pub fn instantiate(&self, kernel: &Kernel, owner: Handle) -> Result<PluginInstance> {
         let output = Output {
             lease: Lease::acquire(kernel, owner, &OUTPUT).map_err(Error::new)?,
+            report: kernel.host_table().report.expect("complete base table"),
             lines: 0,
         };
         let route = Route::acquire(kernel, owner).map_err(Error::new)?;
