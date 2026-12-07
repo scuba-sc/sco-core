@@ -7,6 +7,10 @@ on:
     paths:
       - .github/workflows/wasm-optin-cost.yml
       - Cargo.lock
+      - platform/crates/sco-cli/Cargo.toml
+      - platform/crates/sco-cli/src/**
+      - platform/crates/sco-package/Cargo.toml
+      - platform/crates/sco-package/src/**
       - platform/crates/sco-host-headless/src/**
       - platform/crates/sco-host-headless/tests/wasm_cost.rs
       - platform/crates/sco-runtime/src/**
