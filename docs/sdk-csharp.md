@@ -217,12 +217,12 @@ invalid or unmapped values become `ScItemType.Unknown` (`0xFFFFFFFF`) and `"UNDE
 losing the original integer. A 1.0 snapshot has zero detail fields and `HasDetails == false`;
 zero then means absent information.
 
-The C# SDK has no binding or managed layout pin for `sco.ipc`, `sco.net` or
-[`sco.local_endpoint` 1.0](api-v1.md#scolocal_endpoint-10). The C++ SDK has
-separate wrappers for shared memory (`scosdk/ipc.hpp`), authenticated
-private-session messages (`scosdk/net.hpp`) and experimental host-granted
-loopback UDP (`scosdk/local_endpoint.hpp`). A local endpoint is not a
-managed transport or a route into a multiplayer session.
+There are no C# wrappers for `sco.ipc` and `sco.net` yet.
+[`sco.local_endpoint` 1.0](api-v1.md#scolocal_endpoint-10) also has no C# binding.
+The C++ SDK has separate wrappers for shared memory (`scosdk/ipc.hpp`),
+authenticated private-session messages (`scosdk/net.hpp`), and experimental
+host-granted loopback UDP (`scosdk/local_endpoint.hpp`). A local endpoint is not
+a managed transport or a route into a multiplayer session.
 
 ```csharp
 var store = new Storage();
