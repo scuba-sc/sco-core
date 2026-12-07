@@ -7,6 +7,8 @@ on:
     paths:
       - .github/workflows/wasm-optin-cost.yml
       - Cargo.lock
+      - Cargo.toml
+      - platform/docs/wasm-optin-cost.md
       - platform/crates/sco-cli/Cargo.toml
       - platform/crates/sco-cli/src/**
       - platform/crates/sco-package/Cargo.toml

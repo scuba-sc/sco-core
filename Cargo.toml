@@ -32,3 +32,12 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 sha2 = "0.10"
 toml = "0.9"
+
+# The on-request host spends most of its clean build in LLVM code generation
+# for Wasmtime and Cranelift. Keep the stock release profile unchanged;
+# tune the native build of the Wasm host, not Cranelift's guest settings.
+[profile.wasm-host]
+inherits = "release"
+opt-level = 1
+lto = "off"
+strip = "symbols"

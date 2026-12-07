@@ -121,7 +121,7 @@ fn build(
     let mut child = cargo
         .args([
             "--locked",
-            "--release",
+            "--profile=wasm-host",
             "--target",
             target,
             "-p",
@@ -138,8 +138,6 @@ fn build(
         )
         .env_remove("RUSTFLAGS")
         .env("CARGO_INCREMENTAL", "0")
-        .env("CARGO_PROFILE_RELEASE_DEBUG", "0")
-        .env("CARGO_PROFILE_RELEASE_STRIP", "symbols")
         .stdout(Stdio::piped())
         .spawn()
         .map_err(|e| format!("starting locked host build: {e}"))?;

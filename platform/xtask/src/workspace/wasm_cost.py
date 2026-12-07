@@ -54,7 +54,7 @@ def installed_status(cli, env, pin):
 
 
 def native_flags(workspace, target_dir, windows):
-    # Match the production builder's release compiler policy for the feature-off control.
+    # Match the production builder's path mapping and linker flags, not its opt-in profile.
     cargo_home = os.environ.get("CARGO_HOME") or str(Path.home() / ".cargo")
     flags = []
     paths = ((str(workspace), "/src/sco-core"), (cargo_home, "/src/cargo"),
@@ -228,21 +228,26 @@ def run(root, target, profile_only):
     checked(CARGO, "fetch", "--locked", "--target", target, env=tools)
     env["CARGO_NET_OFFLINE"] = tools["CARGO_NET_OFFLINE"] = "true"
     print("Building untimed controller tools", flush=True)
+    profile = "release" if profile_only else "wasm-host"
     features = () if profile_only else ("--features", "wasm-qualification")
-    checked(CARGO, "build", "--locked", "--offline", "--release", "-p", "xtask", *features, env=tools)
-    tool_bin = Path(tools["CARGO_TARGET_DIR"]) / "release"
-    xtask = tool_bin / f"xtask{suffix}"
+    checked(CARGO, "build", "--locked", "--offline", "--profile", profile, "-p", "xtask", *features, env=tools)
+    tools_target = Path(tools["CARGO_TARGET_DIR"])
+    xtask = tools_target / profile / f"xtask{suffix}"
     builds, native, bundle = clean_builds(
         workspace, root, env, target, xtask, suffix, 1 if profile_only else BUILD_REPEATS,
     )
+    if len({trial["bundle_sha256"] for trial in builds}) != 1:
+        raise ValueError("clean build produced different Wasm bundle bytes")
     if profile_only:
         receipt = {"source_commit": source, "target": target, "host_builds": builds}
         (root / "host-build-profile.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
         return
     guest, audit, scalar = guest_builds(manifest, root, env)
+    if len({trial["clean_sha256"] for trial in guest}) != 1:
+        raise ValueError("clean guest builds produced different Inventory Audit bytes")
     checked(CARGO, "build", "--locked", "--offline", "--release", "-p", "sco-cli", "--bin", "sco",
             env={**tools, "SCO_WASM_BUNDLE_INDEX": str(bundle / "sco-wasm-index.json")})
-    delivery, installed_host = installs(root, env, bundle, tool_bin / f"sco{suffix}")
+    delivery, installed_host = installs(root, env, bundle, tools_target / "release" / f"sco{suffix}")
     if delivery["release"]["source_commit"] != source:
         raise ValueError("installed host was not built from this commit")
     print("Measuring actual locked host startup and process peaks", flush=True)
