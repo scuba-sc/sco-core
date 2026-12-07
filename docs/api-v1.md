@@ -356,7 +356,7 @@ These are contracts for services the Star Citizen game pack may publish under th
 
 **Current HOLD:** production native game-service startup is unavailable. `app::Start` with `Platform::gameServices` and public `game::services::Start()` refuse before mutation, so the contracts below are not published in production.
 
-Not run in game. [Game capability status](game/status.md) lists every `game.*` table and its evidence. If a table is not published, `query_service` answers `SCO_NOT_FOUND`. A published method can still refuse independently; check its contract for the result it returns.
+Not run in game. [Game capability status](game/status.md) lists every `game.*` table and its evidence. An admitted `query_service` call returns `SCO_NOT_FOUND` for an unpublished table, or `SCO_UNAVAILABLE` if a published table does not meet the requested version. Publication alone does not guarantee that a method can succeed.
 
 | Service | Version | Header | Pin | Capabilities |
 |---|---|---|---|---|
@@ -552,19 +552,22 @@ unique name lookup and epoch-pinned pages. Root is not a star system.
 
 The 56-byte 1.1 table appends `read_local_actor_pose(epoch, out)` and
 `read_entity_pose(entity_id, epoch, out)`. Query `SC_GAME_SPATIAL_VERSION_1_1`
-when both new methods are required, and check each full member extent and pointer.
-The C++ [`Spatial`](../include/scosdk/game/spatial.hpp) wrapper opens the 1.0
-minimum and refuses missing tail calls. C# and Lua are unsupported.
+to use either method, then check its full member extent and pointer. For only
+prefix calls, query `SC_GAME_SPATIAL_VERSION_1_0`. The C++ [`Spatial`](../include/scosdk/game/spatial.hpp)
+wrapper tries 1.1 first, falls back to 1.0 on `SCO_UNAVAILABLE`, and returns
+`SC_GAME_SPATIAL_REFUSED` for a missing tail method. No C# or Lua bindings.
 
 Set `sc_game_pose_observation.size` before calling. A successful 88-byte record
 contains the epoch, zone ID, observed root ID, zone-local metres and a quaternion
 in x/y/z/w order. Epoch 0 asks for a fresh sample in the current epoch; an exact
 nonzero epoch does not freeze pose values. The fixed 32-bit results are
-`SC_GAME_SPATIAL_OK` (0), `SC_GAME_SPATIAL_ABSENT` (1, target not present),
-`SC_GAME_SPATIAL_REFUSED` (2, bad input or no trustworthy sample) and
-`SC_GAME_SPATIAL_EXPIRED` (3, stale epoch). Non-OK leaves the output untouched.
-The native tail refuses to combine independent game reads into a supposed
-coherent pose; success is synthetic only. See the [contract](contracts.md#gamespatial-sc_game_spatial_v1).
+`SC_GAME_SPATIAL_OK` (0), `SC_GAME_SPATIAL_ABSENT` (1, provider established
+the local actor is not spawned or the entity is not streamed),
+`SC_GAME_SPATIAL_REFUSED` (2, bad input, wrong thread or no trustworthy sample)
+and `SC_GAME_SPATIAL_EXPIRED` (3, stale epoch). Non-OK leaves the output untouched.
+The native tail has no coherent source: it rejects stale epochs and otherwise
+refuses rather than returning a pose or inferring absence from separate reads.
+Coherent pose success is synthetic only. See the [contract](contracts.md#gamespatial-sc_game_spatial_v1).
 
 [`game.relocation`](../include/sc_relocation.h) takes owner-scoped request, cancel and status calls and completes them with streaming in mind. The game pack's provider is fail-closed: the capability is on only while the host certifies offline admission and the engine rows resolve ([details](game-services.md#relocation-gamerelocation-10)). Version 1.1 adds position requests under the capability `game.relocation.position` (off by default).
 
@@ -658,29 +661,32 @@ Rows are in [entities rows](game/entities.md). Wrappers: C++ [`scosdk/game/entit
 Query the service from [`sc_entities_lifecycle.h`](../include/sc_entities_lifecycle.h)
 with `SC_ENTITIES_LIFECYCLE_NAME` and `SC_ENTITIES_LIFECYCLE_VERSION_1_0`. The
 table is 40 bytes ([ABI pin](../tests/abi_entity_lifecycle.c)); check the extent
-and non-null pointer of each member. There is no independent `has()` bit.
-The C++ [`EntitiesLifecycle`](../include/scosdk/game/entities_lifecycle.hpp)
+and non-null pointer of each member. There is no independent `has()` bit. Treat
+the table as optional on older hosts; the `game.entities` table and legacy
+`despawn` contract are unchanged. The C++ [`EntitiesLifecycle`](../include/scosdk/game/entities_lifecycle.hpp)
 wrapper guards the slots. No C# or Lua bindings.
 
 On the game thread, pass your live `self` and an ID from your own
 `game.entities.spawn` to `observe_owned`. Set the 24-byte
 `sc_entity_lifecycle_observation.size` before either copied read. Use the returned
 opaque nonzero generation with `request_remove`, `status` or `release_receipt`.
-The service does not cover `spawn_as`, game.owned retained placements, prefabs,
+The service does not cover `spawn_as`, retained `game.owned` placements, prefabs,
 NPCs or player vehicles.
 
 `SCO_OK` from `request_remove` means the host accepted cleanup and your mutation
 authority ended. Duplicate accepted requests do not enqueue another removal
 while the receipt exists. A full queue leaves ownership unchanged. `status` is
-owner-only and distinguishes a spawn not yet seen (`PENDING`), a currently
-streamed entity (`STREAMED`), cleanup in progress (`RETIRED`), positive deletion
-proof (`CONFIRMED`) and inconclusive observations (`UNKNOWN`). Native does not
-report `CONFIRMED`; neither stream-out nor legacy liveness proves deletion.
-Native cleanup refuses with `SCO_UNAVAILABLE` unless the streamed identity
-matched at spawn and admission. The first removal attempt runs before an
-accepted native call returns; no later ID lookup grants cleanup authority.
-Dropping the receipt or unloading the observer does not cancel accepted cleanup.
-Host shutdown does not promise further ticks. No in-game run.
+owner-only and distinguishes a spawn not yet observed streaming in (`PENDING`),
+presence of the same generation (`STREAMED`), accepted cleanup still pending
+(`RETIRED`), positive deletion proof (`CONFIRMED`) and inconclusive observations
+(`UNKNOWN`). Only the synthetic fixture can report `CONFIRMED`; neither
+stream-out nor legacy liveness proves deletion. Native `STREAMED` and cleanup
+admission both require a streamed identity captured at spawn that still
+matches. A later ID lookup is not enough. If the match is missing,
+`request_remove` returns `SCO_UNAVAILABLE` without changing ownership. The first
+native removal attempt runs before an accepted call returns. Dropping the receipt
+or unloading the owner does not cancel accepted cleanup while the host runs.
+Host shutdown does not promise further ticks. Not run in game.
 See the [contract](contracts.md#gameentitieslifecycle-sc_entities_lifecycle_v1).
 
 ### `game.gamerules` 1.0 (game pack)

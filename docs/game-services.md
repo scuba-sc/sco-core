@@ -8,17 +8,17 @@ The Star Citizen game pack publishes its services under the reserved owner `game
 
 ## Services
 
-"First SDK" is the first SDK release or development line to carry the table. SDK 2.0.0 carried game pack 0.3.0, 2.1.0 carried 0.4.0, 2.2.0 carried 0.5.0, 2.3.0 carried 0.6.0, 2.4.0 carried 0.8.0, and 2.4.1 carried 0.8.1. The 2.5.0 development line uses 0.9.0.
+"First SDK" names the first SDK line to carry the table, not necessarily its latest version or a published release. SDK 2.0.0 carried game pack 0.3.0, 2.1.0 carried 0.4.0, 2.2.0 carried 0.5.0, 2.3.0 carried 0.6.0, and 2.4.0 carried 0.8.0. The SDK 2.4.1 release candidate carries 0.8.1. The unpublished 2.5.0 development line uses 0.9.0.
 
 | Service | Version | Header | First SDK | What |
 |---|---|---|---|---|
 | `teleport.spatial` | 1.0 | [`sc_spatial.h`](../include/sc_spatial.h) | 2.0.0 | Where you are, and positions between the game's zones. The name and table stay for all of 1.x: sc-offline's `teleport` built-in published them before the game pack did, and a plugin cannot tell the difference. [API](api-v1.md#teleportspatial-10-game-pack) |
-| `game.spatial` | 1.1 | [`sc_game_spatial.h`](../include/sc_game_spatial.h) | 2.1.0 | Full-pose conversion and bounded copied zone observations. The 1.1 tail adds coherent pose reads; the native tail refuses them. C and C++ only. [Spatial observations](#spatial-observations-gamespatial) |
+| `game.spatial` | 1.1 | [`sc_game_spatial.h`](../include/sc_game_spatial.h) | 2.1.0 (1.0 prefix) | Full-pose conversion and bounded copied zone observations. SDK 2.5.0 development adds the 1.1 coherent pose interface; the native tail refuses those reads. C and C++ only. [Spatial observations](#spatial-observations-gamespatial) |
 | `game.relocation` | 1.1 | [`sc_relocation.h`](../include/sc_relocation.h) | 2.1.0 | Request, cancel and status for moving the local player. 1.0 takes a position and rotation in a streamed zone of the player's star system; 1.1 appends a position-only request. Native C and raw C++ only. [Relocation](#relocation-gamerelocation-10), [1.1 position request](game/relocation-position.md) |
 | `game.world` | 1.1 | [`sc_world.h`](../include/sc_world.h) | 2.0.0 | `raycast` into the game's physics and the `camera` pose; 1.1 appends `free_camera_flag`, a read of the free-camera flag (capability `game.world.free_camera_flag`, off). The camera has no field of view. [Guide](game/world.md) |
 | `game.world.control` | 1.1 | [`sc_world_control.h`](../include/sc_world_control.h) | 2.1.0 | Filtered aim rays and reversible, owner-exclusive camera leases, in a separate table. All capabilities are off. [World control](#world-control-gameworldcontrol-off) |
 | `game.entities` | 1.2 | [`sc_entities.h`](../include/sc_entities.h) | 2.0.0 | Any entity: `alive`, `class_of`, `get_transform`; `set_transform` for what you spawned and the player's own vehicles; `spawn`, `despawn` and `keep`; type-filtered `watch` and `unwatch`; `query_radius`. 1.2 appends copied class-registry, exact-class, instance-name and component-presence lookups (capability `game.entities.lookup`). `watch`, `query_radius` and `lookup` are off. [Guide](game/entities.md) |
-| `game.entities.lifecycle` | 1.0 | [`sc_entities_lifecycle.h`](../include/sc_entities_lifecycle.h) | 2.5.0 | Owner-only observation and removal receipts for eligible spawns. No affirmative native deletion proof. C and C++ only. [Owned entity lifecycle](#owned-entity-lifecycle-gameentitieslifecycle) |
+| `game.entities.lifecycle` | 1.0 | [`sc_entities_lifecycle.h`](../include/sc_entities_lifecycle.h) | 2.5.0 (development) | Owner-only observation and removal receipts for eligible spawns. No affirmative native deletion proof. C and C++ only. [Owned entity lifecycle](#owned-entity-lifecycle-gameentitieslifecycle) |
 | `game.prefabs` | 1.0 | [`sc_prefabs.h`](../include/sc_prefabs.h) | 2.1.0 | Place an owned prefab by content path. Native C and C++ only. [Owned prefabs](#owned-prefabs-gameprefabs) |
 | `game.owned` | 1.0 | [`sc_owned.h`](../include/sc_owned.h) | 2.1.0 | Retained build placements, and removal of your own NPCs and the NPC in a seat. Native C and C++ only. [Retained build](#retained-build-and-owned-seat-removal-gameowned) |
 | `spawn.entities` | 1.2 | [`sc_spawn.h`](../include/sc_spawn.h) | 2.0.0 | Spawn entities near you, your entity and ship ids, and move what you spawned. Like `teleport.spatial`, its name stays for all of 1.x. [API](api-v1.md#spawnentities-12-game-pack) |
@@ -54,11 +54,12 @@ The Star Citizen game pack publishes its services under the reserved owner `game
 The 1.0 prefix converts poses and copies bounded observed zones. It is not a
 world or star-system catalogue. The 1.1 tail defines an 88-byte epoch-bound
 pose record: position and rotation must be observed together in the same
-zone frame with complete ancestry. The native composition has existing guarded
-reads but no source that establishes this coherence. The tail refuses such reads
-and rejects stale epochs; it does not combine independent getters. The portable
-spatial fixture supplies coherent samples. Neither the fixture nor the ABI pin
-establishes in-game availability. See the [spatial API](api-v1.md#spatial-and-relocation-tables-game-pack).
+zone frame with complete ancestry. The native tail has no coherent sample
+source. It rejects stale epochs and otherwise refuses instead of combining
+independent reads. Coherent samples come from the synthetic fixture only.
+The C++ `Spatial` wrapper can use the 1.0 prefix on older hosts; neither C#
+nor Lua exposes the table. Not run in game. See the
+[spatial API](api-v1.md#spatial-and-relocation-tables-game-pack).
 
 ## Relocation (`game.relocation` 1.0)
 
@@ -152,9 +153,10 @@ To collect that evidence, start the game once with the environment variable `SCO
 ## Owned entity lifecycle (`game.entities.lifecycle`)
 
 This companion table works only with eligible spawns owned through
-`game.entities.spawn`, not `spawn_as`, game.owned retained placements, prefabs
-or actors. There is no new capability bit. Query the table and use the result
-of each game-thread call; successful publication does not promise readiness.
+`game.entities.spawn`, not `spawn_as`, retained `game.owned` placements, prefabs,
+NPCs or player vehicles. There is no new capability bit. Query the table and
+check each game-thread result; publication does not guarantee readiness. The
+table has C and C++ interfaces, but no C# or Lua bindings.
 Receipts pair an entity ID with an opaque, nonzero generation and are visible
 only to the owning plugin. Limits are 128 receipts per owner and 1,024 total.
 
@@ -163,14 +165,14 @@ mutation route for that entity. The request is idempotent while its receipt
 exists; a full cleanup queue refuses without changing ownership. Dropping the
 receipt or unloading the owner does not cancel accepted host work.
 
-The native adapter requires a streamed handle captured with the spawn and
-matched again at admission. An ID that appears later is not proof of the
-original generation. Without a match, `request_remove` returns
+The native adapter requires a streamed identity captured at spawn and matched
+again to report `STREAMED` or accept removal. An ID that appears later is not
+proof of the original generation. Without a match, `request_remove` returns
 `SCO_UNAVAILABLE` and keeps ownership unchanged. An accepted native request
-sends the first removal attempt before returning, even when no more ticks
-will run. While follow-up is pending, its state is `RETIRED`; an outcome
-without affirmative evidence is `UNKNOWN`. Only the synthetic provider can
-report `CONFIRMED`. Not run in game. See the
+sends the first removal attempt before returning; shutdown does not guarantee
+follow-up ticks. While follow-up is pending, the receipt reads `RETIRED`. An
+outcome without affirmative evidence is `UNKNOWN`. Only the synthetic fixture
+can report `CONFIRMED`. Not run in game. See the
 [lifecycle API](api-v1.md#gameentitieslifecycle-10-game-pack).
 
 ## Retained build and owned-seat removal (`game.owned`)

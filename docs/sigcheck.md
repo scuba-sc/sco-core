@@ -30,7 +30,7 @@ OK       system.quit                          0x<RVA>
 - `image:` identifies the build. The PE timestamp and the image size change with every game build.
 - The `[core]` lines are exactly what `mod.log` shows for the same build.
 - The table has one line per row with its address as an RVA (offset from the image base). With `--catalog`, a matching row gets `= <name>` after it.
-- The tool resolves every row of every game table: 347 rows in game pack 0.9.0. [`sdk/native_index.json`](../sdk/native_index.json) lists them. On the current verified build all of them resolve; see [the game pack page](game-pack.md#verified-game-builds).
+- The tool checks every game signature row. Game pack 0.9.0 retains the 347 rows listed in [`sdk/native_index.json`](../sdk/native_index.json) from 0.8.1. See [the game pack page](game-pack.md#verified-game-builds) for the recorded static checks; they do not qualify the new service methods.
 - The `pak.*` rows need the exe's `.pdata` (the loader's start comes from its unwind data), which `sco-sigcheck` reads from the file.
 
 A broken build looks like this:

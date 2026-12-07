@@ -110,12 +110,14 @@ are supplied. Its receipts record initiation, not disappearance. Retained build
 ownership lasts only while loaded, and ordinary unload removes placements. C and
 C++ direct routes; C# and Lua unsupported.
 
-The separate `game.entities.lifecycle` 1.0 companion has no capability bit.
-Its native adapter requests cleanup only for eligible caller-owned spawns whose
-streamed identity matches the one captured at spawn. It cannot confirm deletion;
-affirmative removal is covered by a synthetic fixture only. The `game.spatial`
-1.1 pose tail has no coherent native source and refuses rather than combining
-separate reads. Neither change has run in game. See [game services](../game-services.md).
+The separate `game.entities.lifecycle` 1.0 companion and the `game.spatial`
+1.1 tail are optional C and C++ interfaces, without C# or Lua bindings or
+independent capability bits. The native lifecycle adapter requires a matching
+streamed identity captured at spawn and cannot confirm deletion. The native
+pose tail lacks a coherent source and refuses valid current-epoch requests
+rather than combining separate reads. Affirmative deletion and coherent pose
+success are synthetic only. Neither change has been run in game.
+See [game services](../game-services.md).
 
 <!-- status-registry:start -->
 | Table | Version | Stability | Capability | Default | Evidence |

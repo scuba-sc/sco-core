@@ -21,6 +21,9 @@ All checks here are static: a row resolves in a `sco-sigcheck` run on that build
 They do not show in-game behaviour. Per-row evidence is in [status](status.md); the game pack's
 version policy is in [the game pack guide](../game-pack.md).
 
+The 0.9.0 development game pack retains the 0.8.1 build pin and signature rows;
+the pack entry does not record a new signature check or an SDK release.
+
 <!-- release-block:game-builds -->
 | Patch | Game build | Changelist | On LIVE | Game pack | SDK releases |
 |---|---|---|---|---|---|

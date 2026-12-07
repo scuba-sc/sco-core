@@ -744,9 +744,10 @@ Source: [`sc_entities_lifecycle.h`](../include/sc_entities_lifecycle.h),
 [C ABI pin](../tests/abi_entity_lifecycle.c), [synthetic fixture](../tests/test_entity_lifecycle.cpp).
 This separate 40-byte table has no capability of its own. Query it and check each
 call's result. Only the caller's eligible `game.entities.spawn` ledger entries
-are covered, not `spawn_as`, game.owned retained placements, prefabs, NPCs or
+are covered, not `spawn_as`, retained `game.owned` placements, prefabs, NPCs or
 player vehicles. Native C and the C++ [`EntitiesLifecycle`](../include/scosdk/game/entities_lifecycle.hpp)
-wrapper are supported; C# and Lua are not.
+wrapper are supported; C# and Lua are not. This companion does not change the
+`game.entities` table or the legacy `despawn` contract.
 
 The 24-byte observation contains `size`, 32-bit `state`, `entity_id` and `generation`.
 `PENDING` (1) means not yet observed streaming in, `STREAMED` (2) means present at
@@ -755,11 +756,11 @@ the read, `RETIRED` (3) means cleanup was accepted and is still pending,
 and `UNKNOWN` (5) means the read or outcome is inconclusive. The native provider
 has no positive deletion witness. Do not infer deletion from liveness, stream-out,
 or acceptance. Affirmative removal is covered only by the synthetic fixture.
-For native cleanup, admission requires the streamed identity captured at spawn
-to match the live identity. Without that match, `SCO_UNAVAILABLE` leaves
-ownership unchanged. An admitted native call submits its first engine removal
-attempt before returning, not on a future tick.
-Not run in game.
+Both native `STREAMED` and native cleanup admission require the streamed
+identity captured at spawn to match the live identity. Without that match,
+`request_remove` returns `SCO_UNAVAILABLE` and ownership is unchanged. An
+admitted native call submits its first engine removal attempt before returning,
+not on a future tick. Not run in game.
 
 | Method | Size / since | Inputs, outputs and buffer contract | Ownership / allocation | Thread / reentrancy | Errors / absent capability | Cancellation / cleanup |
 |---|---|---|---|---|---|---|
@@ -875,8 +876,10 @@ success flag: `SC_GAME_SPATIAL_OK` = 0, `ABSENT` = 1, `REFUSED` = 2, `EXPIRED` =
 the epoch, zone and root IDs, and position in metres and quaternion x/y/z/w in
 that zone's frame. The host preserves the caller's `size` and zeroes `_pad`. Epoch
 0 selects the current observation epoch, not a cached pose; an epoch never freezes
-a pose. The native 1.1 tail rejects coherent pose reads: independent engine
-getters cannot prove one coherent sample. Coherent success is synthetic only.
+a pose. The native 1.1 tail has no coherent source: an admitted stale-epoch
+request returns `SC_GAME_SPATIAL_EXPIRED`; otherwise the native tail returns
+`SC_GAME_SPATIAL_REFUSED`. Neither `OK` nor `ABSENT` can be established by the
+native tail. Coherent success is synthetic only.
 
 | Method | Size / since | Inputs, outputs and buffer contract | Ownership / allocation | Thread / reentrancy | Errors / absent capability | Cancellation / cleanup |
 |---|---|---|---|---|---|---|

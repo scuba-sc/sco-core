@@ -15,9 +15,10 @@ The game pack has its own version line, separate from the kernel's.
 A game patch that moves rows gets a game-pack patch release. A release that adds or grows a game service raises the minor version. The SDK zip states all three versions in its `VERSIONS.txt`, generated from `sdk/VERSION`, `sco_api.h` and `include/sc_game_pack.h`.
 
 The SDK 2.5.0 development line uses game pack **0.9.0** for the addition of
-`game.entities.lifecycle` and the `game.spatial` 1.1 tail. The verified build
-and its 347 signature rows are unchanged from 0.8.1, shipped in SDK 2.4.1.
-See [game builds](game/builds.md) for the release history.
+`game.entities.lifecycle` and the `game.spatial` 1.1 tail. It retains the build
+pin and all 347 signature rows from game pack 0.8.1, which shipped in the SDK
+2.4.1 release candidate. The static check below is evidence for those rows,
+not for the added service methods. See [game builds](game/builds.md).
 
 ## Verified game builds
 

@@ -133,7 +133,7 @@ The `claude mcp add` and `codex mcp add` commands below can use `$SDK` because y
 ### Check the kit's identity
 
 Start with the extracted kit's own `COMPATIBILITY.json`, `VERSION`/`VERSIONS.txt` and checksums, and keep each
-kit's source, archive and host identities distinct. The current SDK archives use game pack <!--rv:game_pack_version-->0.9.0<!--/rv-->,
+kit's source, archive and host identities distinct. Development kits built from this source use game pack <!--rv:game_pack_version-->0.9.0<!--/rv-->,
 which targets Star Citizen build <!--rv:game_build-->4.10.200.58746<!--/rv-->; see also the [SDK source context](../sdk/README.md) and
 [game-pack status](game-pack.md).
 

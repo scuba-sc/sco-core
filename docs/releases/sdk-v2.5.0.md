@@ -24,15 +24,21 @@ See [plugin compatibility](../api-v1.md#compatibility).
   [development model](../development-model.md).
 - Native C, C++ and C# authors can set a minimum plugin API minor. The scaffolder sets it
   consistently across native exports and manifests; Lua uses its manifest.
-- The game pack adds optional entity lifecycle receipts and a `game.spatial` 1.1 pose-read
-  interface. The retained cleanup and coherent pose contracts were exercised in synthetic tests.
+- The game pack defines optional C and C++ interfaces for owner-scoped entity
+  lifecycle receipts and `game.spatial` 1.1 pose observations. Neither adds C#
+  or Lua bindings. The spatial 1.0 prefix, `teleport.spatial` and legacy
+  `game.entities` calls are unchanged. Query the service and check each
+  method's extent before using it.
 
-The complete list is the [`## sdk-v2.5.0` section of the changelog](../../CHANGELOG.md).
+See the [Unreleased changelog](../../CHANGELOG.md#unreleased) for the full list.
 
 ## Evidence
 
-The game build pin and signature rows are unchanged. Native removal confirmation and native
-coherent pose reads are unavailable. Not run in game.
+The game build pin and signature rows are unchanged. The lifecycle fixture
+can confirm deletion; the native adapter can only submit a removal attempt
+for the matching streamed identity. The spatial fixture supplies coherent
+poses; the native tail has no coherent source and cannot return a pose.
+Not run in game.
 
 ## Previous line
 
