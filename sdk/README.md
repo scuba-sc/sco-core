@@ -13,7 +13,7 @@ Consumer agents: use the [workflow bundle](../docs/agent-workflows.md), starting
 Building from a Core checkout? See the [shared development model](../docs/development-model.md) for source pins and development kits.
 
 <!-- release-block:current-release -->
-SDK **2.5.0** (candidate 1 designated for testing) uses Star Citizen game pack **0.8.1** (checked against Star Citizen
+SDK **2.5.0** (candidate 1 designated for testing) uses Star Citizen game pack **0.9.0** (checked against Star Citizen
 Alpha 4.10.3, build 4.10.200.58746; see [game builds](../docs/game/builds.md)) and plugin ABI **1.1**.
 If published, download from the [`sdk-v2.5.0-rc.1` release page](https://github.com/scuba-sc/sco-core/releases/tag/sdk-v2.5.0-rc.1) and verify the archives
 against its `SHA256SUMS`. See the [release notes](../docs/releases/sdk-v2.5.0.md) and the
@@ -24,7 +24,7 @@ To identify the kit you have, read `COMPATIBILITY.json` (versions, profile and s
 
 The SDK has five profiles. A published release supplies their archives, `SHA256SUMS` and `release.json`. The ABI only grows, but plugins still check service versions, sized extents, capabilities and manifest requirements. In sc-offline, plugin loading is on by default (`plugins = on` in `sc-offline.ini`) and optional folders can ship disabled; that default is a product choice, not kernel policy. See the [SDK/MCP tutorial](../docs/sdk-mcp-tutorial.md).
 
-In a source checkout `sdk/VERSION` names the development line (<!--rv:sdk_version-->2.5.0<!--/rv-->), `sdk/DEVELOPMENT_VERSION` names the unpublished kit and `include/sc_game_pack.h` is game pack <!--rv:game_pack_version-->0.8.1<!--/rv-->. For an extracted kit, use its own `COMPATIBILITY.json`, `VERSION` or `VERSIONS.txt`, and checksums.
+In a source checkout `sdk/VERSION` names the development line (<!--rv:sdk_version-->2.5.0<!--/rv-->), `sdk/DEVELOPMENT_VERSION` names the unpublished kit and `include/sc_game_pack.h` is game pack <!--rv:game_pack_version-->0.9.0<!--/rv-->. For an extracted kit, use its own `COMPATIBILITY.json`, `VERSION` or `VERSIONS.txt`, and checksums.
 
 **Native plugins run with the game's full rights.** Install only plugins you trust; sc-offline does not review them. Plugins never connect to Cloud Imperium Games' servers. The only connections allowed are local IPC (`sco.ipc`) and private LAN/VPN co-presence through `sco.net`, both host services: see [Plugin rules](docs/plugin-rules.md).
 

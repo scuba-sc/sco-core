@@ -299,6 +299,7 @@
     {"id": "contract-record.sc_creative_v1", "source": "sdk/contracts/sc_creative_v1.json", "destination": "contracts/sc_creative_v1.json", "profiles": ["game-sc", "host-source-sc"], "origin": "project-authored", "license": "GPL-3.0-only"},
     {"id": "contract-record.sc_datacore_live_v1", "source": "sdk/contracts/sc_datacore_live_v1.json", "destination": "contracts/sc_datacore_live_v1.json", "profiles": ["game-sc", "host-source-sc"], "origin": "project-authored", "license": "GPL-3.0-only"},
     {"id": "contract-record.sc_economy_v1", "source": "sdk/contracts/sc_economy_v1.json", "destination": "contracts/sc_economy_v1.json", "profiles": ["game-sc", "host-source-sc"], "origin": "project-authored", "license": "GPL-3.0-only"},
+    {"id": "contract-record.sc_entities_lifecycle_v1", "source": "sdk/contracts/sc_entities_lifecycle_v1.json", "destination": "contracts/sc_entities_lifecycle_v1.json", "profiles": ["game-sc", "host-source-sc"], "origin": "project-authored", "license": "GPL-3.0-only"},
     {"id": "contract-record.sc_entities_v1", "source": "sdk/contracts/sc_entities_v1.json", "destination": "contracts/sc_entities_v1.json", "profiles": ["game-sc", "host-source-sc"], "origin": "project-authored", "license": "GPL-3.0-only"},
     {"id": "contract-record.sc_game_spatial_v1", "source": "sdk/contracts/sc_game_spatial_v1.json", "destination": "contracts/sc_game_spatial_v1.json", "profiles": ["game-sc", "host-source-sc"], "origin": "project-authored", "license": "GPL-3.0-only"},
     {"id": "contract-record.sc_hangar_v1", "source": "sdk/contracts/sc_hangar_v1.json", "destination": "contracts/sc_hangar_v1.json", "profiles": ["game-sc", "host-source-sc"], "origin": "project-authored", "license": "GPL-3.0-only"},
@@ -1155,6 +1156,18 @@
       "id": "host-source-sc-src-game-services-relocation_engine.cpp",
       "source": "src/game/services/relocation_engine.cpp",
       "destination": "src/game/services/relocation_engine.cpp",
+      "profiles": [
+        "host-source-sc"
+      ],
+      "origin": "project-authored",
+      "license": "GPL-3.0-only",
+      "group": "host-source-sc",
+      "public_header": false
+    },
+    {
+      "id": "host-source-sc-src-game-services-entity_lifecycle.h",
+      "source": "src/game/services/entity_lifecycle.h",
+      "destination": "src/game/services/entity_lifecycle.h",
       "profiles": [
         "host-source-sc"
       ],
@@ -2476,6 +2489,18 @@
       "public_header": true
     },
     {
+      "id": "include.sc_entities_lifecycle.h",
+      "source": "include/sc_entities_lifecycle.h",
+      "destination": "include/sc_entities_lifecycle.h",
+      "profiles": [
+        "game-sc",
+        "host-source-sc"
+      ],
+      "origin": "project-authored",
+      "license": "GPL-3.0-only",
+      "public_header": true
+    },
+    {
       "id": "include.sc_game_pack.h",
       "source": "include/sc_game_pack.h",
       "destination": "include/sc_game_pack.h",
@@ -2714,6 +2739,30 @@
       "id": "include.scosdk.game.entities.hpp",
       "source": "include/scosdk/game/entities.hpp",
       "destination": "include/scosdk/game/entities.hpp",
+      "profiles": [
+        "game-sc",
+        "host-source-sc"
+      ],
+      "origin": "project-authored",
+      "license": "GPL-3.0-only",
+      "public_header": true
+    },
+    {
+      "id": "include.scosdk.game.entities_lifecycle.hpp",
+      "source": "include/scosdk/game/entities_lifecycle.hpp",
+      "destination": "include/scosdk/game/entities_lifecycle.hpp",
+      "profiles": [
+        "game-sc",
+        "host-source-sc"
+      ],
+      "origin": "project-authored",
+      "license": "GPL-3.0-only",
+      "public_header": true
+    },
+    {
+      "id": "include.scosdk.game.spatial.hpp",
+      "source": "include/scosdk/game/spatial.hpp",
+      "destination": "include/scosdk/game/spatial.hpp",
       "profiles": [
         "game-sc",
         "host-source-sc"
@@ -8384,6 +8433,18 @@
       "group": "game-contract"
     },
     {
+      "id": "source.tests.abi_entity_lifecycle.c",
+      "source": "tests/abi_entity_lifecycle.c",
+      "destination": "tests/abi_entity_lifecycle.c",
+      "profiles": [
+        "game-sc",
+        "host-source-sc"
+      ],
+      "origin": "project-authored",
+      "license": "GPL-3.0-only",
+      "group": "game-contract"
+    },
+    {
       "id": "include.sc_prefabs.h",
       "source": "include/sc_prefabs.h",
       "destination": "include/sc_prefabs.h",
@@ -9479,6 +9540,18 @@
       "id": "host-source-sc-tests-test_game_spatial.cpp",
       "source": "tests/test_game_spatial.cpp",
       "destination": "tests/test_game_spatial.cpp",
+      "profiles": [
+        "host-source-sc"
+      ],
+      "origin": "project-authored",
+      "license": "GPL-3.0-only",
+      "group": "host-source-sc",
+      "public_header": false
+    },
+    {
+      "id": "host-source-sc-tests-test_entity_lifecycle.cpp",
+      "source": "tests/test_entity_lifecycle.cpp",
+      "destination": "tests/test_entity_lifecycle.cpp",
       "profiles": [
         "host-source-sc"
       ],

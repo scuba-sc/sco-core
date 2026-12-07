@@ -34,7 +34,7 @@ the handshake for a version it speaks. The kit needs no compiler, Clang, network
 **Release identity.** The current release:
 
 <!-- release-block:current-release-brief -->
-SDK **2.5.0** (candidate 1 designated for testing) uses Star Citizen game pack **0.8.1** (checked against Star Citizen
+SDK **2.5.0** (candidate 1 designated for testing) uses Star Citizen game pack **0.9.0** (checked against Star Citizen
 Alpha 4.10.3, build 4.10.200.58746; see [game builds](../docs/game/builds.md)) and plugin ABI **1.1**.
 If published, the [`sdk-v2.5.0-rc.1` release page](https://github.com/scuba-sc/sco-core/releases/tag/sdk-v2.5.0-rc.1) has the archives and their digests.
 The [release notes](../docs/releases/sdk-v2.5.0.md) list what changed.
@@ -133,7 +133,7 @@ The `claude mcp add` and `codex mcp add` commands below can use `$SDK` because y
 ### Check the kit's identity
 
 Start with the extracted kit's own `COMPATIBILITY.json`, `VERSION`/`VERSIONS.txt` and checksums, and keep each
-kit's source, archive and host identities distinct. The current SDK archives use game pack <!--rv:game_pack_version-->0.8.1<!--/rv-->,
+kit's source, archive and host identities distinct. Development kits built from this source use game pack <!--rv:game_pack_version-->0.9.0<!--/rv-->,
 which targets Star Citizen build <!--rv:game_build-->4.10.200.58746<!--/rv-->; see also the [SDK source context](../sdk/README.md) and
 [game-pack status](game-pack.md).
 

@@ -3,7 +3,7 @@
 Seven Markdown skills tell an AI agent how to plan SDK work, build, check, debug, package and upgrade a plugin, report an SDK gap, and build a launcher. Start every task with `sco-plan-sdk-work`.
 
 <!-- release-block:current-release -->
-SDK **2.5.0** (candidate 1 designated for testing) uses Star Citizen game pack **0.8.1** (checked against Star Citizen
+SDK **2.5.0** (candidate 1 designated for testing) uses Star Citizen game pack **0.9.0** (checked against Star Citizen
 Alpha 4.10.3, build 4.10.200.58746; see [game builds](../docs/game/builds.md)) and plugin ABI **1.1**.
 If published, download from the [`sdk-v2.5.0-rc.1` release page](https://github.com/scuba-sc/sco-core/releases/tag/sdk-v2.5.0-rc.1) and verify the archives
 against its `SHA256SUMS`. See the [release notes](../docs/releases/sdk-v2.5.0.md) and the

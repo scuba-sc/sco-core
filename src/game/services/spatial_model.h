@@ -6,6 +6,7 @@
 #include <array>
 #include <cstring>
 #include <cmath>
+#include <cstddef>
 
 namespace sco::game::services::spatial {
 
@@ -48,12 +49,49 @@ inline bool Convert(const engine::ZoneTree& tree, uint64_t from, uint64_t to,
     return true;
 }
 
+enum class PoseSubject { LocalActor, Entity };
+
+struct PoseSource {
+    void* context = nullptr;
+    // On OK, one copied witness contains zone/root from confirmed complete
+    // ancestry and the pose in that same zone frame. No epoch or header needed.
+    sc_game_spatial_result (*read)(void*, PoseSubject, uint64_t, sc_game_pose_observation&) noexcept = nullptr;
+};
+
 // Fixed storage, transactional admission; callers supply only complete observed chains.
 class Snapshot {
 public:
     void Reset() { count_ = 0; Advance(); }
     uint32_t Count() const { return count_; }
     uint64_t Id(uint32_t i) const { return i < count_ ? records_[i].zone_id : 0; }
+
+    sc_game_spatial_result ReadPose(bool admitted, PoseSource source, PoseSubject subject,
+                                    uint64_t id, uint64_t epoch, sc_game_pose_observation* out) const noexcept {
+        if (!admitted || !out || out->size < sizeof(*out) || (subject == PoseSubject::Entity && !id))
+            return SC_GAME_SPATIAL_REFUSED;
+        const uint64_t current = epoch_;
+        if (epoch && epoch != current) return SC_GAME_SPATIAL_EXPIRED;
+        if (!source.read) return SC_GAME_SPATIAL_REFUSED;
+
+        sc_game_pose_observation sample{};
+        const auto result = source.read(source.context, subject, id, sample);
+        if (current != epoch_) return epoch ? SC_GAME_SPATIAL_EXPIRED : SC_GAME_SPATIAL_REFUSED;
+        if (result == SC_GAME_SPATIAL_ABSENT) return result;
+        if (result != SC_GAME_SPATIAL_OK || !sample.zone_id || !sample.root_id) return SC_GAME_SPATIAL_REFUSED;
+        for (double v : sample.pos) if (!std::isfinite(v)) return SC_GAME_SPATIAL_REFUSED;
+        double length = 0;
+        for (double v : sample.rot_xyzw) {
+            if (!std::isfinite(v)) return SC_GAME_SPATIAL_REFUSED;
+            length = std::hypot(length, v);
+        }
+        if (!std::isfinite(length) || length < 1e-12) return SC_GAME_SPATIAL_REFUSED;
+        sample._pad = 0;
+        sample.epoch = current;
+        constexpr size_t first = offsetof(sc_game_pose_observation, _pad);
+        std::memcpy(reinterpret_cast<char*>(out) + first,
+                    reinterpret_cast<const char*>(&sample) + first, sizeof(sample) - first);
+        return SC_GAME_SPATIAL_OK;
+    }
 
     bool Observe(const engine::ZoneTree& tree, uint64_t id) {
         if (!id) return false;

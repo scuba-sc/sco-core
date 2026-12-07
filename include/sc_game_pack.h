@@ -7,12 +7,12 @@
 #ifndef SC_GAME_PACK_H
 #define SC_GAME_PACK_H
 
-#define SCO_GAME_PACK_VERSION "0.8.1"
+#define SCO_GAME_PACK_VERSION "0.9.0"
 /* Numeric mirrors of the strings below; keep the pairs in step (game.build refuses to
  * start when they disagree). */
 #define SCO_GAME_PACK_VERSION_MAJOR 0
-#define SCO_GAME_PACK_VERSION_MINOR 8
-#define SCO_GAME_PACK_VERSION_PATCH 1
+#define SCO_GAME_PACK_VERSION_MINOR 9
+#define SCO_GAME_PACK_VERSION_PATCH 0
 
 /* The newest game build every row was checked on with sco-sigcheck (all rows OK). */
 #define SCO_GAME_PACK_VERIFIED_BUILD "4.10.200.58746"

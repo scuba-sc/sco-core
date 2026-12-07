@@ -1,14 +1,14 @@
 # Status of every game.* table
 
 <!-- release-block:current-release -->
-SDK **2.5.0** (candidate 1 designated for testing) uses Star Citizen game pack **0.8.1** (checked against Star Citizen
+SDK **2.5.0** (candidate 1 designated for testing) uses Star Citizen game pack **0.9.0** (checked against Star Citizen
 Alpha 4.10.3, build 4.10.200.58746; see [game builds](../../docs/game/builds.md)) and plugin ABI **1.1**.
 If published, download from the [`sdk-v2.5.0-rc.1` release page](https://github.com/scuba-sc/sco-core/releases/tag/sdk-v2.5.0-rc.1) and verify the archives
 against its `SHA256SUMS`. See the [release notes](../../docs/releases/sdk-v2.5.0.md) and the
 [SDK 2.4.1 notes](../../docs/releases/sdk-v2.4.1.md) for the preceding line.
 <!-- /release-block:current-release -->
 
-Game pack <!--rv:game_pack_version-->0.8.1<!--/rv--> pins game build **<!--rv:game_build-->4.10.200.58746<!--/rv-->** (PE timestamp `0x6af4861d`, [game pack](../game-pack.md#verified-game-builds)). Each evidence string below names the game build it was recorded on; most were recorded on 4.10.196.36804. A pin bump does not establish native or in-game behavior.
+Game pack <!--rv:game_pack_version-->0.9.0<!--/rv--> pins game build **<!--rv:game_build-->4.10.200.58746<!--/rv-->** (PE timestamp `0x6af4861d`, [game pack](../game-pack.md#verified-game-builds)). Each evidence string below names the game build it was recorded on; most were recorded on 4.10.196.36804. A pin bump does not establish native or in-game behavior.
 
 The table has one line per service table and per capability: its version, its [stability](../stability.md) label, whether it is on by default, and how far it has been checked.
 
@@ -110,6 +110,15 @@ are supplied. Its receipts record initiation, not disappearance. Retained build
 ownership lasts only while loaded, and ordinary unload removes placements. C and
 C++ direct routes; C# and Lua unsupported.
 
+The separate `game.entities.lifecycle` 1.0 companion and the `game.spatial`
+1.1 tail are optional C and C++ interfaces, without C# or Lua bindings or
+independent capability bits. The native lifecycle adapter requires a matching
+streamed identity captured at spawn and cannot confirm deletion. The native
+pose tail lacks a coherent source and refuses valid current-epoch requests
+rather than combining separate reads. Affirmative deletion and coherent pose
+success are synthetic only. Neither change has been run in game.
+See [game services](../game-services.md).
+
 <!-- status-registry:start -->
 | Table | Version | Stability | Capability | Default | Evidence |
 |---|---|---|---|---|---|
@@ -144,6 +153,7 @@ C++ direct routes; C# and Lua unsupported.
 | | | | `game.entities.class_of` | ON | row resolved on 4.10.196.36804 (sigcheck) |
 | | | | `game.entities.query_radius` | OFF | OFF pending in-game confirmation |
 | | | | `game.entities.watch` (`watch`, `unwatch`) | OFF | OFF pending in-game confirmation |
+| `game.entities.lifecycle` ([`sc_entities_lifecycle.h`](../../include/sc_entities_lifecycle.h)) | 1.0 | Experimental | no capability of its own: query the service and check each result | none | Synthetic lifecycle and ABI fixtures. Native requires a matching streamed identity captured at spawn and submits removal before returning. No affirmative deletion witness; CONFIRMED is synthetic only. Not run in game. |
 | `game.*` events ([`sc_game_events.h`](../../include/sc_game_events.h)) | bus | Stable | `game.events.player_spawned` (`game.player.spawned`) | ON | row resolved on 4.10.196.36804 (sigcheck) |
 | | | | `game.events.player_died` (`game.player.died`) | ON | row resolved on 4.10.196.36804 (sigcheck) |
 | | | | `game.events.actor_died` (`game.actors.died`) | ON | row resolved on 4.10.196.36804 (sigcheck); the same row as player_died, one hook two events |
@@ -186,7 +196,7 @@ C++ direct routes; C# and Lua unsupported.
 | `game.mining` ([`sc_mining.h`](../../include/sc_mining.h)) | 1.0 | Experimental | `game.mining` (the service's mining activation) | OFF | Off by default; synthetic provider tests only; native adapter not verified on Windows. Not run in game. |
 | `game.relocation` ([`sc_relocation.h`](../../include/sc_relocation.h)) | 1.1 | Experimental | `game.relocation` | ON | ON only while the host certifies offline admission, the engine rows resolve, a live player and a known star system exist and the product switch is on; otherwise OFF. Portable and Windows/MSVC synthetic provider and ABI tests. Not run in game. |
 | | | | `game.relocation.position` (`request_position`) | OFF | Explicit position-only request and shared provider/socket fixtures; no native position transport, independent target-instance/epoch producer or fresh readback adapter. Existing FullPose adapter does not supply this path. Portable and Windows/MSVC synthetic provider and ABI tests. Not run in game. |
-| `game.spatial` ([`sc_game_spatial.h`](../../include/sc_game_spatial.h)) | 1.0 | Experimental | no capability of its own: full-pose conversion and copied observed zones | none | Synthetic fixtures only; not verified on Windows. Not run in game. |
+| `game.spatial` ([`sc_game_spatial.h`](../../include/sc_game_spatial.h)) | 1.1 | Experimental | no capability of its own: frame conversion, copied zones and coherent pose reads | none | Synthetic spatial and ABI fixtures. The native 1.1 tail supplies no coherent pose: the existing separate engine reads cannot prove one. Not run in game. |
 | CryPak adapter rows ([`api.md`](../api.md)) | row | - | `game.pak.all_files` (`sco::game::pak` `Scope::AllFiles`: persistent CryPak slots, `files/` replacement mounts) | OFF | OFF pending in-game confirmation |
 <!-- status-registry:end -->
 

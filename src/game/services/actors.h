@@ -23,6 +23,14 @@ void ReleaseActorsOwner(const void* owner);
 // and checks it a moment later, like despawn. Game thread.
 bool EntityRemovalReady();
 void RemoveEntityLater(uint64_t id);
+// Read only the existing entity-system and handle lookups. No late binding from
+// an ID: the lifecycle ledger compares against identity captured at spawn.
+namespace entity_lifecycle { struct NativeIdentity; }
+entity_lifecycle::NativeIdentity ReadTrackedEntityIdentity(uint64_t id);
+Result QueueTrackedEntityRemoval(uint64_t id, uint64_t generation,
+                                 const entity_lifecycle::NativeIdentity& spawned);
+bool TrackedEntityRemovalPending(uint64_t generation);
+void InvalidateTrackedEntityRemoval(uint64_t id);
 
 // For game.vehicles' ownership rule: owner spawned NPC id through game.actors' spawn_npc and still
 // owns it (not despawned, owner not released). Game thread.

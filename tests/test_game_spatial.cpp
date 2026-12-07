@@ -5,14 +5,23 @@
 #undef NDEBUG
 #endif
 #include <cassert>
+#include <scosdk/game/spatial.hpp>
 #include <cmath>
 #include <cstdlib>
 #include <limits>
 #include <cstdio>
-extern "C" int sco_game_spatial_route(const sc_game_spatial_v1*, unsigned);
+#include <cstring>
+extern "C" int sco_game_spatial_route(const void*, unsigned);
+extern "C" const void* sco_game_spatial_old_table(const sc_game_spatial_v1*);
+extern "C" sc_game_spatial_result sco_game_spatial_pose_route(const sc_game_spatial_v1*, uint64_t, uint64_t,
+                                                              sc_game_pose_observation*);
+
+using sco::game::services::spatial::PoseSource;
+using sco::game::services::spatial::PoseSubject;
+using sco::game::services::spatial::Snapshot;
 
 static sco::engine::ZoneTree* routeTree;
-static sco::game::services::spatial::Snapshot* routeSnapshot;
+static Snapshot* routeSnapshot;
 static int Pose(uint64_t a, uint64_t b, const double* p, const double* q, double* op, double* oq) {
     return sco::game::services::spatial::Convert(*routeTree, a, b, p, q, op, oq);
 }
@@ -20,6 +29,184 @@ static int Record(uint64_t id, sc_game_zone* out) { return routeSnapshot->Get(id
 static int Find(const char* name, sc_game_zone* out) { return routeSnapshot->Find(name, out); }
 static int List(uint64_t e, uint32_t o, sc_game_zone* out, uint32_t s, uint32_t c,
                 uint32_t* n, uint32_t* m, uint64_t* epoch) { return routeSnapshot->List(e, o, out, s, c, n, m, epoch); }
+
+struct PoseFixture {
+    bool admitted = true;
+    bool available = true;
+    bool invalidate = false;
+    unsigned reads = 0;
+    sc_game_spatial_result result = SC_GAME_SPATIAL_OK;
+    sc_game_pose_observation sample{0, 0, 0, 20, 10, {1.25, -2, 3}, {0, 0, 1, 0}};
+
+    static sc_game_spatial_result Read(void* context, PoseSubject subject, uint64_t id,
+                                       sc_game_pose_observation& out) noexcept {
+        auto& fixture = *static_cast<PoseFixture*>(context);
+        ++fixture.reads;
+        if (fixture.invalidate) routeSnapshot->Reset();
+        out = fixture.sample; // Even a failed read can have populated its private staging buffer.
+        if ((subject == PoseSubject::Entity && id != 77) || (subject == PoseSubject::LocalActor && id != 0))
+            return SC_GAME_SPATIAL_ABSENT;
+        return fixture.result;
+    }
+};
+
+static PoseFixture* routePose;
+static sc_game_spatial_result ReadLocal(uint64_t epoch, sc_game_pose_observation* out) {
+    const PoseSource source = routePose->available ? PoseSource{routePose, PoseFixture::Read} : PoseSource{};
+    return routeSnapshot->ReadPose(routePose->admitted, source, PoseSubject::LocalActor, 0, epoch, out);
+}
+static sc_game_spatial_result ReadEntity(uint64_t id, uint64_t epoch, sc_game_pose_observation* out) {
+    const PoseSource source = routePose->available ? PoseSource{routePose, PoseFixture::Read} : PoseSource{};
+    return routeSnapshot->ReadPose(routePose->admitted, source, PoseSubject::Entity, id, epoch, out);
+}
+
+static const void* offeredTable;
+static uint32_t offeredVersion;
+static sco_result QuerySpatial(const char* name, uint32_t version, const void** out) {
+    if (std::strcmp(name, SC_GAME_SPATIAL_NAME) != 0 || version > offeredVersion) return SCO_UNAVAILABLE;
+    *out = offeredTable;
+    return SCO_OK;
+}
+
+static void TestPoseTail(const sc_game_spatial_v1& table, const void* oldTable, uint64_t current) {
+    PoseFixture fixture;
+    routePose = &fixture;
+    struct Extended {
+        sc_game_pose_observation pose;
+        uint64_t tail;
+    };
+    const Extended sentinel{{sizeof(Extended), 42, 99, 98, 97, {9, 8, 7}, {6, 5, 4, 3}},
+                            0x1122334455667788ULL};
+    auto out = sentinel;
+    auto unchanged = [&] { assert(std::memcmp(&out, &sentinel, sizeof(out)) == 0); };
+
+    sco::sdk::game::Spatial client;
+    sco_api api{};
+    api.size = sizeof(api);
+    api.query_service = QuerySpatial;
+    auto open = [&](const void* provider, uint32_t version = SC_GAME_SPATIAL_VERSION_1_1) {
+        offeredTable = provider;
+        offeredVersion = version;
+        assert(client.Open(&api, reinterpret_cast<sco_plugin*>(&api)) == SCO_OK);
+    };
+    assert(client.ReadLocalActorPose(0, out.pose) == SC_GAME_SPATIAL_REFUSED);
+    open(oldTable, SC_GAME_SPATIAL_VERSION_1_0);
+    sc_game_zone zone{};
+    zone.size = sizeof(zone);
+    assert(client.ZoneRecord(20, zone) && zone.epoch == current);
+    assert(client.FindZone("synthetic-room", zone) && zone.zone_id == 20);
+    double from[3] = {}, facing[4] = {0, 0, 0, 1}, to[3], rotated[4];
+    assert(client.PoseToZone(20, 30, from, facing, to, rotated));
+    assert(std::abs(to[0] - 5) < 1e-12 && std::abs(to[1] + 3) < 1e-12);
+    uint32_t count = 1, more = 0;
+    uint64_t epoch = 0;
+    assert(client.ListZones(current, 0, nullptr, sizeof(zone), 0, count, more, epoch));
+    assert(count == 0 && more == 3 && epoch == current);
+    assert(client.ReadLocalActorPose(0, out.pose) == SC_GAME_SPATIAL_REFUSED);
+    assert(client.ReadEntityPose(77, current, out.pose) == SC_GAME_SPATIAL_REFUSED);
+    open(&table, SC_GAME_SPATIAL_VERSION_1_0); // Extent alone does not negotiate the new contract.
+    assert(client.ReadLocalActorPose(0, out.pose) == SC_GAME_SPATIAL_REFUSED && fixture.reads == 0);
+    unchanged();
+    const sc_game_spatial_v1 nulls{sizeof(nulls), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    open(&nulls);
+    assert(client.ReadLocalActorPose(0, out.pose) == SC_GAME_SPATIAL_REFUSED);
+    assert(client.ReadEntityPose(77, 0, out.pose) == SC_GAME_SPATIAL_REFUSED);
+
+    for (const uint64_t id : {uint64_t{0}, uint64_t{77}}) {
+        const size_t extent = id
+            ? offsetof(sc_game_spatial_v1, read_entity_pose) + sizeof(table.read_entity_pose)
+            : offsetof(sc_game_spatial_v1, read_local_actor_pose) + sizeof(table.read_local_actor_pose);
+        const size_t bytes = extent - 1; // Allocation ends inside the function pointer.
+        auto* shortTable = static_cast<sc_game_spatial_v1*>(std::malloc(bytes));
+        assert(shortTable);
+        std::memcpy(shortTable, &table, bytes);
+        shortTable->size = static_cast<uint32_t>(bytes);
+        open(shortTable);
+        assert((id ? client.ReadEntityPose(id, 0, out.pose) : client.ReadLocalActorPose(0, out.pose)) ==
+               SC_GAME_SPATIAL_REFUSED);
+        assert(sco_game_spatial_pose_route(shortTable, id, 0, &out.pose) == SC_GAME_SPATIAL_REFUSED);
+        std::free(shortTable);
+    }
+    unchanged();
+    assert(fixture.reads == 0);
+
+    open(&table);
+    assert(sco_game_spatial_pose_route(&table, 0, 0, &out.pose) == SC_GAME_SPATIAL_OK);
+    assert(fixture.reads == 1);
+    assert(out.pose.size == sizeof(Extended) && out.pose._pad == 0 && out.tail == sentinel.tail);
+    assert(out.pose.epoch == current && out.pose.zone_id == 20 && out.pose.root_id == 10);
+    assert(out.pose.pos[0] == 1.25 && out.pose.pos[1] == -2 && out.pose.pos[2] == 3);
+    assert(out.pose.rot_xyzw[0] == 0 && out.pose.rot_xyzw[1] == 0 &&
+           out.pose.rot_xyzw[2] == 1 && out.pose.rot_xyzw[3] == 0);
+    fixture.sample.pos[0] = 4.5;
+    assert(out.pose.pos[0] == 1.25); // The caller owns the historical copy.
+    assert(client.ReadEntityPose(77, current, out.pose) == SC_GAME_SPATIAL_OK);
+    assert(fixture.reads == 2 && out.pose.epoch == current && out.pose.pos[0] == 4.5);
+    out = sentinel;
+
+    assert(ReadLocal(0, nullptr) == SC_GAME_SPATIAL_REFUSED);
+    out.pose.size = sizeof(out.pose) - 1;
+    const auto shortSample = out;
+    assert(ReadEntity(77, 0, &out.pose) == SC_GAME_SPATIAL_REFUSED);
+    assert(std::memcmp(&out, &shortSample, sizeof(out)) == 0);
+    out = sentinel;
+    assert(client.ReadEntityPose(0, 0, out.pose) == SC_GAME_SPATIAL_REFUSED);
+    fixture.admitted = false;
+    assert(client.ReadEntityPose(77, 0, out.pose) == SC_GAME_SPATIAL_REFUSED);
+    fixture.admitted = true;
+    fixture.available = false;
+    assert(client.ReadLocalActorPose(0, out.pose) == SC_GAME_SPATIAL_REFUSED);
+    fixture.available = true;
+    unchanged();
+    assert(fixture.reads == 2);
+
+    assert(sco_game_spatial_pose_route(&table, 76, current, &out.pose) == SC_GAME_SPATIAL_ABSENT);
+    fixture.result = SC_GAME_SPATIAL_ABSENT;
+    assert(client.ReadLocalActorPose(0, out.pose) == SC_GAME_SPATIAL_ABSENT);
+    fixture.result = SC_GAME_SPATIAL_REFUSED;
+    assert(client.ReadLocalActorPose(0, out.pose) == SC_GAME_SPATIAL_REFUSED);
+    fixture.result = SC_GAME_SPATIAL_OK;
+    unchanged();
+
+    const auto valid = fixture.sample;
+    auto refusesSample = [&] {
+        assert(client.ReadEntityPose(77, current, out.pose) == SC_GAME_SPATIAL_REFUSED);
+        unchanged();
+        fixture.sample = valid;
+    };
+    fixture.sample.zone_id = 0; refusesSample();
+    fixture.sample.root_id = 0; refusesSample();
+    fixture.sample.pos[1] = std::numeric_limits<double>::quiet_NaN(); refusesSample();
+    fixture.sample.rot_xyzw[0] = std::numeric_limits<double>::infinity(); refusesSample();
+    fixture.sample.rot_xyzw[2] = 1e-13; refusesSample();
+    fixture.sample.rot_xyzw[0] = fixture.sample.rot_xyzw[1] = std::numeric_limits<double>::max(); refusesSample();
+
+    fixture.invalidate = true;
+    assert(client.ReadEntityPose(77, current, out.pose) == SC_GAME_SPATIAL_EXPIRED);
+    const auto readsBeforeStale = fixture.reads;
+    assert(client.ReadEntityPose(77, current, out.pose) == SC_GAME_SPATIAL_EXPIRED);
+    assert(fixture.reads == readsBeforeStale);
+    fixture.available = false;
+    assert(client.ReadEntityPose(77, current, out.pose) == SC_GAME_SPATIAL_EXPIRED);
+    assert(fixture.reads == readsBeforeStale);
+    fixture.available = true;
+    assert(client.ReadLocalActorPose(0, out.pose) == SC_GAME_SPATIAL_REFUSED);
+    unchanged();
+    fixture.invalidate = false;
+    assert(client.ReadLocalActorPose(0, out.pose) == SC_GAME_SPATIAL_OK);
+    assert(out.pose.epoch != current && out.pose.epoch != 0);
+
+    // A table covering exactly the first tail member still supports that operation.
+    sc_game_spatial_v1 localOnly = table;
+    localOnly.size = offsetof(sc_game_spatial_v1, read_entity_pose);
+    open(&localOnly);
+    const auto readsBeforePartial = fixture.reads;
+    out = sentinel;
+    assert(client.ReadEntityPose(77, 0, out.pose) == SC_GAME_SPATIAL_REFUSED);
+    unchanged();
+    assert(client.ReadLocalActorPose(0, out.pose) == SC_GAME_SPATIAL_OK);
+    assert(fixture.reads == readsBeforePartial + 1 && out.pose.zone_id == 20);
+}
 
 int main() {
     sco::engine::ZoneTree tree;
@@ -34,7 +221,6 @@ int main() {
     assert(sco::game::services::spatial::Convert(tree, 20, 30, p, q, out, rot));
     assert(std::abs(out[0] - 5) < 1e-12 && std::abs(out[1] + 2) < 1e-12);
     assert(std::abs(rot[2] - std::sqrt(0.5)) < 1e-12 && std::abs(rot[3] - std::sqrt(0.5)) < 1e-12);
-    using sco::game::services::spatial::Snapshot;
     using sco::game::services::spatial::ParentMatches;
     assert(ParentMatches(0, false, 0, false));
     assert(ParentMatches(10, true, 10, true));
@@ -138,15 +324,17 @@ int main() {
     // Real C route and raw C++ route share the portable provider logic.
     routeTree = &tree; routeSnapshot = &snapshot;
     assert(snapshot.Observe(tree, 20) && snapshot.Observe(tree, 30));
-    const sc_game_spatial_v1 table = {sizeof(table), Pose, Record, Find, List};
+    const sc_game_spatial_v1 table = {sizeof(table), Pose, Record, Find, List, ReadLocal, ReadEntity};
+    const void* oldTable = sco_game_spatial_old_table(&table);
     assert(table.pose_to_zone(20, 30, p, q, out, rot));
     assert(table.zone_record(20, &zone) && table.find_zone("synthetic-room", &zone));
     assert(table.list_zones(0, 0, nullptr, sizeof(zone), 0, &count, &more, &pageEpoch));
     const size_t offsets[] = {8, 16, 24, 32};
     for (unsigned method = 0; method < 4; ++method) {
         assert(sco_game_spatial_route(&table, method));
+        assert(sco_game_spatial_route(oldTable, method));
         assert(!sco_game_spatial_route(nullptr, method));
-        const sc_game_spatial_v1 nulls = {sizeof(table), nullptr, nullptr, nullptr, nullptr};
+        const sc_game_spatial_v1 nulls = {sizeof(table), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
         assert(!sco_game_spatial_route(&nulls, method));
         const size_t bytes = offsets[method] + sizeof(void*) - 1;
         auto* truncated = static_cast<sc_game_spatial_v1*>(std::malloc(bytes));
@@ -157,5 +345,6 @@ int main() {
         assert(!sco_game_spatial_route(truncated, method));
         std::free(truncated);
     }
-    std::puts("game_spatial: full poses, copied metadata, expiry, quota, C/C++ extents/nulls passed");
+    TestPoseTail(table, oldTable, pageEpoch);
+    std::puts("game_spatial: full poses, metadata, quota, 1.0 ABI, 1.1 pose outcomes and extents passed");
 }

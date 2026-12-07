@@ -1,4 +1,4 @@
-// teleport.spatial 1.0 (sc_spatial.h), game.spatial 1.0 (sc_game_spatial.h), and game services' start/stop
+// teleport.spatial 1.0 (sc_spatial.h), game.spatial 1.1 (sc_game_spatial.h), and game services' start/stop
 // (spawn.entities 1.2 is in spawn.cpp, game.actors 1.1 in actors.cpp, game.vehicles 1.0 in vehicles.cpp,
 // game.world 1.0 in world.cpp, the game.* bus events in events.cpp).
 // Moved from sc-offline's teleport built-in (src/builtins/teleport_plugin.cpp): a tick
@@ -33,6 +33,7 @@
 #include "offline_missions.h"
 #include "world.h"
 #include "events.h"
+#include "../../api/internal.h"
 #include "sco/engine/zone.h"
 #include "sco/game/reads.h"
 #include "sco/host.h"
@@ -360,8 +361,26 @@ int SvcListZones(uint64_t epoch, uint32_t offset, sc_game_zone* out, uint32_t st
     return MetadataReady() && g_metadata.List(epoch, offset, out, stride, cap, count, more, outEpoch) ? 1 : 0;
 }
 
+sc_game_spatial_result ReadObservedPose(spatial::PoseSubject subject, uint64_t id,
+                                       uint64_t epoch, sc_game_pose_observation* out) {
+    // Zone, position, rotation and ancestry have independent native getters.
+    // Neither the game-thread restriction nor before/after IDs prove those
+    // values are from one observation while native state can change.
+    const bool admitted = OnGameThread() && g_started && !sco::detail::RuntimeStopping();
+    return g_metadata.ReadPose(admitted, {}, subject, id, epoch, out);
+}
+
+sc_game_spatial_result SvcReadLocalActorPose(uint64_t epoch, sc_game_pose_observation* out) {
+    return ReadObservedPose(spatial::PoseSubject::LocalActor, 0, epoch, out);
+}
+
+sc_game_spatial_result SvcReadEntityPose(uint64_t id, uint64_t epoch, sc_game_pose_observation* out) {
+    return ReadObservedPose(spatial::PoseSubject::Entity, id, epoch, out);
+}
+
 const sc_game_spatial_v1 kGameSpatial = {
     sizeof(sc_game_spatial_v1), SvcPoseToZone, SvcZoneRecord, SvcFindZone, SvcListZones,
+    SvcReadLocalActorPose, SvcReadEntityPose,
 };
 
 void WithdrawSpatial() {
@@ -396,7 +415,7 @@ static Result StartNativeUnproven() {
     if (StartGameBuild() != Result::Ok) Log("[game] game.build did not publish (image header unreadable)");
     Result r = host::ProvideGameService(SC_SPATIAL_SERVICE_NAME, SC_SPATIAL_SERVICE_VERSION, &kSpatial);
     if (r != Result::Ok) { StopGameBuild(); return r; }
-    r = host::ProvideGameService(SC_GAME_SPATIAL_NAME, SC_GAME_SPATIAL_VERSION, &kGameSpatial);
+    r = host::ProvideGameService(SC_GAME_SPATIAL_NAME, SC_GAME_SPATIAL_VERSION_1_1, &kGameSpatial);
     if (r != Result::Ok) {
         host::WithdrawGameService(SC_SPATIAL_SERVICE_NAME);
         StopGameBuild(); return r;
@@ -554,7 +573,7 @@ static Result StartNativeUnproven() {
     const auto liveDataCore=datacore_live::EnginePrepared()?datacore_live::EngineBackend():datacore_live::Backend{};
     r=static_cast<Result>(datacore_live::Start(&liveDataCore));
     if(r!=Result::Ok){Stop();return r;}
-    Log("[game] game.spatial 1.0 published: observed chains only; system identity unknown");
+    Log("[game] game.spatial 1.1 published: observed chains only; coherent native pose reads held");
     Log("[game] game services published: %s 1.0, %s 1.2, %s 1.1, %s 1.0, %s 1.0, %s 1.0, %s 1.0 (+ the game.* events)", SC_SPATIAL_SERVICE_NAME,
         SC_SPAWN_SERVICE_NAME, SC_ACTORS_NAME, SC_VEHICLES_SERVICE_NAME, SC_WORLD_NAME, SC_ENTITIES_NAME,
         SC_CREATIVE_SERVICE_NAME);

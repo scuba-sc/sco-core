@@ -17,6 +17,7 @@
 #include "actors.h"
 #include "spawn.h"
 #include "../../api/internal.h"   // detail::Released
+#include "entity_lifecycle.h"
 #include "sco/caps.h"
 #include "sco/game/actors.h"
 #include "sco/game/events.h"
@@ -28,6 +29,7 @@
 #include "sco/signatures.h"
 #include "sco/signature_registry.h"
 #include <sc_actors.h>
+#include <algorithm>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -92,9 +94,19 @@ char g_whyLocal[128] = "", g_whySpawn[128] = "", g_whyDespawn[128] = "", g_whyHe
 // grows past its reservation.
 struct Npc { const void* owner; uint64_t id; };
 enum class Stage : uint8_t { Waiting, Removed, Direct };
-struct Removal { uint64_t id; uint64_t at; Stage stage; };
+struct Removal {
+    uint64_t id;
+    uint64_t at;
+    Stage stage;
+    uint64_t generation = 0; // nonzero for the receipt-bearing path
+    entity_lifecycle::NativeIdentity identity{};
+};
 std::vector<Npc>     g_npcs;
 std::vector<Removal> g_removals;
+// Independent admission budget: lifecycle consumers cannot exhaust the legacy
+// actor/ordinary despawn queue, but both paths use the same tick and remover.
+constexpr size_t kTrackedRemovalLimit = SC_ACTORS_MAX_NPCS;
+std::vector<Removal> g_trackedRemovals;
 
 // Any thread (last_error, and the wrong-thread refusals). One entry per plugin handle plus the
 // no-handle slot (owner nullptr), reserved at start.
@@ -259,9 +271,9 @@ uint64_t HandleOf(uint64_t id) {
     return (handle & kPtrMask) ? handle : 0;
 }
 
-bool CallRemove(uint64_t id) {
+bool CallRemove(uint64_t id, uint64_t handle = 0) {
     if (!g_game.removeSlot || !g_game.entitySystem) return false;
-    const uint64_t handle = HandleOf(id);
+    if (!handle) handle = HandleOf(id);
     if (!handle) return false;
     __try {
         return VCall<bool>(*g_game.entitySystem, static_cast<size_t>(g_game.removeSlot), handle);
@@ -290,9 +302,10 @@ void ResolveDirectRemove() {
     }
 }
 
-bool CallDirectRemove(uint64_t id) {
+bool CallDirectRemove(uint64_t id, uint64_t handle = 0) {
     ResolveDirectRemove();
-    const uint64_t handle = g_game.directRemove ? HandleOf(id) : 0;
+    if (!g_game.directRemove) return false;
+    if (!handle) handle = HandleOf(id);
     if (!handle) return false;
     __try {
         return g_game.directRemove(*g_game.entitySystem, handle);
@@ -425,6 +438,13 @@ bool Step(Removal& r, uint64_t now) {
             return false;
         case Stage::Removed:
             if (now - r.at < kVerifyMs) return true;
+            if (r.generation) {
+                if (!r.identity.Matches(ReadTrackedEntityIdentity(r.id)) ||
+                    !CallDirectRemove(r.id, r.identity.handle)) return false;
+                r.stage = Stage::Direct;
+                r.at = now;
+                return true;
+            }
             if (!EntityExists(r.id)) return false;
             if (CallDirectRemove(r.id)) {   // check once more after it's had a frame
                 r.stage = Stage::Direct;
@@ -435,6 +455,7 @@ bool Step(Removal& r, uint64_t now) {
             return false;
         case Stage::Direct:
             if (now - r.at < kVerifyMs) return true;
+            if (r.generation) return false; // no verified deletion or relocation fallback
             if (EntityExists(r.id)) Banish(r.id);
             return false;
     }
@@ -446,14 +467,13 @@ void StartRemoval(uint64_t id) {
     if (!Step(g_removals.back(), g_removals.back().at)) g_removals.pop_back();
 }
 
-void ProcessRemovals() {
-    const uint64_t now = Now();
-    for (size_t i = 0; i < g_removals.size();) {
-        if (Step(g_removals[i], now)) {
+void ProcessRemovals(std::vector<Removal>& queue, uint64_t now) {
+    for (size_t i = 0; i < queue.size();) {
+        if (Step(queue[i], now)) {
             ++i;
         } else {
-            g_removals[i] = g_removals.back();
-            g_removals.pop_back();
+            queue[i] = queue.back();
+            queue.pop_back();
         }
     }
 }
@@ -476,8 +496,10 @@ void PollStateProbe(uint64_t now) {
 }
 
 void OnTick(const char*, const void*, void*) {
-    ProcessRemovals();
-    PollStateProbe(Now());
+    const uint64_t now = Now();
+    ProcessRemovals(g_removals, now);
+    ProcessRemovals(g_trackedRemovals, now);
+    PollStateProbe(now);
 }
 
 // ---- game.actors (sc_actors.h) -----------------------------------------------------------------
@@ -600,6 +622,7 @@ Result StartActors() {
     Resolve();
     g_npcs.reserve(SC_ACTORS_MAX_NPCS);
     g_removals.reserve(2 * SC_ACTORS_MAX_NPCS);
+    g_trackedRemovals.reserve(kTrackedRemovalLimit);
     {
         std::lock_guard<std::mutex> hold(g_errLock);
         g_errors.reserve(host::kMaxPlugins + 1);
@@ -641,6 +664,7 @@ void StopActors() {
     for (const char* cap : { kCapLocal, kCapSpawn, kCapDespawn, kCapHealth, kCapState }) caps::Set(cap, false, "stopped");
     g_npcs.clear();
     g_removals.clear();
+    g_trackedRemovals.clear();
     {
         std::lock_guard<std::mutex> hold(g_errLock);
         g_errors.clear();
@@ -678,6 +702,42 @@ void RemoveEntityLater(uint64_t id) {
         return;
     }
     CallRemove(id);   // the queue is full: ask the game now, without the follow-up checks
+}
+
+entity_lifecycle::NativeIdentity ReadTrackedEntityIdentity(uint64_t id) {
+    __try {
+        if (!reads::Ready() || !g_game.entitySystem) return {};
+        const uintptr_t system = *g_game.entitySystem;
+        if (!system) return {};
+        const uintptr_t entity = reads::EntityFromId(id);
+        if (!entity) return {system, 0};
+        const uint64_t handle = HandleOf(id);
+        if ((handle & kPtrMask) != entity) return {};
+        return {system, handle};
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return {};
+    }
+}
+
+Result QueueTrackedEntityRemoval(uint64_t id, uint64_t generation,
+                                 const entity_lifecycle::NativeIdentity& spawned) {
+    if (!EntityRemovalReady()) return Result::Unavailable;
+    return static_cast<Result>(entity_lifecycle::BeginTrackedRemoval(spawned, ReadTrackedEntityIdentity(id),
+        [&] {
+            if (g_trackedRemovals.size() >= kTrackedRemovalLimit) return false;
+            g_trackedRemovals.push_back({id, Now(), Stage::Removed, generation, spawned});
+            return true;
+        },
+        [&](uint64_t handle) { CallRemove(id, handle); }));
+}
+
+bool TrackedEntityRemovalPending(uint64_t generation) {
+    return std::any_of(g_trackedRemovals.begin(), g_trackedRemovals.end(),
+                       [generation](const Removal& r) { return r.generation == generation; });
+}
+
+void InvalidateTrackedEntityRemoval(uint64_t id) {
+    std::erase_if(g_trackedRemovals, [id](const Removal& r) { return r.id == id; });
 }
 
 void ProbeActorState(uintptr_t actor, const char* why) {
