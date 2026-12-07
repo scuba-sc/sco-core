@@ -3,6 +3,7 @@
 #include "sco/diagnostics_services.h"
 #include "sco/owned_shutdown.h"
 #include "../owned_shutdown_access.h"
+#include "../retained_static.h"
 #include "internal.h"
 #include "managed_service_gate.h"
 #include "owned_publication.h"
@@ -33,44 +34,6 @@ struct ManagedState { const void* owner; uint64_t generation; size_t pins; };
 #ifdef SCO_RUNTIME_DIAGNOSTICS_FIXTURE
 std::atomic<uint64_t> g_fixtureQueryCalls{0}; // no counter/export in non-test builds
 #endif
-std::mutex           g_lock;
-std::atomic<bool>    g_stopped{ false };
-// Some C++20 libraries do not yet implement atomic<shared_ptr>. Every access
-// to the fallback shared_ptr must use the atomic free functions.
-#if defined(__cpp_lib_atomic_shared_ptr) && __cpp_lib_atomic_shared_ptr >= 201711L && !defined(SCO_TEST_ATOMIC_SHARED_PTR_FALLBACK)
-std::atomic<std::shared_ptr<OwnedShutdown>> g_shutdownOwner;
-std::shared_ptr<OwnedShutdown> LoadShutdownOwner() { return g_shutdownOwner.load(); }
-void StoreShutdownOwner(std::shared_ptr<OwnedShutdown> owner) { g_shutdownOwner.store(std::move(owner)); }
-#else
-std::shared_ptr<OwnedShutdown> g_shutdownOwner;
-std::shared_ptr<OwnedShutdown> LoadShutdownOwner() { return std::atomic_load(&g_shutdownOwner); }
-void StoreShutdownOwner(std::shared_ptr<OwnedShutdown> owner) { std::atomic_store(&g_shutdownOwner, std::move(owner)); }
-#endif
-std::mutex g_bindingLock;
-size_t g_runtimeEntries = 0;
-bool g_legacyRuntimeTouched = false;
-#ifdef SCO_RUNTIME_OBSERVER_TESTING
-void (*g_observationEntryHook)(void*) = nullptr;
-void* g_observationEntryHookContext = nullptr;
-#endif
-std::vector<Service> g_services;
-// Only active pins need per-generation storage. Used owners remain until release.
-std::vector<ManagedState> g_managed;
-std::vector<const void*> g_managedUsed;
-std::vector<const void*> g_managedDenied;
-bool g_managedGloballyDenied = false;
-bool g_managedShutdown = false; // protected by g_lock
-std::vector<const void*> g_releasing;
-uint64_t g_nextGeneration = 1;
-// Owners whose table QueryService has returned at least once. Kept after the services are
-// withdrawn: the loader asks once the owner is released, to keep its module mapped. One pointer
-// per provider (owners are never reused), so it stays small.
-std::vector<const void*> g_handedOut;
-// Admission reservations are separate from publication: explicit withdrawal/republication must
-// not reopen a provider while its unload export is destroying state.
-std::vector<const void*> g_withdrawing;
-// Terminal reservations are never cancelled by an administrative reload.
-std::vector<const void*> g_terminalWithdrawing;
 
 // Diagnostic sidecars are independent of publication storage. Their allocation failures
 // must never turn a successful provide/withdraw/release into a registry failure.
@@ -89,8 +52,87 @@ struct WithdrawalRecord {
 // bookkeeping cannot add a failure path to provide/release.
 static_assert(std::is_nothrow_move_assignable<DiagnosticDetails>::value);
 static_assert(std::is_nothrow_move_assignable<WithdrawalRecord>::value);
-std::vector<DiagnosticDetails> g_diagnosticDetails;
-std::vector<WithdrawalRecord> g_withdrawalHistory;
+
+// Some C++20 libraries do not yet implement atomic<shared_ptr>. Every access
+// to the fallback shared_ptr must use the atomic free functions.
+#if defined(__cpp_lib_atomic_shared_ptr) && __cpp_lib_atomic_shared_ptr >= 201711L && !defined(SCO_TEST_ATOMIC_SHARED_PTR_FALLBACK)
+using ShutdownOwnerSlot = std::atomic<std::shared_ptr<OwnedShutdown>>;
+#else
+using ShutdownOwnerSlot = std::shared_ptr<OwnedShutdown>;
+#endif
+
+// Held (retained_static.h): under the process-retained composition the runtime's threads (the
+// diagnostics worker, a hosted session's network thread) and plugin threads can still enter the
+// registry while the process runs static destructors, so its storage is never destroyed there;
+// otherwise it is destroyed at exit as plain statics are. The structs are local to this file, so
+// their Held instances cannot alias another file's. Scalars stay plain statics: they have no
+// destructor.
+//
+// The runtime lease comes first in every entry point, including thread-identity queries that a
+// static constructor elsewhere may make before this file's dynamic initialization. Its binding lock
+// and shutdown-owner slot are therefore reached through a first-use accessor. The registry proper is
+// bound during this file's dynamic initialization, like the other state held this way.
+struct Lease {
+    std::mutex bindingLock;
+    ShutdownOwnerSlot shutdownOwner;
+};
+// The reference is cached: after exit begins, a late call reads only this reference and the live
+// heap object, never the Held sentinel whose destructor may already have run.
+Lease& LeaseState() {
+    static Lease& state = sco::detail::Held<Lease, __LINE__>();
+    return state;
+}
+
+struct Registry {
+    std::mutex lock;
+    std::vector<Service> services;
+    // Only active pins need per-generation storage. Used owners remain until release.
+    std::vector<ManagedState> managed;
+    std::vector<const void*> managedUsed;
+    std::vector<const void*> managedDenied;
+    std::vector<const void*> releasing;
+    // Owners whose table QueryService has returned at least once. Kept after the services are
+    // withdrawn: the loader asks once the owner is released, to keep its module mapped. One pointer
+    // per provider (owners are never reused), so it stays small.
+    std::vector<const void*> handedOut;
+    // Admission reservations are separate from publication: explicit withdrawal/republication must
+    // not reopen a provider while its unload export is destroying state.
+    std::vector<const void*> withdrawing;
+    // Terminal reservations are never cancelled by an administrative reload.
+    std::vector<const void*> terminalWithdrawing;
+    std::vector<DiagnosticDetails> diagnosticDetails;
+    std::vector<WithdrawalRecord> withdrawalHistory;
+};
+Registry& g_registry = sco::detail::Held<Registry, __LINE__>();
+
+std::mutex&          g_lock = g_registry.lock;
+std::atomic<bool>    g_stopped{ false };
+#if defined(__cpp_lib_atomic_shared_ptr) && __cpp_lib_atomic_shared_ptr >= 201711L && !defined(SCO_TEST_ATOMIC_SHARED_PTR_FALLBACK)
+std::shared_ptr<OwnedShutdown> LoadShutdownOwner() { return LeaseState().shutdownOwner.load(); }
+void StoreShutdownOwner(std::shared_ptr<OwnedShutdown> owner) { LeaseState().shutdownOwner.store(std::move(owner)); }
+#else
+std::shared_ptr<OwnedShutdown> LoadShutdownOwner() { return std::atomic_load(&LeaseState().shutdownOwner); }
+void StoreShutdownOwner(std::shared_ptr<OwnedShutdown> owner) { std::atomic_store(&LeaseState().shutdownOwner, std::move(owner)); }
+#endif
+size_t g_runtimeEntries = 0;
+bool g_legacyRuntimeTouched = false;
+#ifdef SCO_RUNTIME_OBSERVER_TESTING
+void (*g_observationEntryHook)(void*) = nullptr;
+void* g_observationEntryHookContext = nullptr;
+#endif
+std::vector<Service>&           g_services = g_registry.services;
+std::vector<ManagedState>&      g_managed = g_registry.managed;
+std::vector<const void*>&       g_managedUsed = g_registry.managedUsed;
+std::vector<const void*>&       g_managedDenied = g_registry.managedDenied;
+bool g_managedGloballyDenied = false;
+bool g_managedShutdown = false; // protected by g_lock
+std::vector<const void*>&       g_releasing = g_registry.releasing;
+uint64_t g_nextGeneration = 1;
+std::vector<const void*>&       g_handedOut = g_registry.handedOut;
+std::vector<const void*>&       g_withdrawing = g_registry.withdrawing;
+std::vector<const void*>&       g_terminalWithdrawing = g_registry.terminalWithdrawing;
+std::vector<DiagnosticDetails>& g_diagnosticDetails = g_registry.diagnosticDetails;
+std::vector<WithdrawalRecord>&  g_withdrawalHistory = g_registry.withdrawalHistory;
 bool g_diagnosticHistoryLost = false;
 constexpr size_t kMaxDiagnosticServices = 1024;
 
@@ -185,21 +227,21 @@ bool ValidCategory(const char* category) {
 
 detail::RuntimeLease::Entry::Entry() : legacy_(true) {
     if (!legacy_) return;
-    std::lock_guard<std::mutex> lock(g_bindingLock);
+    std::lock_guard<std::mutex> lock(LeaseState().bindingLock);
     ++g_runtimeEntries;
     if (!LoadShutdownOwner()) g_legacyRuntimeTouched = true;
 }
 detail::RuntimeLease::Entry::Entry(ObserveOnly) : legacy_(false) {
     if (!legacy_) return;
     {
-        std::lock_guard<std::mutex> lock(g_bindingLock);
+        std::lock_guard<std::mutex> lock(LeaseState().bindingLock);
         ++g_runtimeEntries;
     }
 #ifdef SCO_RUNTIME_OBSERVER_TESTING
     try {
         if (g_observationEntryHook) g_observationEntryHook(g_observationEntryHookContext);
     } catch (...) {
-        std::lock_guard<std::mutex> lock(g_bindingLock);
+        std::lock_guard<std::mutex> lock(LeaseState().bindingLock);
         --g_runtimeEntries;
         throw;
     }
@@ -213,7 +255,7 @@ void detail::SetObservationEntryHookForTest(void (*hook)(void*), void* context) 
 #endif
 detail::RuntimeLease::Entry::~Entry() {
     if (!legacy_) return;
-    std::lock_guard<std::mutex> lock(g_bindingLock);
+    std::lock_guard<std::mutex> lock(LeaseState().bindingLock);
     --g_runtimeEntries;
 }
 bool detail::RuntimeStopping() {
@@ -238,7 +280,7 @@ bool detail::BindRuntimeStartup(const std::shared_ptr<OwnedShutdown>& owner,
                                 const OwnedShutdown::Transition& transition) {
     LegacyEntry entry;
     if (!entry) return false;
-    std::lock_guard<std::mutex> lock(g_bindingLock);
+    std::lock_guard<std::mutex> lock(LeaseState().bindingLock);
     if (!owner || !transition.valid_for(*owner) || LoadShutdownOwner() ||
         g_legacyRuntimeTouched || g_runtimeEntries) return false;
     StoreShutdownOwner(owner);

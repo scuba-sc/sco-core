@@ -10,6 +10,7 @@
 #include "../api/internal.h"
 #include "../api/managed_service_gate.h"
 #include "../api/owned_publication.h"
+#include "../retained_static.h"
 #include <atomic>
 #include <cstdint>
 #include <cstring>
@@ -31,7 +32,11 @@ sco_result C(Result r) { return static_cast<sco_result>(static_cast<uint32_t>(r)
 
 // ---- handles --------------------------------------------------------------------------------
 
-std::mutex          g_handleLock;          // serializes NewPlugin
+// Held (retained_static.h): never destroyed under the process-retained composition, where
+// plugin threads can still call the host table while the process runs static destructors. The
+// tables these locks guard are never freed. Each holder type is local to this file.
+struct HandleLock { std::mutex lock; };
+std::mutex&         g_handleLock = sco::detail::Held<HandleLock, __LINE__>().lock;   // serializes NewPlugin
 sco_plugin          g_handles[kMaxPlugins];
 std::atomic<size_t> g_handleCount{ 0 };    // published after the handle is written
 
@@ -58,7 +63,8 @@ bool ValidId(const char* id) {
 // `owner` is the plugin that registered it; null while the record is unused.
 struct CmdRecord { sco_command_fn fn; void* ctx; const void* owner; };
 
-std::mutex g_cmdLock;                      // serializes register_command and the view table
+struct CmdLock { std::mutex lock; };   // Held: see g_handleLock
+std::mutex& g_cmdLock = sco::detail::Held<CmdLock, __LINE__>().lock;   // serializes register_command and the view table
 CmdRecord  g_records[kMaxCommands];        // one per live plugin registration; storage is never freed
 size_t     g_recordCount = 0;              // records in use or reclaimable: g_records[0..count)
 
@@ -243,7 +249,8 @@ sco_result ReleaseServiceC(sco_plugin* self, const char* name) {
 // registration, kept for the life of the process.
 struct RawRecord { sco_raw_fn fn; void* ctx; };
 constexpr size_t kMaxRawRecords = 1024;
-std::mutex g_rawLock;
+namespace { struct RawLock { std::mutex lock; }; }   // Held: see g_handleLock
+std::mutex& g_rawLock = sco::detail::Held<RawLock, __LINE__>().lock;
 RawRecord  g_rawRecords[kMaxRawRecords];
 size_t     g_rawRecordCount = 0;
 

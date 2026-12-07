@@ -11,6 +11,7 @@
 #include "sco_api.h"
 #include "internal.h"
 #include "owned_publication.h"
+#include "../retained_static.h"
 #include <atomic>
 #include <cstddef>
 #include <cstring>
@@ -40,7 +41,11 @@ struct Slot {
     char argHelp[kMaxCommandArgs][kMaxArgHelpLen + 1];
 };
 
-static std::mutex          g_regLock;      // guards everything below and every slot's contents
+// Held (retained_static.h): never destroyed under the process-retained composition, where
+// plugin threads can still list or invoke commands while the process runs static destructors.
+// Slots are never freed, so nothing else here has a destructor.
+namespace { struct CommandLock { std::mutex lock; }; }
+static std::mutex&         g_regLock = sco::detail::Held<CommandLock, __LINE__>().lock;   // guards everything below and every slot's contents
 static Slot*               g_live[kMaxCommands];   // live commands, in registration order
 static size_t              g_liveCount = 0;
 static Slot*               g_free[kMaxCommands];   // released slots, ready for reuse

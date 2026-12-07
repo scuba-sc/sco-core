@@ -5,13 +5,16 @@
 #include "sco/runtime.h"
 #include "sco/caps.h"
 #include "sco/signature_registry.h"
+#include "sco/host.h"
 #include "sco/log.h"
 #include "../src/api/internal.h"
 #include "../src/api/managed_service_gate.h"
 #include "../src/app/process_retained.h"
 #include "../src/owned_shutdown_access.h"
+#include "../src/retained_static.h"
 #include "sc_private_session.h"
 #include "sco_diagnostics_publisher.h"
+#include "sco_ipc.h"
 #include "sco/hook.h"
 #include "sco/game/pak.h"
 #include "sco/net/session.h"
@@ -29,6 +32,12 @@
 #include <string>
 #include <thread>
 #include <vector>
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <sys/mman.h>
+#include <unistd.h>
+#endif
 
 namespace gh = sco::game::host;
 static int failures = 0, checks = 0;
@@ -84,9 +93,11 @@ static const sco_plugin_info* Query() {
 static sco_plugin* gSelf = nullptr;
 static const sc_private_session_v1* gSession = nullptr;
 static const sco_diagnostics_publisher_v1* gPublisher = nullptr;
+static const sco_api* gApi = nullptr;
 static sco_result Load(const sco_api* api, sco_plugin* self) {
     ++loads;
     gSelf = self;
+    gApi = api;
     const void* table = nullptr;
     if (api->query_service(SC_PRIVATE_SESSION_NAME, SC_PRIVATE_SESSION_VERSION, &table) == SCO_OK)
         gSession = static_cast<const sc_private_session_v1*>(table);
@@ -522,6 +533,73 @@ static int ExitOwnerWorker() {
     return 0; // no Stop, no drain; the local owner reference ends here, the host's copy does not
 }
 
+// The retained runtime's threads (the diagnostics worker, a hosted session's network thread) and plugin
+// threads can still be inside the API registries when the process exits: exit() on Linux and macOS runs
+// static destructors without stopping other threads. These readers stay in the service, owner, task,
+// capability, event, raw-handler, IPC and command registries through exit, each through a call that
+// reaches its stored entries (the task queue: its lock and count). Under AddressSanitizer, a read of
+// registry storage that static destruction has already released fails the run. CI repeats the exit
+// modes (see cmake.yml).
+static std::atomic<int> g_registryReaders{0};
+static int probeOwner = 0, probeTable = 0, releasedOwner = 0;
+static const sco_ipc_v1* gIpc = nullptr;
+static uint64_t gIpcChannel = 0;
+static unsigned ProcessId() {
+#ifdef _WIN32
+    return static_cast<unsigned>(_getpid());
+#else
+    return static_cast<unsigned>(getpid());
+#endif
+}
+static sco::Result ProbeRaw(const void*, uint32_t, void*, uint32_t*, void*) { return sco::Result::Ok; }
+static void ReadRegistries() {
+    g_registryReaders.fetch_add(1, std::memory_order_release);
+    for (;;) {
+        (void)sco::host::HostOwner();                                       // the managed-owner deny list
+        (void)sco::ServiceExists("fixture.exit_probe");                     // lease, binding lock, service list
+        const void* table = nullptr;
+        (void)sco::QueryService("fixture.exit_probe", 1u << 16, &table);   // withdrawal and hand-out lists
+        (void)sco::detail::Released(&releasedOwner);                        // the owner registry
+        (void)sco::QueuedTasks();                                           // the task queue's lock and count
+        (void)sco::caps::Has("fixture.retained");                           // the capability table
+        (void)sco::SubscriptionCount();                                     // the subscriber list
+        (void)sco::RegisterRaw(&probeOwner, "fixture", "fixture.exit_raw", nullptr, ProbeRaw, nullptr); // a duplicate: the handler list
+        const sco_command* commands[4];
+        (void)gApi->list_commands(commands, 4);                             // the host table's command views
+        uint32_t age = 0;
+        (void)gIpc->peer_age_ms(gSelf, gIpcChannel, &age);                 // the IPC channel list
+    }
+}
+static int ExitRegistryReaders() {
+    CHECK(Up(Retained()));
+    CHECK(sco::detail::ProcessRetainedForever().load(std::memory_order_acquire));
+    // Every registry the readers visit holds entries, so their calls reach stored data.
+    const void* found = nullptr;
+    CHECK(sco::ProvideService(&probeOwner, "fixture", "fixture.exit_probe", 1u << 16, &probeTable) == sco::Result::Ok);
+    CHECK(sco::QueryService("fixture.exit_probe", 1u << 16, &found) == sco::Result::Ok && found == &probeTable);
+    CHECK(sco::RegisterRaw(&probeOwner, "fixture", "fixture.exit_raw", nullptr, ProbeRaw, nullptr) == sco::Result::Ok);
+    CHECK(sco::caps::Has("fixture.retained") && sco::SubscriptionCount() > 0 && gApi && gApi->list_commands);
+    CHECK(sco::Release(&releasedOwner) == sco::Result::Ok && sco::detail::Released(&releasedOwner));
+    const void* ipcTable = nullptr;
+    CHECK(gApi && gApi->query_service(SCO_IPC_NAME, SCO_IPC_VERSION_1_0, &ipcTable) == SCO_OK && ipcTable);
+    gIpc = static_cast<const sco_ipc_v1*>(ipcTable);
+    // A name of this process only, short enough for Darwin's 31-byte shared-memory names. On POSIX it is
+    // unlinked as soon as the channel exists: the mapping stays usable until exit, and a retained exit
+    // (which never closes it) leaves no name behind.
+    char ipcName[SCO_IPC_MAX_NAME + 1];
+    std::snprintf(ipcName, sizeof ipcName, "ep_%08x", ProcessId());
+    const bool created = gIpc && gIpc->create(gSelf, ipcName, SCO_IPC_MIN_CHANNEL_BYTES, 1, 1, &gIpcChannel) == SCO_OK;
+    CHECK(created);
+#ifndef _WIN32
+    if (created) shm_unlink((std::string("/SCO_synthetic.") + ipcName).c_str());
+#endif
+    if (failures) return 1;
+    constexpr int kReaders = 4;
+    for (int i = 0; i < kReaders; ++i) std::thread(ReadRegistries).detach();
+    while (g_registryReaders.load(std::memory_order_acquire) < kReaders) std::this_thread::yield();
+    return 0; // no Stop: the readers are still inside the registries while static destructors run
+}
+
 static int ClosureRuntimeInspection() {
     auto admission = std::make_shared<std::atomic<sco::diagnostics::OfflineAdmission>>(sco::diagnostics::OfflineAdmission::Authorized);
     const auto dir = std::filesystem::temp_directory_path() / "sco-retained-closure";
@@ -752,7 +830,8 @@ int main(int argc, char** argv) {
         std::printf("game_host_retained %s: %d checks, %d failures\n", mode.c_str(), checks, failures);
         return owned || failures ? 1 : 0;
     }
-    sco::SetLogSink(Sink);
+    // Exit modes never read the log, and their background threads may still write it while main returns.
+    if (mode.rfind("exit_", 0) != 0) sco::SetLogSink(Sink);
     int rc = 0;
     if (mode == "admission") rc = Admission();
     else if (mode == "barrier_null") rc = Barrier_("null");
@@ -765,6 +844,7 @@ int main(int argc, char** argv) {
     else if (mode == "closure_runtime_inspection") rc = ClosureRuntimeInspection();
     else if (mode == "exit_running") rc = ExitRunning();
     else if (mode == "exit_owner_worker") rc = ExitOwnerWorker();
+    else if (mode == "exit_registry_readers") rc = ExitRegistryReaders();
     else if (mode == "app_entry_refusals") rc = AppEntryRefusals();
     else if (mode == "quit_in_tick") rc = QuitRefused(true);
     else if (mode == "quit_off_thread") rc = QuitRefused(false);

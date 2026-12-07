@@ -3,6 +3,7 @@
 #include "internal.h"
 #include "managed_service_gate.h"
 #include "owned_publication.h"
+#include "../retained_static.h"
 #include <algorithm>
 #include <atomic>
 #include <iterator>
@@ -84,10 +85,16 @@ bool detail::Callout(const void* owner, const char* where, TaskFn thunk, void* c
 
 // Owners that Release() or fault quarantine has started on; grows for the process lifetime.
 // Lock order is module lock -> g_ownerLock; marking takes g_ownerLock alone.
-static std::mutex               g_ownerLock;
 enum class OwnerPhase { Releasing, Hooks, Complete, Quarantined, QuarantinedDuringRelease };
 struct OwnerRecord { const void* owner; OwnerPhase phase; };
-static std::vector<OwnerRecord> g_released;
+// Held (retained_static.h), like the task queue and the release-hook lock below: under the
+// process-retained composition the runtime's threads and plugin threads can still use them while
+// the process runs static destructors, so their storage is never destroyed there; otherwise it is
+// destroyed at exit as plain statics are. Each holder type is local to this file.
+namespace { struct OwnerRegistry { std::mutex lock; std::vector<OwnerRecord> released; }; }
+static OwnerRegistry&            g_owners = sco::detail::Held<OwnerRegistry, __LINE__>();
+static std::mutex&               g_ownerLock = g_owners.lock;
+static std::vector<OwnerRecord>& g_released = g_owners.released;
 
 static auto FindOwner(const void* owner) {
     return std::find_if(g_released.begin(), g_released.end(),
@@ -122,10 +129,12 @@ Result detail::OwnerReleaseStatus(const void* owner) {
 // over posting is allocation-free again.
 // guarded: a task from Post(), run through the callout guard; runtime-internal tasks aren't.
 struct Task { TaskFn fn; TaskFn drop; void* ctx; const void* owner; uint64_t seq; bool guarded; };
-static std::mutex      g_queueLock;
+namespace { struct TaskQueue { std::mutex lock; std::list<Task> overflow; }; }   // Held: see g_owners
+static TaskQueue&       g_queue = sco::detail::Held<TaskQueue, __LINE__>();
+static std::mutex&      g_queueLock = g_queue.lock;
 static Task            g_ring[kMaxQueuedTasks];
 static size_t          g_head = 0, g_count = 0;
-static std::list<Task> g_overflow;   // posted after everything in the ring
+static std::list<Task>& g_overflow = g_queue.overflow;   // posted after everything in the ring
 static uint64_t        g_nextSeq = 0;   // post order; a drain runs only tasks posted before it began
 
 static Result Push(TaskFn fn, TaskFn drop, void* ctx, const void* owner, bool guarded) {
@@ -267,7 +276,8 @@ void detail::StopRuntime() {
         if (t.drop) t.drop(t.ctx);
 }
 
-static std::mutex  g_hookLock;
+namespace { struct HookLock { std::mutex lock; }; }   // Held: see g_owners
+static std::mutex& g_hookLock = sco::detail::Held<HookLock, __LINE__>().lock;
 static ReleaseHook g_hooks[kMaxReleaseHooks];
 static size_t      g_hookCount = 0;
 

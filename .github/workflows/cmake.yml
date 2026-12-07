@@ -79,6 +79,10 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure --timeout 300
 
+      - name: Repeat the retained exit paths
+        # Shutdown-ordering faults are intermittent: run every exit mode many times under the sanitizers.
+        run: ctest --test-dir build --output-on-failure --timeout 60 -R '^game_host_retained_exit_' --repeat until-fail:200
+
   # The kernel alone (SCO_GAME_SC=OFF): it must build and pass its tests with no Star Citizen code.
   kernel-only:
     runs-on: ubuntu-24.04

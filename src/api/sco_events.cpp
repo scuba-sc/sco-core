@@ -4,6 +4,7 @@
 // walking an old list skips removed subscribers.
 #include "sco/runtime.h"
 #include "internal.h"
+#include "../retained_static.h"
 #include <atomic>
 #include <memory>
 #include <mutex>
@@ -22,8 +23,13 @@ struct Subscription {
 };
 using SubList = std::vector<std::shared_ptr<Subscription>>;
 
-static std::mutex                     g_subLock;
-static std::shared_ptr<const SubList> g_subs = std::make_shared<const SubList>();
+// Held (retained_static.h): never destroyed under the process-retained composition, where
+// the runtime's threads and plugin threads can still subscribe or dispatch while the process runs
+// static destructors; otherwise destroyed at exit as plain statics are. The holder is file-local.
+namespace { struct Subscriptions { std::mutex lock; std::shared_ptr<const SubList> list = std::make_shared<const SubList>(); }; }
+static Subscriptions&                  g_subscriptions = sco::detail::Held<Subscriptions, __LINE__>();
+static std::mutex&                     g_subLock = g_subscriptions.lock;
+static std::shared_ptr<const SubList>& g_subs = g_subscriptions.list;
 
 static bool Same(const Subscription& s, const void* owner, const char* event, EventFn fn) {
     return s.owner == owner && s.fn == fn && s.event == event;
