@@ -35,9 +35,10 @@ None of these registry dependencies are in the normal ABI, contracts, SDK, or ke
 The optional `sco-plugin-wasm` component feature uses Wasmtime and Cranelift for its
 experimental route. The native host does not select or link this feature.
 
-On 2026-12-06 the owner authorized these additional licence expressions for the locked
-experimental development and CI route in #358, under ADR-017, ADR-026 and the repository
-IP policy. The authorization does not apply to distribution or unrelated dependencies.
+On 2026-12-06 the maintainer said “approve the wasm whatever we need” and authorized
+redistribution under the following licence expressions for the locked experimental Wasm
+route (ADR-017, ADR-026). This approval does not cover unrelated dependencies or authorize
+publication of a release.
 
 | Expression | Locked dependency requiring it |
 |---|---|
@@ -45,11 +46,31 @@ IP policy. The authorization does not apply to distribution or unrelated depende
 | `BSD-3-Clause` | `encoding_rs`, whose licence requires BSD-3-Clause together with an Apache-2.0 or MIT choice |
 | `Zlib` | `foldhash` in the experimental engine and independent guest |
 
+No SDK package profile or release workflow ships the Wasm host. The stock host does not
+link it, the Rust workspace is non-publishable, and the experimental CI artifact is only
+the qualification JSON. No current artifact needs these notices staged.
+
+Any future package that includes the Wasm host must include the applicable licence and
+copyright notices. Use the exact release features, target and lock to inventory what
+actually ships, including the standalone guest if it is included. The copies below cover
+the newly approved expressions; collect the rest of the actual package's dependency
+notices from the corresponding locked crates. The repository's [licence texts](../../LICENSES/)
+include the Apache terms, the LLVM exception, BSD-3-Clause and Zlib.
+
+| Locked crate | Upstream notice files retained |
+|---|---|
+| [Wasmtime 51.0.1](https://crates.io/crates/wasmtime/51.0.1) and [Cranelift 0.138.1](https://crates.io/crates/cranelift-codegen/0.138.1) | Identical complete [`LICENSE`](../../platform/notices/wasmtime-51.0.1-LICENSE.txt), including the LLVM exception |
+| [encoding_rs 0.8.44](https://crates.io/crates/encoding_rs/0.8.44) | [`COPYRIGHT`](../../platform/notices/encoding_rs-0.8.44-COPYRIGHT.txt), [`LICENSE-APACHE`](../../LICENSES/Apache-2.0.txt), [`LICENSE-MIT`](../../platform/notices/encoding_rs-0.8.44-LICENSE-MIT.txt), [`LICENSE-WHATWG`](../../platform/notices/encoding_rs-0.8.44-LICENSE-WHATWG.txt) |
+| [foldhash 0.2.0](https://crates.io/crates/foldhash/0.2.0) | [`LICENSE`](../../platform/notices/foldhash-0.2.0-LICENSE.txt), including the copyright notice |
+
+The crate archive hashes are in the tables below; the notice file hashes are in
+[`provenance.json`](provenance.json).
+
 Regenerate the root table with `cargo xtask inventory` and the guest table with
 `cargo xtask inventory --guest`. `cargo xtask inventory --check` compares both to the locked
 graphs. `cargo deny check` evaluates the root graph; the Wasm qualification separately applies
 the same advisory, licence, source and ban policy to the locked `wasm32-wasip2` guest graph.
-Neither gate is redistribution clearance or approval of the contribution rights.
+Neither gate grants contribution rights or replaces the maintainer's release approval.
 
 <!-- platform-cargo-inventory:begin -->
 | Crate | Version | Registry source | SHA-256 | Declared SPDX expression |

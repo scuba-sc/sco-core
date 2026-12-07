@@ -6,10 +6,10 @@ What each change means for plugin authors and for products built on sco-core (sc
 
 ### Added
 
-- **Platform 3 source development.** Develop a native ABI 2 plugin with the Rust author CLI
+- **Platform 3.0 preview for SDK 2.5.0.** Develop a native ABI 2 plugin with the Rust author CLI
   or generated C header, and verify selected extensions using a separate game-free host.
-  The incumbent ABI 1.1 SDK and CMake build remain separate. See the
-  [Platform 3 author guide](docs/platform-3.md).
+  Plugin API 1.x remains supported; the preview does not change its CMake build or SDK packages.
+  Version labels are informational until release. See the [Platform 3.0 author guide](docs/platform-3.md).
 - **Synthetic qualification.** The Windows native pilot records installed-plugin scenarios
   and typed outcomes. A separate opt-in Wasmtime inventory qualification does not add a
   supported component route.

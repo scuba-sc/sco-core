@@ -4479,6 +4479,66 @@ SPDX-FileCopyrightText = "2026 the sco-core contributors"
 SPDX-License-Identifier = "GPL-3.0-only"
 
 [[annotations]]
+path = "LICENSES/Zlib.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "NONE (licence text)"
+SPDX-License-Identifier = "Zlib"
+
+[[annotations]]
+path = "LICENSES/BSD-3-Clause.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "NONE (licence text)"
+SPDX-License-Identifier = "BSD-3-Clause"
+
+[[annotations]]
+path = "LICENSES/LLVM-exception.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "NONE (licence text)"
+SPDX-License-Identifier = "Apache-2.0 WITH LLVM-exception"
+
+[[annotations]]
+path = "LICENSES/Apache-2.0.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "NONE (licence text)"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = "platform/notices/foldhash-0.2.0-LICENSE.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "2024 Orson Peters"
+SPDX-License-Identifier = "Zlib"
+
+[[annotations]]
+path = "platform/notices/encoding_rs-0.8.44-LICENSE-WHATWG.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "WHATWG (Apple, Google, Mozilla, Microsoft)"
+SPDX-License-Identifier = "BSD-3-Clause"
+
+[[annotations]]
+path = "platform/notices/encoding_rs-0.8.44-LICENSE-MIT.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "Mozilla Foundation"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "platform/notices/encoding_rs-0.8.44-COPYRIGHT.txt"
+precedence = "override"
+SPDX-FileCopyrightText = ["Mozilla Foundation", "WHATWG (Apple, Google, Mozilla, Microsoft)"]
+SPDX-License-Identifier = "(Apache-2.0 OR MIT) AND BSD-3-Clause"
+
+[[annotations]]
+path = "platform/notices/wasmtime-51.0.1-LICENSE.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "NONE (licence text)"
+SPDX-License-Identifier = "Apache-2.0 WITH LLVM-exception"
+
+[[annotations]]
+path = "platform/notices/.gitattributes"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 the sco-core contributors"
+SPDX-License-Identifier = "GPL-3.0-only"
+
+[[annotations]]
 path = "platform/docs/building.md"
 precedence = "override"
 SPDX-FileCopyrightText = "2026 the sco-core contributors"

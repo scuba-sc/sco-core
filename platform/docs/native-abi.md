@@ -4,7 +4,8 @@ Use [`sco_abi2.h`](../include/sco_abi2.h) with a C11 or C++20 compiler. It inclu
 standard library headers. A native extension exports `sco_extension_query` with the declared
 signature and C linkage. Callbacks return `sco_result`; translate language exceptions or
 panics on the originating side of the ABI, never by unwinding through C. A native crash is not a
-returned extension failure. ABI 2.0 does not load ABI 1.1 extensions.
+returned extension failure. This is the ABI 2 preview for SDK 2.5.0; it does not load or
+replace Plugin API 1.x extensions.
 
 ## Choose a host extent
 

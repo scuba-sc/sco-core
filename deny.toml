@@ -12,7 +12,9 @@ version = 2
 confidence-threshold = 0.93
 allow = [
     "Apache-2.0", "ISC", "MIT", "Unicode-3.0",
-    # ADR-017 / ADR-026, owner 2026-12-06: locked experimental Wasmtime/Cranelift development and CI.
+    # ADR-017 / ADR-026, owner 2026-12-06: "approve the wasm whatever we need".
+    # Includes redistribution of the locked Wasm dependencies with their notices.
+    # Approval to publish a release is separate. See docs/legal/third-party-inventory.md.
     "Apache-2.0 WITH LLVM-exception",
     # ADR-017 / ADR-026, owner 2026-12-06: encoding_rs in the locked experimental engine graph.
     "BSD-3-Clause",

@@ -129,6 +129,12 @@ that attribution describes the supplied reference.
 The particle model and browser runtime in `site/src/landing/` are local implementations. The
 export's scripts, GSAP, HyperFrames integration and video files are not distributed with the site.
 
+## Platform 3.0 experimental Wasm host
+
+The current SDK packages do not contain the experimental Wasm host. For a future package
+that includes it, use the [Platform 3 dependency inventory and retained notices](docs/legal/third-party-inventory.md#platform-3-cargo-workspace)
+to assemble the notices for the locked dependencies that ship with that package.
+
 ## Not affiliated
 
 sco-core is an independent project. It is not affiliated with, endorsed by or sponsored by Cloud
