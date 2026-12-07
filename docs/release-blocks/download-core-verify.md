@@ -1,7 +1,7 @@
 <!-- Template for the release-block named download-core-verify; edit here, then run tools/release_docs.py --write. -->
 ```sh
-TAG=sdk-v2.4.0
-ARCHIVE=sco-sdk-core-2.4.0.zip
+: "${TAG:?Set TAG to the published release tag}"
+: "${ARCHIVE:?Set ARCHIVE to the core archive name from that release}"
 env -u GITHUB_TOKEN -u GH_TOKEN gh release download "$TAG" -R scuba-sc/sco-core -p "$ARCHIVE" -p SHA256SUMS
 python3 - "$ARCHIVE" <<'PY'
 import hashlib
