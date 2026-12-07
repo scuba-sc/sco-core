@@ -156,7 +156,7 @@ Neither gate grants contribution rights or replaces the maintainer's release app
 | `serde` | `1.0.229` | `registry+https://github.com/rust-lang/crates.io-index` | `4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba` | `MIT OR Apache-2.0` |
 | `serde_core` | `1.0.229` | `registry+https://github.com/rust-lang/crates.io-index` | `67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48` | `MIT OR Apache-2.0` |
 | `serde_derive` | `1.0.229` | `registry+https://github.com/rust-lang/crates.io-index` | `e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348` | `MIT OR Apache-2.0` |
-| `serde_json` | `1.0.154` | `registry+https://github.com/rust-lang/crates.io-index` | `e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6` | `MIT OR Apache-2.0` |
+| `serde_json` | `1.0.157` | `registry+https://github.com/rust-lang/crates.io-index` | `debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc` | `MIT OR Apache-2.0` |
 | `serde_spanned` | `0.6.9` | `registry+https://github.com/rust-lang/crates.io-index` | `bf41e0cfaf7226dca15e8197172c295a782857fcb97fad1808a166870dee75a3` | `MIT OR Apache-2.0` |
 | `serde_spanned` | `1.1.3` | `registry+https://github.com/rust-lang/crates.io-index` | `9c187e0a369471c550af028cba56d4f4fa2a489ad28151ae95a4d340a2a8b782` | `MIT OR Apache-2.0` |
 | `sha2` | `0.10.9` | `registry+https://github.com/rust-lang/crates.io-index` | `a7507d819769d01a365ab707794a4084392c824f54a7a6a7862f8c3d0892b283` | `MIT OR Apache-2.0` |
@@ -237,7 +237,7 @@ of the root workspace and is not a supported SDK distribution.
 | `serde` | `1.0.229` | `registry+https://github.com/rust-lang/crates.io-index` | `4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba` | `MIT OR Apache-2.0` |
 | `serde_core` | `1.0.229` | `registry+https://github.com/rust-lang/crates.io-index` | `67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48` | `MIT OR Apache-2.0` |
 | `serde_derive` | `1.0.229` | `registry+https://github.com/rust-lang/crates.io-index` | `e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348` | `MIT OR Apache-2.0` |
-| `serde_json` | `1.0.154` | `registry+https://github.com/rust-lang/crates.io-index` | `e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6` | `MIT OR Apache-2.0` |
+| `serde_json` | `1.0.157` | `registry+https://github.com/rust-lang/crates.io-index` | `debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc` | `MIT OR Apache-2.0` |
 | `syn` | `3.0.10` | `registry+https://github.com/rust-lang/crates.io-index` | `4ae9ccbea3a7b0b09443036490c8f34a8b1b760fd345e5c0dae0aac718faea79` | `MIT OR Apache-2.0` |
 | `unicode-ident` | `1.0.27` | `registry+https://github.com/rust-lang/crates.io-index` | `a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563` | `(MIT OR Apache-2.0) AND Unicode-3.0` |
 | `wasm-encoder` | `0.262.0` | `registry+https://github.com/rust-lang/crates.io-index` | `4495a6f85dd94c411c749303efcbc5defade0b0cbdbc0541495241ab917a9b5a` | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` |
