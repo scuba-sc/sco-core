@@ -25,6 +25,10 @@ Consumer agents: start with the [SDK workflow skills](docs/agent-workflows.md) f
 - **Optional Star Citizen extension:** DataCore patches and game services for actors, actor stats, vehicles, world, entities, events and more. [Game capability status](docs/game/status.md) lists the contract, availability and evidence of every `game.*` table. Services with only synthetic or static evidence are marked Not run in game.
 - **Native fault handling and hot reload:** on Windows, host-entered plugin calls are guarded, so a fault is attributed to a plugin and its registrations are withdrawn. That is not recovery: native plugins run in-process with the game's rights, raw service calls and your own threads are not guarded, and after a native fault you restart the game. Eligible plugins reload while the game runs. [Guard limits and restart rules](docs/plugins.md#crash-containment).
 
+**Platform 3.0 source preview:** The separate [Platform draft stack](docs/platform-3.md) adds
+a Rust runtime and preview ABI 2 alongside Plugin API 1.x. It targets integration into the
+SDK 2.5.0 development line; it does not change the kit version or add ABI 2 to the kits.
+
 ## Quick start: write a plugin
 
 <!-- release-block:current-release -->
@@ -64,14 +68,14 @@ Linux, macOS and Windows (MSVC). Sanitizer runs, options and CI: [Building and t
 | Start here | For |
 |---|---|
 | [Start your first plugin](docs/getting-started.md) | New author: download, verify, rename, build, check and deploy |
-| [Platform 3 and ABI 2](docs/platform-3.md) | Source development: Rust CLI, C header, headless tests and qualification limits |
+| [Platform 3.0 and ABI 2](docs/platform-3.md) | Source preview: Rust CLI, C header, headless tests and qualification limits |
 | [Use the API safely](docs/README.md#plugin-api-consumer--use-the-api-safely) | Plugin ABI, contract authority and language/service guides |
 | [Embed a host](docs/README.md#sdk-integrator--host--embed-a-host) | SDK integrator: host kit, lifecycle, simulator and controls |
 | [Check or update a game build](docs/README.md#game-pack-contributor--check-or-update-a-game-build) | Game-pack contributor: signatures, guards and evidence |
 | [Discover via MCP](docs/README.md#agent--ide-user--discover-the-sdk-via-mcp) | Agent/IDE user: read-only SDK discovery |
 | [Build, contribute, release](docs/README.md#maintainer--build-contribute-release) | Maintainer: tests, release/decision evidence and publication |
 | [Roadmap and direction](docs/roadmap.md) | Stable release status, current integration gaps, next horizon and how to contribute |
-| [Curated docs index](docs/README.md) | Audience guides, the Platform 3 source line, and historical evidence |
+| [Curated docs index](docs/README.md) | Audience guides, the Platform 3.0 preview, and historical evidence |
 
 ## Scope
 

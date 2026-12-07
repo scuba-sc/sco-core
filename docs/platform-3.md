@@ -1,6 +1,13 @@
-# Platform 3 and plugin ABI 2
+# Platform 3.0 and the ABI 2 preview
 
-Platform 3 is a source development line in the root Cargo workspace. It adds a Rust runtime, an ABI 2 plugin boundary, and a game-free headless host alongside the incumbent CMake SDK. It is **not** a new release of the incumbent SDK. ABI 1.1 and ABI 2 plugins are not interchangeable; use the [incumbent author guide](getting-started.md) for a published ABI 1.1 kit.
+Platform 3.0 is a source preview of the Rust runtime and SDK. The root Cargo workspace adds
+a game-free headless host and a separate ABI 2 plugin boundary alongside Plugin API 1.x and
+the existing CMake SDK. The preview is intended to integrate into the SDK 2.5.0 development
+line, but the Platform draft stack does not change SDK kit versions. Packaging reads
+[`sdk/VERSION`](../sdk/VERSION) and [`sdk/DEVELOPMENT_VERSION`](../sdk/DEVELOPMENT_VERSION)
+from the selected checkout. Version labels are informational, not release or support
+promises. ABI 1.x and ABI 2 plugins are not interchangeable. For published ABI 1.1 kits,
+see the [SDK author guide](getting-started.md).
 
 ## Set up a developer shell
 
@@ -72,3 +79,9 @@ cargo run --locked -p xtask --features wasm-qualification -- wasm-qualify --json
 ```
 
 The qualifier checks the independently locked guest policy, builds the same guest in separate target roots, and exercises installed bytes through fixed and seeded inventory with typed denials, resource retirement, and fuel and epoch traps. It does not establish component event delivery, arbitrary-world compatibility, production package delivery, a matched timing tier, or Wasm or Lua support. No game build is qualified by these checks: **not run in game**.
+
+On 2026-12-06 the maintainer approved redistribution under the Wasmtime route's reviewed
+dependency licences: “approve the wasm whatever we need”. The stock host and SDK packages do
+not include this route, and its CI uploads only JSON. Any future package containing the Wasm
+host must ship the [applicable licence texts and notices](legal/third-party-inventory.md#platform-3-cargo-workspace).
+Publishing that package is a separate maintainer decision.

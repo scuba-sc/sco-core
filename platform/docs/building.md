@@ -1,10 +1,12 @@
-# Building SCO Platform 3
+# Building SCO Platform 3.0
 
-Platform 3 lives in the virtual workspace at the repository root. It does not participate in the
-incumbent ABI 1.1 CMake build or SDK packaging. No game install is needed. Install Rust with
-rustup; the checked-in toolchain selects Rust 1.99.0, rustfmt and Clippy. On Windows install
-Visual Studio Build Tools with the x64 MSVC tools and Windows SDK. On Linux install the native
-C toolchain. The workspace baseline also needs Git, Python 3.12+, and CMake.
+Platform 3.0 lives in the root Cargo workspace as a separate ABI 2 source preview. It
+targets integration into the SDK 2.5.0 development line without changing the current
+Plugin API 1.x CMake build, SDK kit version, or packaging. No game install is needed.
+Install Rust with rustup; the checked-in toolchain selects Rust 1.99.0, rustfmt and Clippy.
+On Windows install Visual Studio Build Tools with the x64 MSVC tools and Windows SDK. On
+Linux install the native C toolchain. The workspace baseline also needs Git, Python 3.12+,
+and CMake.
 
 Run from the repository root with a separate `CARGO_TARGET_DIR` outside the checkout:
 
@@ -18,7 +20,9 @@ cargo deny check
 Use cargo-deny 0.21.0. The root check covers this workspace's all-features graph.
 The separate experimental component qualifier also checks its own locked guest with
 the same policy. Unreviewed licences and unknown sources fail; duplicate versions are
-reported for review. This is a source-policy check, not clearance to distribute a build.
+reported for review. These checks validate dependency policy, not permission to publish.
+The [third-party inventory](../../docs/legal/third-party-inventory.md#platform-3-cargo-workspace)
+records the Wasmtime redistribution approval and the notices a package must ship.
 
 ## Independent build inputs
 
@@ -55,4 +59,4 @@ unavailable. That guarded mode restores the original checkout and cannot run on 
 machine. The ordinary baseline above never moves the original checkout.
 
 For the native author commands, pilot receipts and the experimental Wasm route, see
-[Platform 3 and plugin ABI 2](../../docs/platform-3.md).
+[Platform 3.0 and the ABI 2 preview](../../docs/platform-3.md).
