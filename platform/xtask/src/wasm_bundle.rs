@@ -17,6 +17,8 @@ const USAGE: &str = "cargo xtask wasm-bundle --target <x86_64-pc-windows-msvc|x8
 
 #[derive(Deserialize)]
 struct Metadata {
+    target_directory: PathBuf,
+    build_directory: PathBuf,
     packages: Vec<Package>,
 }
 
@@ -66,28 +68,37 @@ fn metadata(workspace: &Path, target: &str) -> Result<Metadata> {
         .map_err(|e| e.to_string())
 }
 
-fn reproducible_flags(workspace: &Path, target: &str) -> OsString {
-    let mut args = Vec::from([format!(
-        "--remap-path-prefix={}=/src/sco-core",
-        workspace.display()
-    )]);
-    // The same cache may be spelled with either slash style by Cargo and rustc on MSVC.
-    #[cfg(windows)]
-    args.push(format!(
-        "--remap-path-prefix={}=/src/sco-core",
-        workspace.display().to_string().replace('\\', "/")
-    ));
+fn reproducible_flags(workspace: &Path, target: &str, metadata: &Metadata) -> OsString {
+    let mut args = Vec::new();
+    let mut remap = |path: &Path, replacement: &str| {
+        let path = path.to_string_lossy();
+        args.push(format!("--remap-path-prefix={path}={replacement}"));
+        #[cfg(windows)]
+        {
+            let plain = path.strip_prefix(r"\\?\").unwrap_or(&path);
+            if plain != path {
+                args.push(format!("--remap-path-prefix={plain}={replacement}"));
+            }
+            for spelling in [plain.replace('\\', "/"), plain.replace('/', "\\")] {
+                if spelling != plain {
+                    args.push(format!("--remap-path-prefix={spelling}={replacement}"));
+                }
+            }
+        }
+    };
+    remap(workspace, "/src/sco-core");
     let cargo_home = env::var_os("CARGO_HOME").map(PathBuf::from).or_else(|| {
         env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
             .map(|p| PathBuf::from(p).join(".cargo"))
     });
     if let Some(home) = cargo_home {
-        args.push(format!("--remap-path-prefix={}=/src/cargo", home.display()));
-        #[cfg(windows)]
-        args.push(format!(
-            "--remap-path-prefix={}=/src/cargo",
-            home.display().to_string().replace('\\', "/")
-        ));
+        remap(&home, "/src/cargo");
+    }
+    // Generated Rust under OUT_DIR can retain source locations in release builds.
+    // Keep the paths stable even when the compilation and artifacts use separate roots.
+    remap(&metadata.target_directory, "/build/sco-target");
+    if metadata.build_directory != metadata.target_directory {
+        remap(&metadata.build_directory, "/build/sco-intermediate");
     }
     if target == TARGETS[0] {
         args.push("-Clink-arg=/Brepro".into());
@@ -95,7 +106,11 @@ fn reproducible_flags(workspace: &Path, target: &str) -> OsString {
     args.join("\u{1f}").into()
 }
 
-fn build(workspace: &Path, target: &str) -> Result<(PathBuf, BTreeSet<String>)> {
+fn build(
+    workspace: &Path,
+    target: &str,
+    metadata: &Metadata,
+) -> Result<(PathBuf, BTreeSet<String>)> {
     let mut child = Command::new(super::cargo_path())
         .current_dir(workspace)
         .args([
@@ -114,7 +129,7 @@ fn build(workspace: &Path, target: &str) -> Result<(PathBuf, BTreeSet<String>)> 
         ])
         .env(
             "CARGO_ENCODED_RUSTFLAGS",
-            reproducible_flags(workspace, target),
+            reproducible_flags(workspace, target, metadata),
         )
         .env_remove("RUSTFLAGS")
         .env("CARGO_INCREMENTAL", "0")
@@ -299,7 +314,7 @@ pub(super) fn run(workspace: &Path, args: &[OsString]) -> Result<()> {
     let commit =
         String::from_utf8(git(&workspace, &["rev-parse", "HEAD"])?).map_err(|e| e.to_string())?;
     let metadata = metadata(&workspace, target)?;
-    let (artifact, ids) = build(&workspace, target)?;
+    let (artifact, ids) = build(&workspace, target, &metadata)?;
     let mut packages = metadata
         .packages
         .iter()

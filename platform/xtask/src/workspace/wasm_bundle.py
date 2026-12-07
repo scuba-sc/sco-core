@@ -26,6 +26,13 @@ def sha256(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def inventory(archive):
+    with archive.open("rb") as stream:
+        assert stream.read(8) == b"SCOWASM1"
+        size = int.from_bytes(stream.read(4), "little")
+        return json.loads(stream.read(size))["files"]
+
+
 def profile_start_refusal(root, sco, stock, target, env):
     profile = root / "sco-extension.toml"
     profile.write_text(
@@ -137,7 +144,12 @@ def verify(root, target):
         archive, second = (out / "sco-wasm.bundle" for out in outputs)
         pinned = json.loads((outputs[0] / "sco-wasm-index.json").read_text(encoding="utf-8"))
         first_sha, second_sha = map(sha256, (archive, second))
-        assert first_sha == second_sha == pinned["sha256"], (first_sha, second_sha, pinned)
+        assert first_sha == pinned["sha256"], "producer index did not pin the exact output"
+        if first_sha != second_sha:
+            raise AssertionError(
+                f"bundle bytes differ: {first_sha} {inventory(archive)}; "
+                f"{second_sha} {inventory(second)}"
+            )
         print(f"Two locked builds: {first_sha}; {pinned['bytes']} bytes; target {target}", flush=True)
         env["SCO_WASM_BUNDLE_INDEX"] = str(outputs[0] / "sco-wasm-index.json")
         run(cargo, "build", "--locked", "-p", "sco-cli", "--target", target, env=env)
