@@ -42,7 +42,8 @@ pub struct ExtensionReport {
     pub remaining_entries: usize,
     pub in_flight: usize,
     pub retirement: String,
-    /// This host's module reference was actually released. Not a census of OS-wide references.
+    /// This host released its native module reference or dropped the component's store.
+    /// Not a census of OS-wide references or engine caches.
     pub unloaded: bool,
 }
 

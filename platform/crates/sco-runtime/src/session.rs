@@ -541,7 +541,12 @@ impl Session {
                 self.report.extensions[row.expect("native extension row")].unloaded = true;
             }
             #[cfg(feature = "wasm")]
-            Backing::Wasm { guest, .. } => drop(guest.map(ManuallyDrop::into_inner)),
+            Backing::Wasm { guest, .. } => {
+                if let Some(guest) = guest {
+                    drop(ManuallyDrop::into_inner(guest));
+                    self.report.extensions[row.expect("component extension row")].unloaded = true;
+                }
+            }
         }
         self.snapshot_usage(i);
         let faulted = self.kernel.fault_for(owner).is_some();
