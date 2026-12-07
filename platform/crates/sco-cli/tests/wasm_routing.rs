@@ -82,8 +82,9 @@ fn locked_host_selects_exact_binary_without_package_kind_heuristics() {
     unknown.target.host_sha256 = "0".repeat(64);
     let (output, report) = run(&pinned, "unknown", &unknown, Some(unrelated.as_path()));
     assert!(!output.status.success() && !report.exists());
-    assert!(String::from_utf8_lossy(&output.stderr)
-        .contains("matches neither the trusted stock host nor the built-in Wasm bundle pin"));
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("no matching built-in Wasm bundle pin")
+    );
     assert!(
         !unrelated.exists(),
         "stock and unknown locks must not enter the Wasm store"

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 use sco_package::wasm_bundle::{host_name, Installed, Pin, Store, TARGETS};
-use sco_package::{sha256_file, Lock};
+use sco_package::{sha256_file, Kind, Lock};
 use serde_json::{json, to_writer};
 use std::env;
 use std::ffi::{OsStr, OsString};
@@ -299,14 +299,12 @@ pub fn run(args: &[OsString]) -> Result<u8> {
     let lock = lock
         .filter(|_| profile && root && report)
         .ok_or(RUN_USAGE)?;
-    let host_sha256 = Lock::read(lock)
-        .map_err(|e| e.to_string())?
-        .target
-        .host_sha256;
+    let target = Lock::read(lock).map_err(|e| e.to_string())?.target;
+    let host_sha256 = target.host_sha256.as_str();
     if !TARGETS.contains(&TARGET) {
         return Err(format!("unsupported host target {TARGET}"));
     }
-    let pin = match host_route(&host_sha256, STOCK_HOST_SHA256, pin()?)? {
+    let pin = match host_route(host_sha256, &target.kinds, STOCK_HOST_SHA256, pin()?)? {
         HostRoute::Stock => {
             let host = env::current_exe()
                 .map_err(|e| e.to_string())?
@@ -347,9 +345,19 @@ enum HostRoute {
     Wasm(Pin),
 }
 
-fn host_route(locked: &str, stock: Option<&str>, bundle: Option<Pin>) -> Result<HostRoute> {
+fn host_route(
+    locked: &str,
+    kinds: &[Kind],
+    stock: Option<&str>,
+    bundle: Option<Pin>,
+) -> Result<HostRoute> {
     if let Some(pin) = bundle.filter(|pin| pin.host_sha256 == locked) {
         return Ok(HostRoute::Wasm(pin));
+    }
+    if kinds.contains(&Kind::Wasm) {
+        return Err(format!(
+            "locked Wasm host SHA-256 {locked} has no matching built-in Wasm bundle pin; use a matching SDK"
+        ));
     }
     if stock == Some(locked) {
         return Ok(HostRoute::Stock);
@@ -389,7 +397,7 @@ mod tests {
     #[test]
     fn matching_bundle_pin_takes_precedence_over_stock() {
         assert!(matches!(
-            host_route(WASM, Some(WASM), Some(bundle_pin())).unwrap(),
+            host_route(WASM, &[Kind::Wasm], Some(WASM), Some(bundle_pin())).unwrap(),
             HostRoute::Wasm(_)
         ));
     }
@@ -397,14 +405,20 @@ mod tests {
     #[test]
     fn stock_lock_uses_the_independently_pinned_stock_host() {
         assert!(matches!(
-            host_route(STOCK, Some(STOCK), Some(bundle_pin())).unwrap(),
+            host_route(STOCK, &[Kind::Native], Some(STOCK), Some(bundle_pin())).unwrap(),
             HostRoute::Stock
         ));
     }
 
     #[test]
     fn unpinned_wasm_lock_is_refused() {
-        let error = host_route(WASM, Some(STOCK), None).unwrap_err();
+        let error = host_route(WASM, &[Kind::Wasm], Some(STOCK), None).unwrap_err();
         assert!(error.contains("built-in Wasm bundle pin"));
+    }
+
+    #[test]
+    fn wasm_lock_cannot_use_an_equal_stock_pin_without_a_bundle() {
+        let error = host_route(WASM, &[Kind::Wasm], Some(WASM), None).unwrap_err();
+        assert!(error.contains("no matching built-in Wasm bundle pin"));
     }
 }
