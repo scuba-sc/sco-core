@@ -86,9 +86,10 @@ in the clean Core checkout you selected. Extract the resulting archive into your
 working directory, and set `SDK_DIR` to the absolute path of the folder holding
 `template/` and `CMakeLists.txt`.
 
-**From a published release:** use an empty working directory, choose a tag from
-the [release list](https://github.com/scuba-sc/sco-core/releases) and get the core
-archive and `SHA256SUMS` from the same release. The walkthrough was last run on
+**From a published release:** use an empty working directory and choose a
+stable release from the [release list](https://github.com/scuba-sc/sco-core/releases),
+or select a specific published pre-release when testing it. Get the core archive
+and `SHA256SUMS` from that same release. The walkthrough was last run on
 2026-11-11 with the SDK 2.4.0 core archive on Windows x64. Set `TAG` and
 `ARCHIVE` to the published tag and its exact core archive filename before running this block.
 
