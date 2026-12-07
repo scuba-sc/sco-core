@@ -37,4 +37,9 @@ The loader rejects a declared major that differs from the host's and a minor abo
 | Lua | Generator `lua`; no arbitrary `--services`. Native checker checks manifest/entry, not script execution. Run Lua 5.4 syntax plus kit `tools/lua-check.lua` stand-in checks, then an actual host for real behavior. Public Lua bindings do not expose arbitrary C service calls or game mutation. |
 | Data | Use a matching canonical example; `kind = data`, no entry/settings. Validate the actual feature's content format, including dedicated DataCore schema/lint checks where applicable. Content indexing is not import proof. |
 
-If `generate_plugin_scaffold` is offered over MCP, inspect its advertised schema and require `state: available`. Use MCP `target_api` only when the negotiated schema advertises it; otherwise use the matching SDK CLI's `--target-api 1.N`. Operator-enabled development tools can build/check CMake projects within their configured roots. `test_plugin_project` requires registered CTest tests; don't invent passing tests when none exist.
+If `generate_plugin_scaffold(id, lang, with_menu, services, target_api)` is offered
+over MCP, inspect its advertised schema and require `state: available`. Only `id`
+and `lang` are required. Use the optional `target_api` only when the negotiated
+schema advertises it; otherwise use the matching SDK CLI's `--target-api 1.N`.
+Operator-enabled development tools can build and check CMake projects within
+their configured roots. `test_plugin_project` needs registered CTest tests.
