@@ -2,7 +2,7 @@
 
 **Scope:** synthetic qualification of the installed Wasmtime host, not run in game. ADR-026 is the cost comparison, not a support or release decision.
 
-**This draft builds variant A.** The on-request host uses opt-level 1 with local LTO disabled on both targets. It does not set a custom MSVC stack reserve. The alternative B is a separate, stacked draft. This report compares the measured revisions below; the draft description binds the independent exact-head cost and functional reruns.
+**This stacked draft builds variant B.** It uses the same profile as A on Linux. On MSVC, it builds the native Cranelift compiler crate at opt-level 0 and reserves 8 MiB of native stack in the on-request executable. This report compares the measured revisions below; the draft description binds the independent exact-head cost and functional reruns.
 
 The [#366 baseline](https://github.com/scuba-sc/sco-core/actions/runs/47809433618) measured `f1124dbf3c1b2ccc2031e6ea1c63d0ff2f40a095` at **333.69 s** Windows clean host growth. Its [machine-readable receipt](wasm-optin-cost.json) retains the original statistics, digests and raw ticks.
 

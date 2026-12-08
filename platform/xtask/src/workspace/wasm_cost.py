@@ -228,9 +228,16 @@ def run(root, target, profile_only):
     checked(CARGO, "fetch", "--locked", "--target", target, env=tools)
     env["CARGO_NET_OFFLINE"] = tools["CARGO_NET_OFFLINE"] = "true"
     print("Building untimed controller tools", flush=True)
-    profile = "release" if profile_only else "wasm-host"
+    host_profile = "wasm-host-msvc" if suffix else "wasm-host"
+    profile = "release" if profile_only else host_profile
     features = () if profile_only else ("--features", "wasm-qualification")
-    checked(CARGO, "build", "--locked", "--offline", "--profile", profile, "-p", "xtask", *features, env=tools)
+    # The scalar controller runs the same MSVC compiler code as the bundled host.
+    if suffix and not profile_only:
+        checked(CARGO, "rustc", "--locked", "--offline", "--profile", profile,
+                "-p", "xtask", "--bin", "xtask", *features, "--",
+                "-Clink-arg=/STACK:8388608", env=tools)
+    else:
+        checked(CARGO, "build", "--locked", "--offline", "--profile", profile, "-p", "xtask", *features, env=tools)
     tools_target = Path(tools["CARGO_TARGET_DIR"])
     xtask = tools_target / profile / f"xtask{suffix}"
     builds, native, bundle = clean_builds(

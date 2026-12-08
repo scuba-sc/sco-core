@@ -41,3 +41,11 @@ inherits = "release"
 opt-level = 1
 lto = "off"
 strip = "symbols"
+
+# Reduce the native compiler's codegen tail on MSVC. This setting does not
+# change Cranelift's guest optimization or the stock release build.
+[profile.wasm-host-msvc]
+inherits = "wasm-host"
+
+[profile.wasm-host-msvc.package.cranelift-codegen]
+opt-level = 0
