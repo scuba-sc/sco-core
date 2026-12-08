@@ -103,6 +103,9 @@ fn reproducible_flags(workspace: &Path, target: &str, metadata: &Metadata) -> Os
     }
     if target == TARGETS[0] {
         args.push("-Clink-arg=/Brepro".into());
+        // Unoptimized Cranelift needs a larger native compilation stack than
+        // the MSVC default. This does not change Wasmtime's guest stack limit.
+        args.push("-Clink-arg=/STACK:8388608".into());
     }
     args.join("\u{1f}").into()
 }
@@ -122,7 +125,11 @@ fn build(
         .args([
             "--locked",
             "--profile",
-            "wasm-host",
+            if target == TARGETS[0] {
+                "wasm-host-msvc"
+            } else {
+                "wasm-host"
+            },
             "--target",
             target,
             "-p",
