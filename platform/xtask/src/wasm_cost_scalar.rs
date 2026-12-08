@@ -292,9 +292,12 @@ fn worker(block: u32, route: Route, component: &Path, digest: &str) -> Result<Ru
                             callback(&kernel, owner, || NativeCount::open(&kernel, owner))?,
                         )?;
                         abi("commit native consumer", kernel.commit(owner))?;
-                        let run = measure(block, route, timer, probe, |iterations, service, timed| {
-                            time_batch(&kernel, owner, timed, || native.batch(iterations, service))
-                        });
+                        let run =
+                            measure(block, route, timer, probe, |iterations, service, timed| {
+                                time_batch(&kernel, owner, timed, || {
+                                    native.batch(iterations, service)
+                                })
+                            });
                         let closed = callback(&kernel, owner, || native.close())
                             .and_then(|code| abi("close starter and release lease", code));
                         run.and_then(|run| closed.map(|()| run))
