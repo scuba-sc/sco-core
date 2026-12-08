@@ -54,7 +54,7 @@ def installed_status(cli, env, pin):
 
 
 def native_flags(workspace, target_dir, windows):
-    # Match the production builder's release compiler policy for the feature-off control.
+    # Match the production builder's path mapping and linker flags, not its opt-in profile.
     cargo_home = os.environ.get("CARGO_HOME") or str(Path.home() / ".cargo")
     flags = []
     paths = ((str(workspace), "/src/sco-core"), (cargo_home, "/src/cargo"),
@@ -75,22 +75,24 @@ def stage_guest_source(workspace, root):
     return root / GUEST / "Cargo.toml"
 
 
-def clean_builds(workspace, root, env, target, xtask, suffix):
+def clean_builds(workspace, root, env, target, xtask, suffix, repeats):
     native_host = None
     selected_bundle = None
     trials = []
-    for block in range(BUILD_REPEATS):
+    timings = root / "cargo-timings"
+    timings.mkdir()
+    for block in range(repeats):
         order = ("native", "wasm") if block % 2 == 0 else ("wasm", "native")
         trial = {"order": order}
         for route in order:
-            print(f"Clean {route} build {block + 1}/{BUILD_REPEATS}: {target}", flush=True)
+            print(f"Clean {route} build {block + 1}/{repeats}: {target}", flush=True)
             out = root / f"{route}-{block}"
             cargo_target = out.with_suffix(".cargo")
             child = {**env, "CARGO_TARGET_DIR": str(cargo_target)}
             if route == "native":
                 child["CARGO_ENCODED_RUSTFLAGS"] = native_flags(workspace, cargo_target, bool(suffix))
                 trial["native_host_ns"], _ = checked(
-                    CARGO, "build", "--locked", "--offline", "--release", "--target", target,
+                    CARGO, "build", "--locked", "--offline", "--release", "--timings", "--target", target,
                     "-p", "sco-host-headless", "--features", "sco-host-headless/synthetic",
                     "--bin", "sco-host", env=child,
                 )
@@ -102,7 +104,7 @@ def clean_builds(workspace, root, env, target, xtask, suffix):
                     shutil.copy2(host, native_host)
             else:
                 trial["bundle_build_ns"], stdout = checked(
-                    xtask, "wasm-bundle", "--target", target, "--out", out, env=child,
+                    xtask, "wasm-bundle", "--target", target, "--out", out, "--timings", env=child,
                 )
                 ticks = re.findall(rb"(?m)^Wasm host release build ns: (\d+)\r?$", stdout)
                 if len(ticks) != 1:
@@ -113,6 +115,8 @@ def clean_builds(workspace, root, env, target, xtask, suffix):
                 trial["bundle_bytes"] = archive.stat().st_size
                 if block == 0:
                     selected_bundle = out
+            shutil.copyfile(cargo_target / "cargo-timings" / "cargo-timing.html",
+                            timings / f"{route}-{block + 1}.html")
             shutil.rmtree(cargo_target)
         trials.append(trial)
     return trials, native_host, selected_bundle
@@ -205,7 +209,7 @@ def runner_cpu():
                 if line.startswith("model name"))
 
 
-def run(root, target):
+def run(root, target, profile_only):
     if target not in TARGETS:
         raise ValueError("unknown Wasm bundle target")
     root.mkdir()
@@ -217,21 +221,33 @@ def run(root, target):
     for name in ("SCO_WASM_BUNDLE_INDEX", "SCO_WASM_HOME", "RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS"):
         env.pop(name, None)
     tools = {**env, "CARGO_TARGET_DIR": str(root / "tools.cargo")}
-    manifest = stage_guest_source(workspace, root / "guest-source")
-    checked("rustup", "target", "add", "wasm32-wasip2", env=tools)
+    if not profile_only:
+        manifest = stage_guest_source(workspace, root / "guest-source")
+        checked("rustup", "target", "add", "wasm32-wasip2", env=tools)
+        checked(CARGO, "fetch", "--manifest-path", manifest, "--locked", "--target", "wasm32-wasip2", env=tools)
     checked(CARGO, "fetch", "--locked", "--target", target, env=tools)
-    checked(CARGO, "fetch", "--manifest-path", manifest, "--locked", "--target", "wasm32-wasip2", env=tools)
     env["CARGO_NET_OFFLINE"] = tools["CARGO_NET_OFFLINE"] = "true"
     print("Building untimed controller tools", flush=True)
-    checked(CARGO, "build", "--locked", "--offline", "--release", "-p", "xtask",
-            "--features", "wasm-qualification", env=tools)
-    tool_bin = Path(tools["CARGO_TARGET_DIR"]) / "release"
-    xtask = tool_bin / f"xtask{suffix}"
-    builds, native, bundle = clean_builds(workspace, root, env, target, xtask, suffix)
+    profile = "release" if profile_only else "wasm-host"
+    features = () if profile_only else ("--features", "wasm-qualification")
+    checked(CARGO, "build", "--locked", "--offline", "--profile", profile, "-p", "xtask", *features, env=tools)
+    tools_target = Path(tools["CARGO_TARGET_DIR"])
+    xtask = tools_target / profile / f"xtask{suffix}"
+    builds, native, bundle = clean_builds(
+        workspace, root, env, target, xtask, suffix, 1 if profile_only else BUILD_REPEATS,
+    )
+    receipt = {"source_commit": source, "target": target, "host_builds": builds}
+    (root / "host-build-profile.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+    if len({trial["bundle_sha256"] for trial in builds}) != 1:
+        raise ValueError("clean build produced different Wasm bundle bytes")
+    if profile_only:
+        return
     guest, audit, scalar = guest_builds(manifest, root, env)
+    if len({trial["clean_sha256"] for trial in guest}) != 1:
+        raise ValueError("clean guest builds produced different Inventory Audit bytes")
     checked(CARGO, "build", "--locked", "--offline", "--release", "-p", "sco-cli", "--bin", "sco",
             env={**tools, "SCO_WASM_BUNDLE_INDEX": str(bundle / "sco-wasm-index.json")})
-    delivery, installed_host = installs(root, env, bundle, tool_bin / f"sco{suffix}")
+    delivery, installed_host = installs(root, env, bundle, tools_target / "release" / f"sco{suffix}")
     if delivery["release"]["source_commit"] != source:
         raise ValueError("installed host was not built from this commit")
     print("Measuring actual locked host startup and process peaks", flush=True)
@@ -271,4 +287,11 @@ def run(root, target):
 
 
 if __name__ == "__main__":
-    run(Path(sys.argv[1]).resolve(), sys.argv[2])
+    from argparse import ArgumentParser
+
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("out", type=Path)
+    parser.add_argument("target", choices=sorted(TARGETS))
+    parser.add_argument("--profile-only", action="store_true", help="diagnostic clean build pair, not cost qualification")
+    args = parser.parse_args()
+    run(args.out.resolve(), args.target, args.profile_only)

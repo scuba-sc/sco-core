@@ -14,7 +14,7 @@ type Result<T, E = String> = std::result::Result<T, E>;
 const HOST: &str = "sco-host-headless";
 const FEATURES: &str = "sco-host-headless/wasm,sco-host-headless/synthetic";
 const ADAPTER: &str = "sco-plugin-wasm";
-const USAGE: &str = "cargo xtask wasm-bundle --target <x86_64-pc-windows-msvc|x86_64-unknown-linux-gnu> --out <new-directory> [--source <HTTPS-URL>]";
+const USAGE: &str = "cargo xtask wasm-bundle --target <x86_64-pc-windows-msvc|x86_64-unknown-linux-gnu> --out <new-directory> [--source <HTTPS-URL>] [--timings]";
 
 #[derive(Deserialize)]
 struct Metadata {
@@ -111,13 +111,18 @@ fn build(
     workspace: &Path,
     target: &str,
     metadata: &Metadata,
+    timings: bool,
 ) -> Result<(PathBuf, BTreeSet<String>)> {
-    let mut child = Command::new(super::cargo_path())
-        .current_dir(workspace)
+    let mut cargo = Command::new(super::cargo_path());
+    cargo.current_dir(workspace).arg("build");
+    if timings {
+        cargo.arg("--timings");
+    }
+    let mut child = cargo
         .args([
-            "build",
             "--locked",
-            "--release",
+            "--profile",
+            "wasm-host",
             "--target",
             target,
             "-p",
@@ -134,8 +139,6 @@ fn build(
         )
         .env_remove("RUSTFLAGS")
         .env("CARGO_INCREMENTAL", "0")
-        .env("CARGO_PROFILE_RELEASE_DEBUG", "0")
-        .env("CARGO_PROFILE_RELEASE_STRIP", "symbols")
         .stdout(Stdio::piped())
         .spawn()
         .map_err(|e| format!("starting locked host build: {e}"))?;
@@ -282,8 +285,13 @@ fn notices(workspace: &Path, output: &Path, packages: &[&Package], wasmtime: &st
 
 pub(super) fn run(workspace: &Path, args: &[OsString]) -> Result<()> {
     let (mut target, mut output, mut source) = (None, None, None);
+    let mut timings = false;
     let mut args = args.iter();
     while let Some(flag) = args.next() {
+        if flag == "--timings" && !timings {
+            timings = true;
+            continue;
+        }
         let value = args.next().ok_or(USAGE)?;
         match flag.to_str() {
             Some("--target") if target.is_none() => target = value.to_str(),
@@ -316,7 +324,7 @@ pub(super) fn run(workspace: &Path, args: &[OsString]) -> Result<()> {
         String::from_utf8(git(&workspace, &["rev-parse", "HEAD"])?).map_err(|e| e.to_string())?;
     let metadata = metadata(&workspace, target)?;
     let host_build_started = Instant::now();
-    let (artifact, ids) = build(&workspace, target, &metadata)?;
+    let (artifact, ids) = build(&workspace, target, &metadata, timings)?;
     let host_build_elapsed = host_build_started.elapsed();
     let mut packages = metadata
         .packages
