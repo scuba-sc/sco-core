@@ -2,12 +2,16 @@
 
 **Scope:** synthetic qualification of the installed Wasmtime host, not run in game. ADR-026 is the cost comparison, not a support or release decision.
 
+**This draft builds variant A.** The on-request host uses opt-level 1 with local LTO disabled on both targets. It does not set a custom MSVC stack reserve. The alternative B is a separate, stacked draft. This report compares the measured revisions below; the draft description binds the independent exact-head cost and functional reruns.
+
 The [#366 baseline](https://github.com/scuba-sc/sco-core/actions/runs/47809433618) measured `f1124dbf3c1b2ccc2031e6ea1c63d0ff2f40a095` at **333.69 s** Windows clean host growth. Its [machine-readable receipt](wasm-optin-cost.json) retains the original statistics, digests and raw ticks.
 
 - **A:** `1b105f68cd3bac095ce35918882cb09ea03b7458` ([cost attempt 1](https://github.com/scuba-sc/sco-core/actions/runs/47941916089/attempts/1), [exact-SHA attempt 2](https://github.com/scuba-sc/sco-core/actions/runs/47941916089/attempts/2), [functional run](https://github.com/scuba-sc/sco-core/actions/runs/47941926664)). The opt-in release profile uses Rust opt-level 1 and disables local LTO.
 - **B:** `1206a8cd42d3746ca67f46a4da4be018934500f9` ([hosted cost run](https://github.com/scuba-sc/sco-core/actions/runs/47948937386), [functional run](https://github.com/scuba-sc/sco-core/actions/runs/47948948449)). On MSVC only, the opt-in profile also uses opt-level 0 for the `cranelift-codegen` compiler crate and reserves more native stack. Linux uses the same profile as A.
 
-Both build the actual on-request bundle with the timed profile, using the same pinned Wasmtime, Cranelift guest optimization and metering settings. The stock native host stays on the unchanged `release` profile. Each run's artifacts contain the raw observations, runner identity, lock and bundle digests, and Cargo timing charts.
+The original A attempt 1 raw artifact is no longer downloadable from GitHub. Its numbers are retained as historical observations, not independently verifiable from the public artifact link. Attempt 2 reran the exact A source with a publicly retained receipt; the new full qualification lane gives artifacts attempt-qualified names.
+
+Both build the actual on-request bundle with the timed profile, using the same pinned Wasmtime, Cranelift guest optimization and metering settings. The stock native host stays on the unchanged `release` profile. Available hosted artifacts contain raw observations, runner identity, lock and bundle digests, and Cargo timing charts.
 
 **Trade-off:** B reduced Windows clean host growth to **92.73 s**, below 120 s, but moved about **530 ms** into player-visible launch. It missed the required startup median and p90, while meeting every optional ceiling. A kept both required startup metrics within budget, but its clean growth was **164.12 s** on EPYC 7763 and **115.24 s** on the faster EPYC 9V74 rerun. Prefer A for lower player-visible cost and no native stack increase, not as a reliable 120 s pass. If all required ceilings must hold, neither variant earned approval. The choice stays with the maintainer.
 

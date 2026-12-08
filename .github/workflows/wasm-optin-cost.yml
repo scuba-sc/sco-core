@@ -3,6 +3,11 @@ name: Wasm opt-in cost
 
 on:
   workflow_dispatch:
+    inputs:
+      cargo_profile:
+        description: Also run the one-pair Windows Cargo timing diagnostic
+        type: boolean
+        default: false
   push:
     paths:
       - .github/workflows/wasm-optin-cost.yml
@@ -34,7 +39,6 @@ permissions:
 
 jobs:
   measure:
-    if: ${{ github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip wasm cost]') }}
     name: Wasm opt-in cost (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
@@ -55,17 +59,37 @@ jobs:
         env:
           SCO_COST_RUNNER: ${{ matrix.os }}
           SCO_COST_TARGET: ${{ matrix.target }}
-          SCO_COST_PROFILE_ONLY: ${{ contains(github.event.head_commit.message, '[profile wasm cost]') }}
         shell: bash
         run: python -B platform/xtask/src/workspace/wasm_cost.py "$RUNNER_TEMP/sco-wasm-cost" "$SCO_COST_TARGET"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: wasm-optin-cost-${{ matrix.os }}
+          name: wasm-optin-cost-${{ matrix.os }}-attempt-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/sco-wasm-cost/wasm-optin-cost.json
             ${{ runner.temp }}/sco-wasm-cost/startup.json
             ${{ runner.temp }}/sco-wasm-cost/scalar.json
             ${{ runner.temp }}/sco-wasm-cost/host-build-profile.json
             ${{ runner.temp }}/sco-wasm-cost/cargo-timings/*.html
-          if-no-files-found: ignore
+          if-no-files-found: error
+
+  cargo-profile:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.cargo_profile }}
+    name: Wasm Cargo timing diagnostic (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Profile one clean pair, not opt-in qualification
+        shell: bash
+        run: python -B platform/xtask/src/workspace/wasm_cost.py "$RUNNER_TEMP/sco-wasm-profile" x86_64-pc-windows-msvc --profile-only
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wasm-cargo-profile-windows-attempt-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/sco-wasm-profile/host-build-profile.json
+            ${{ runner.temp }}/sco-wasm-profile/cargo-timings/*.html
+          if-no-files-found: error

@@ -228,16 +228,9 @@ def run(root, target, profile_only):
     checked(CARGO, "fetch", "--locked", "--target", target, env=tools)
     env["CARGO_NET_OFFLINE"] = tools["CARGO_NET_OFFLINE"] = "true"
     print("Building untimed controller tools", flush=True)
-    host_profile = "wasm-host-msvc" if suffix else "wasm-host"
-    profile = "release" if profile_only else host_profile
+    profile = "release" if profile_only else "wasm-host"
     features = () if profile_only else ("--features", "wasm-qualification")
-    # The scalar controller runs the same MSVC compiler code as the bundled host.
-    if suffix and not profile_only:
-        checked(CARGO, "rustc", "--locked", "--offline", "--profile", profile,
-                "-p", "xtask", "--bin", "xtask", *features, "--",
-                "-Clink-arg=/STACK:8388608", env=tools)
-    else:
-        checked(CARGO, "build", "--locked", "--offline", "--profile", profile, "-p", "xtask", *features, env=tools)
+    checked(CARGO, "build", "--locked", "--offline", "--profile", profile, "-p", "xtask", *features, env=tools)
     tools_target = Path(tools["CARGO_TARGET_DIR"])
     xtask = tools_target / profile / f"xtask{suffix}"
     builds, native, bundle = clean_builds(
@@ -294,4 +287,11 @@ def run(root, target, profile_only):
 
 
 if __name__ == "__main__":
-    run(Path(sys.argv[1]).resolve(), sys.argv[2], os.environ.get("SCO_COST_PROFILE_ONLY") == "true")
+    from argparse import ArgumentParser
+
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("out", type=Path)
+    parser.add_argument("target", choices=sorted(TARGETS))
+    parser.add_argument("--profile-only", action="store_true", help="diagnostic clean build pair, not cost qualification")
+    args = parser.parse_args()
+    run(args.out.resolve(), args.target, args.profile_only)
