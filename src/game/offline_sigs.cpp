@@ -510,6 +510,24 @@ constexpr const char* kRetrieveAtc[]    = {
     "fleet.request_taking_off",
 };
 constexpr const char* kQuitHook[] = { "system.quit", "system.quit_fast_shutdown" };
+// The world-entry / player-spawn campaign hook set (src/campaign.cpp in sc-offline, 5.0.205).
+constexpr const char* kCampaign[] = {
+    // 18 early hooks
+    "campaign.key_lookup", "campaign.type_check", "campaign.b16ff0_guard", "campaign.mapat_fallback",
+    "campaign.mapat2_fallback", "campaign.predicate_guard", "campaign.p1_guard", "campaign.p2_guard",
+    "campaign.q1_guard", "campaign.q2_guard", "campaign.r1_guard", "campaign.r2_guard", "campaign.u1_guard",
+    "campaign.fallback_bypass", "campaign.store_hook", "campaign.hook5", "campaign.skip_ai_priority",
+    "campaign.priority_stub",
+    // 11 runtime sites
+    "campaign.wait_async_spawns", "campaign.has_finalize_deps", "campaign.spawn_predicate",
+    "campaign.streaming_bubble", "campaign.grant_je", "campaign.wfp_geid", "campaign.gate_return",
+    "campaign.tls_flag", "campaign.on_client_connect", "campaign.wait_gamerules_spawning",
+    "campaign.on_client_entered",
+    // 3 anchors and the RIP targets they resolve
+    "campaign.grant_anchor", "campaign.handle_map_anchor", "campaign.gamerules_anchor",
+    "campaign.grant_global", "campaign.handle_map_global", "campaign.gamerules_global",
+};
+static_assert(std::size(kCampaign) == 18 + 11 + 3 + 3);
 static_assert(std::size(kHandshake) == kHandshakeSites + 1);
 static_assert(std::size(kOfflineDb) == kOfflineDbSites + 1);
 static_assert(std::size(kSocialGroup) == kSocialGroupSites + 1);
@@ -535,6 +553,7 @@ constexpr Capability kCaps[] = {
     { "fleet.ship_list",                 kShipList,       std::size(kShipList) },
     { "fleet.retrieve_atc",              kRetrieveAtc,    std::size(kRetrieveAtc) },
     { "system.quit_hook",                kQuitHook,       std::size(kQuitHook) },
+    { "offline.campaign",                kCampaign,       std::size(kCampaign) },
 };
 
 }  // namespace

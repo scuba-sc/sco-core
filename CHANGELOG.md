@@ -4,6 +4,13 @@ What each change means for plugin authors and for products built on sco-core (sc
 
 ## Unreleased
 
+- `offline.campaign` capability: the 35 world-entry / player-spawn campaign rows
+  (18 early hooks, 11 runtime sites, 3 anchors + 3 RIP-target globals) in
+  `src/game/campaign_sigs.cpp`, consumed by sc-offline's `src/campaign.cpp`. Rows
+  resolve against 5.0.205.51942; the runtime sites are rewritten in-process by
+  sc-offline. Verified through the frontend only; world entry and spawn not run
+  in game.
+
 ## sdk-v2.4.1
 
 SDK 2.4.1 with game pack 0.8.1 for Star Citizen build 4.10.200.58746. Plugin ABI stays 1.1;
