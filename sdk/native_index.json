@@ -7,7 +7,7 @@
     "3": "spike hold: backs a capability with a spike_ref and default OFF",
     "4": "blocked: backs a capability whose evidence_level is blocked"
   },
-  "row_count": 347,
+  "row_count": 382,
   "entries": [
     {
       "id": "actor.stat_names",
@@ -693,6 +693,251 @@
       "hash": "_0x08AD93C83B68AB26",
       "tier": 2,
       "source": "src/game/atc_sigs.cpp"
+    },
+    {
+      "id": "campaign.key_lookup",
+      "subsystem": "campaign",
+      "hash": "_0x00BEC6DE57D7906C",
+      "tier": 2,
+      "source": "src/game/campaign_sigs.cpp"
+    },
+    {
+      "id": "campaign.type_check",
+      "subsystem": "campaign",
+      "hash": "_0x02C71BA45717583B",
+      "tier": 2,
+      "source": "src/game/campaign_sigs.cpp"
+    },
+    {
+      "id": "campaign.b16ff0_guard",
+      "subsystem": "campaign",
+      "hash": "_0x28E7847181C98A1C",
+      "tier": 2,
+      "source": "src/game/campaign_sigs.cpp"
+    },
+    {
+      "id": "campaign.mapat_fallback",
+      "subsystem": "campaign",
+      "hash": "_0x45B064785C27A31F",
+      "tier": 2,
+      "source": "src/game/campaign_sigs.cpp"
+    },
+    {
+      "id": "campaign.mapat2_fallback",
+      "subsystem": "campaign",
+      "hash": "_0x18511A9870B0E7C2",
+      "tier": 2,
+      "source": "src/game/campaign_sigs.cpp"
+    },
+    {
+      "id": "campaign.predicate_guard",
+      "subsystem": "campaign",
+      "hash": "_0x4AC321B7F84E2A94",
+      "tier": 2,
+      "source": "src/game/campaign_sigs.cpp"
+    },
+    {
+      "id": "campaign.p1_guard",
+      "subsystem": "campaign",
+      "hash": "_0x201F98095647EDAB",
+      "tier": 2,
+      "source": "src/game/campaign_sigs.cpp"
+    },
+    {
+      "id": "campaign.p2_guard",
+      "subsystem": "campaign",
+      "hash": "_0xAEBE32F42B758F5F",
+      "tier": 2,
+      "source": "src/game/campaign_sigs.cpp"
+    },
+    {
+      "id": "campaign.q1_guard",
+      "subsystem": "campaign",
+      "hash": "_0x1B33CFC34F200922",
+      "tier": 2,
+      "source": "src/game/campaign_sigs.cpp"
+    },
+    {
+      "id": "campaign.q2_guard",
+      "subsystem": "campaign",
+      "hash": "_0xF56D693D10DBF742",
+      "tier": 2,
+      "source": "src/game/campaign_sigs.cpp"
+    },
+    {
+      "id": "campaign.r1_guard",
+      "subsystem": "campaign",
+      "hash": "_0xAA6BCB37C70034B5",
+      "tier": 2,
+      "source": "src/game/campaign_sigs.cpp"
+    },
+    {
+      "id": "campaign.r2_guard",
+      "subsystem": "campaign",
+      "hash": "_0xEA32600BE56842EB",
+      "tier": 2,
+      "source": "src/game/campaign_sigs.cpp"
+    },
+    {
+      "id": "campaign.u1_guard",
+      "subsystem": "campaign",
+      "hash": "_0xCDAFEDF7993A66F5",
+      "tier": 2,
+      "source": "src/game/campaign_sigs.cpp"
+    },
+    {
+      "id": "campaign.fallback_bypass",
+      "subsystem": "campaign",
+      "hash": "_0x82768DC3F86ED092",
+      "tier": 2,
+      "source": "src/game/campaign_sigs.cpp"
+    },
+    {
+      "id": "campaign.store_hook",
+      "subsystem": "campaign",
+      "hash": "_0xED84F96C50DE776B",
+      "tier": 2,
+      "source": "src/game/campaign_sigs.cpp"
+    },
+    {
+      "id": "campaign.hook5",
+      "subsystem": "campaign",
+      "hash": "_0xC75C806738EAE86C",
+      "tier": 2,
+      "source": "src/game/campaign_sigs.cpp"
+    },
+    {
+      "id": "campaign.skip_ai_priority",
+      "subsystem": "campaign",
+      "hash": "_0xB90C81286427AAF6",
+      "tier": 2,
+      "source": "src/game/campaign_sigs.cpp"
+    },
+    {
+      "id": "campaign.priority_stub",
+      "subsystem": "campaign",
+      "hash": "_0x53D7824F781FF81A",
+      "tier": 2,
+      "source": "src/game/campaign_sigs.cpp"
+    },
+    {
+      "id": "campaign.wait_async_spawns",
+      "subsystem": "campaign",
+      "hash": "_0x416F1C5B6962152F",
+      "tier": 2,
+      "source": "src/game/campaign_sigs.cpp"
+    },
+    {
+      "id": "campaign.has_finalize_deps",
+      "subsystem": "campaign",
+      "hash": "_0x68D4D001EFA8112E",
+      "tier": 2,
+      "source": "src/game/campaign_sigs.cpp"
+    },
+    {
+      "id": "campaign.spawn_predicate",
+      "subsystem": "campaign",
+      "hash": "_0x112770B047655441",
+      "tier": 2,
+      "source": "src/game/campaign_sigs.cpp"
+    },
+    {
+      "id": "campaign.streaming_bubble",
+      "subsystem": "campaign",
+      "hash": "_0x2EB94B66E45C9037",
+      "tier": 2,
+      "source": "src/game/campaign_sigs.cpp"
+    },
+    {
+      "id": "campaign.grant_je",
+      "subsystem": "campaign",
+      "hash": "_0x6320B6B0792A42A7",
+      "tier": 2,
+      "source": "src/game/campaign_sigs.cpp"
+    },
+    {
+      "id": "campaign.wfp_geid",
+      "subsystem": "campaign",
+      "hash": "_0xCBC598CB134B9759",
+      "tier": 2,
+      "source": "src/game/campaign_sigs.cpp"
+    },
+    {
+      "id": "campaign.gate_return",
+      "subsystem": "campaign",
+      "hash": "_0xB231C24F82A2FE04",
+      "tier": 2,
+      "source": "src/game/campaign_sigs.cpp"
+    },
+    {
+      "id": "campaign.tls_flag",
+      "subsystem": "campaign",
+      "hash": "_0xE070DA0C88AA3417",
+      "tier": 2,
+      "source": "src/game/campaign_sigs.cpp"
+    },
+    {
+      "id": "campaign.on_client_connect",
+      "subsystem": "campaign",
+      "hash": "_0xBC74FE80CDEC4C60",
+      "tier": 2,
+      "source": "src/game/campaign_sigs.cpp"
+    },
+    {
+      "id": "campaign.wait_gamerules_spawning",
+      "subsystem": "campaign",
+      "hash": "_0x148322B16016E825",
+      "tier": 2,
+      "source": "src/game/campaign_sigs.cpp"
+    },
+    {
+      "id": "campaign.on_client_entered",
+      "subsystem": "campaign",
+      "hash": "_0x3BF91DB9DBC6AF05",
+      "tier": 2,
+      "source": "src/game/campaign_sigs.cpp"
+    },
+    {
+      "id": "campaign.grant_anchor",
+      "subsystem": "campaign",
+      "hash": "_0x03B7707968BC9147",
+      "tier": 2,
+      "source": "src/game/campaign_sigs.cpp"
+    },
+    {
+      "id": "campaign.handle_map_anchor",
+      "subsystem": "campaign",
+      "hash": "_0x3FDEB39F6E162F58",
+      "tier": 2,
+      "source": "src/game/campaign_sigs.cpp"
+    },
+    {
+      "id": "campaign.gamerules_anchor",
+      "subsystem": "campaign",
+      "hash": "_0xD208C8E4F03EA252",
+      "tier": 2,
+      "source": "src/game/campaign_sigs.cpp"
+    },
+    {
+      "id": "campaign.grant_global",
+      "subsystem": "campaign",
+      "hash": "_0x84D085B73756911E",
+      "tier": 2,
+      "source": "src/game/campaign_sigs.cpp"
+    },
+    {
+      "id": "campaign.handle_map_global",
+      "subsystem": "campaign",
+      "hash": "_0xC7FE69048073D852",
+      "tier": 2,
+      "source": "src/game/campaign_sigs.cpp"
+    },
+    {
+      "id": "campaign.gamerules_global",
+      "subsystem": "campaign",
+      "hash": "_0x733FACCA5FE6F186",
+      "tier": 2,
+      "source": "src/game/campaign_sigs.cpp"
     },
     {
       "id": "contracts.query_reply",

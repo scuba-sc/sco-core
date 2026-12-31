@@ -7041,6 +7041,17 @@
       "group": "host-source-sc"
     },
     {
+      "id": "host-source-sc-src-game-campaign_sigs.cpp",
+      "source": "src/game/campaign_sigs.cpp",
+      "destination": "src/game/campaign_sigs.cpp",
+      "profiles": [
+        "host-source-sc"
+      ],
+      "origin": "interoperability-derived",
+      "license": "GPL-3.0-only",
+      "group": "host-source-sc"
+    },
+    {
       "id": "host-source-sc-src-game-contracts_sigs.cpp",
       "source": "src/game/contracts_sigs.cpp",
       "destination": "src/game/contracts_sigs.cpp",

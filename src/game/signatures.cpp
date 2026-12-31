@@ -41,6 +41,8 @@ extern const SigDef kActorStatsSignatures[];
 extern const size_t kActorStatsSignatureCount;
 extern const SigDef kInventorySignatures[];
 extern const size_t kInventorySignatureCount;
+extern const SigDef kCampaignSignatures[];
+extern const size_t kCampaignSignatureCount;
 
 SigRegistrationResult RegisterGameSignatures(SignatureRegistry& registry) {
     const SignatureTable kGameSignatureTables[] = {
@@ -62,6 +64,7 @@ SigRegistrationResult RegisterGameSignatures(SignatureRegistry& registry) {
         {kActorStatsSignatures, kActorStatsSignatureCount},
         {kInventorySignatures, kInventorySignatureCount},
         {kGameRulesSignatures, kGameRulesSignatureCount},
+        {kCampaignSignatures, kCampaignSignatureCount},
     };
     return registry.RegisterTables(kGameSignatureTables, std::size(kGameSignatureTables));
 }

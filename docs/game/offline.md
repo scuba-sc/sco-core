@@ -31,6 +31,12 @@ Rows only find addresses. sc-offline still writes the patches and installs the h
 | `fleet.string_ctor`, `fleet.string_dtor`, `fleet.request_taking_off` | targets of the calls at `fleet.takeoff_command` +0x72, +0xA9, +0x190 | inside the image | `fleet.retrieve_atc` |
 | `system.quit_fast_shutdown` | `system.quit` + 0x31A | `49 8B 8E ?? ?? ?? ?? 48 85 C9 74 0A 48 8B 01 FF 50 10 85 C0 75 0E 41 80 BE ?? ?? ?? ?? 00 0F 84`; CSystem offsets at +3 and +0x19 | `system.quit_hook` |
 
-Capabilities (`sco::game::offline::Capabilities`): `offline.force_offline`, `offline.handshake`, `offline.megamap_case`, `offline.boot_pu`, `offline.boot_pu_all`, `offline.db_path`, `offline.asop_shard_gate`, `offline.no_impound`, `offline.mission_services`, `offline.social_group`, `offline.service_streams`, `offline.remote_console`, `offline.profiler_server`, `inventory.filter_validator`, `inventory.projection_validator`, `elevator.crash_guard`, `fleet.ship_list`, `fleet.retrieve_atc` (with `asop.fleet_retrieve`, `atc.get_component`), `system.quit_hook` (with `system.quit`).
+campaign.* rows (capability `offline.campaign`) are the world-entry / player-spawn hook set
+consumed by sc-offline's `src/campaign.cpp`: 18 early hooks, 11 runtime sites, 3 anchors and
+their 3 RIP-target globals (grant, handle-map, gamerules). They resolve against 5.0.205.51942;
+the runtime sites are rewritten in-process by sc-offline ~35 s after startup. Verified through
+the frontend only; PU entry and spawn are not run in game.
+
+Capabilities (`sco::game::offline::Capabilities`): `offline.force_offline`, `offline.handshake`, `offline.megamap_case`, `offline.boot_pu`, `offline.boot_pu_all`, `offline.db_path`, `offline.asop_shard_gate`, `offline.no_impound`, `offline.mission_services`, `offline.social_group`, `offline.service_streams`, `offline.remote_console`, `offline.profiler_server`, `inventory.filter_validator`, `inventory.projection_validator`, `elevator.crash_guard`, `fleet.ship_list`, `fleet.retrieve_atc` (with `asop.fleet_retrieve`, `atc.get_component`), `system.quit_hook` (with `system.quit`), `offline.campaign` (the 35 world-entry / player-spawn rows in `campaign_sigs.cpp`).
 
 Checked locally with `sco-sigcheck` on 4.10.196.36804: 148/148 OK, every address equal to what sc-offline's old scans found.
